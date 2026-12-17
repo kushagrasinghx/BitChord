@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -744,7 +745,8 @@ internal fun EpisodeSpeedButton(speed: Float, onClick: () -> Unit, modifier: Mod
     val label = stringResource(Res.string.playback_speed_label, text)
     Box(
         modifier = modifier
-            .size(width = 64.dp, height = 48.dp)
+            // Its own size, not the time row's: that row is a line of text high.
+            .requiredSize(width = 64.dp, height = 48.dp)
             .clickable(onClickLabel = label, role = Role.Button) {
                 haptics.play(Haptic.Tap)
                 onClick()

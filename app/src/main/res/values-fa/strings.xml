@@ -1201,7 +1201,6 @@
     <string name="remove_from_cache">حذف از حافظهٔ نهان</string>
     <string name="remove_from_history">حذف از تاریخچه</string>
     <string name="continue_listening">ادامه گوش دادن</string>
-    <string name="podcast_remove_from_continue">حذف از ادامه گوش دادن</string>
     <string name="podcast_mark_played">علامت‌گذاری به‌عنوان پخش‌شده</string>
     <string name="podcast_mark_unplayed">علامت‌گذاری به‌عنوان پخش‌نشده</string>
     <string name="remove_from_history_failed">حذف از تاریخچه ممکن نشد</string>

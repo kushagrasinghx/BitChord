@@ -1443,7 +1443,6 @@
     <string name="glass_performance">Performa kaca lebih baik</string>
     <string name="remove_from_history">Hapus dari riwayat</string>
     <string name="continue_listening">Lanjutkan mendengarkan</string>
-    <string name="podcast_remove_from_continue">Hapus dari Lanjutkan mendengarkan</string>
     <string name="podcast_mark_played">Tandai sudah diputar</string>
     <string name="podcast_mark_unplayed">Tandai belum diputar</string>
     <string name="remove_from_history_failed">Tidak dapat menghapus dari riwayat</string>

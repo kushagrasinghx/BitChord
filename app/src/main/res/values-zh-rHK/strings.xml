@@ -1388,7 +1388,6 @@
     <string name="replay_period_lifetime">全部</string>
     <string name="remove_from_history">從歷史記錄中移除</string>
     <string name="continue_listening">繼續收聽</string>
-    <string name="podcast_remove_from_continue">從「繼續收聽」中移除</string>
     <string name="podcast_mark_played">標示為已播放</string>
     <string name="podcast_mark_unplayed">標示為未播放</string>
     <string name="remove_from_history_failed">無法從歷史記錄中移除</string>

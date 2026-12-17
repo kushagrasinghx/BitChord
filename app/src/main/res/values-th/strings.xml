@@ -1449,7 +1449,6 @@
     <string name="glass_performance">ประสิทธิภาพกระจกที่ดีขึ้น</string>
     <string name="remove_from_history">นำออกจากประวัติ</string>
     <string name="continue_listening">ฟังต่อ</string>
-    <string name="podcast_remove_from_continue">นำออกจากฟังต่อ</string>
     <string name="podcast_mark_played">ทำเครื่องหมายว่าเล่นแล้ว</string>
     <string name="podcast_mark_unplayed">ทำเครื่องหมายว่ายังไม่ได้เล่น</string>
     <string name="remove_from_history_failed">นำออกจากประวัติไม่ได้</string>

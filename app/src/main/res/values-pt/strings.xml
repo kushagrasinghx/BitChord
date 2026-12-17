@@ -1471,7 +1471,6 @@
     <string name="glass_performance">Melhor desempenho do vidro</string>
     <string name="remove_from_history">Remover do histórico</string>
     <string name="continue_listening">Continuar ouvindo</string>
-    <string name="podcast_remove_from_continue">Remover de Continuar ouvindo</string>
     <string name="podcast_mark_played">Marcar como reproduzido</string>
     <string name="podcast_mark_unplayed">Marcar como não reproduzido</string>
     <string name="remove_from_history_failed">Não foi possível remover do histórico</string>

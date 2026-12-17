@@ -764,8 +764,6 @@ private fun BitChordApp(
     var menuFromQueue by remember { mutableStateOf(false) }
     /** Whether the track menu was opened from the History screen. */
     var menuFromHistory by remember { mutableStateOf(false) }
-    // Held from Continue listening: the menu offers taking it off the shelf.
-    var menuFromContinue by remember { mutableStateOf(false) }
     val continueEpisodes = rememberContinueListening()
     val continueTitle = stringResource(R.string.continue_listening)
     /**
@@ -3676,10 +3674,7 @@ private fun BitChordApp(
                                     onItemLongPress = onShelfLongPress,
                                     continueListening = continueEpisodes,
                                     onContinueClick = { playRadio(it, QueueSource(continueTitle, PlaybackSourceType.HOME)) },
-                                    onContinueLongPress = {
-                                        menuFromContinue = true
-                                        openSongMenu(it)
-                                    },
+                                    onContinueLongPress = openSongMenu,
                                     onRetry = {
                                         selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
                                     },
@@ -3988,10 +3983,7 @@ private fun BitChordApp(
                                     onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                     continueListening = continueEpisodes,
                                     onContinueClick = { playRadio(it, QueueSource(continueTitle, PlaybackSourceType.HOME)) },
-                                    onContinueLongPress = {
-                                        menuFromContinue = true
-                                        openSongMenu(it)
-                                    },
+                                    onContinueLongPress = openSongMenu,
                                     currentSong = player.song,
                                     isPlaying = player.isPlaying,
                                     replay = {
@@ -4886,14 +4878,9 @@ private fun BitChordApp(
                     songActions = null
                     EpisodeProgressStore.markPlayed(song.videoId)
                 }.takeIf {
-                    !menuFromContinue && song.isPodcast && EpisodeProgressStore.get(song.videoId)?.played != true &&
+                    song.isPodcast && EpisodeProgressStore.get(song.videoId)?.played != true &&
                         player.song?.videoId != song.videoId
                 },
-                // The same mark, worded for the shelf it was held on.
-                onRemoveFromContinue = {
-                    songActions = null
-                    EpisodeProgressStore.markPlayed(song.videoId)
-                }.takeIf { menuFromContinue && player.song?.videoId != song.videoId },
                 onMarkUnplayed = {
                     songActions = null
                     EpisodeProgressStore.clear(song.videoId)
@@ -5333,7 +5320,6 @@ private fun BitChordApp(
                     songMenuAnchor = null
                     menuFromQueue = false
                     menuFromHistory = false
-                    menuFromContinue = false
                 }
             }
         }

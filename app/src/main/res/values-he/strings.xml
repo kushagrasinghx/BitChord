@@ -1475,7 +1475,6 @@
     <string name="glass_performance">ביצועים טובים יותר לזכוכית</string>
     <string name="remove_from_history">הסרה מההיסטוריה</string>
     <string name="continue_listening">המשך האזנה</string>
-    <string name="podcast_remove_from_continue">הסרה מהמשך האזנה</string>
     <string name="podcast_mark_played">סמן כהושמע</string>
     <string name="podcast_mark_unplayed">סמן כלא הושמע</string>
     <string name="remove_from_history_failed">לא ניתן להסיר מההיסטוריה</string>

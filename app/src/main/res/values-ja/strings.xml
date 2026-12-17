@@ -1444,7 +1444,6 @@
     <string name="glass_performance">ガラスのパフォーマンス向上</string>
     <string name="remove_from_history">履歴から削除</string>
     <string name="continue_listening">続きを聴く</string>
-    <string name="podcast_remove_from_continue">「続きを聴く」から削除</string>
     <string name="podcast_mark_played">再生済みにする</string>
     <string name="podcast_mark_unplayed">未再生にする</string>
     <string name="remove_from_history_failed">履歴から削除できませんでした</string>

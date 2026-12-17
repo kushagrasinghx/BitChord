@@ -1405,7 +1405,6 @@
     <string name="glass_performance">Prestazioni migliori per il vetro</string>
     <string name="remove_from_history">Rimuovi dalla cronologia</string>
     <string name="continue_listening">Continua ad ascoltare</string>
-    <string name="podcast_remove_from_continue">Rimuovi da Continua ad ascoltare</string>
     <string name="podcast_mark_played">Segna come ascoltato</string>
     <string name="podcast_mark_unplayed">Segna come non ascoltato</string>
     <string name="remove_from_history_failed">Impossibile rimuovere dalla cronologia</string>

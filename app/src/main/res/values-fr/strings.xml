@@ -1467,7 +1467,6 @@
     <string name="glass_performance">Meilleures performances du verre</string>
     <string name="remove_from_history">Retirer de l\'historique</string>
     <string name="continue_listening">Reprendre l’écoute</string>
-    <string name="podcast_remove_from_continue">Retirer de Reprendre l’écoute</string>
     <string name="podcast_mark_played">Marquer comme écouté</string>
     <string name="podcast_mark_unplayed">Marquer comme non écouté</string>
     <string name="remove_from_history_failed">Impossible de retirer de l\'historique</string>

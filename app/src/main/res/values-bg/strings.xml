@@ -1136,7 +1136,7 @@
     <string name="song_cache_unlimited">Неограничено</string>
     <string name="song_cache_unlimited_subtitle">Без ограничение. Кешираното аудио може да нараства, докато хранилището се запълни.</string>
     <string name="clear_song_cache_title">Да се изчисти ли кешът на песните?</string>
-    <string name="clear_song_cache_warning">Всички кеширани песни ще бъдат изтрити и папката „Кеширани песни“ ще бъде изпразнена. При следващо слупане те отново ще се предават поточно.</string>
+    <string name="clear_song_cache_warning">Всички кеширани песни ще бъдат изтрити и папката „Кеширани песни“ ще бъде изпразнена. При следващо слушане те отново ще се предават поточно.</string>
     <string name="spotify_import_title">Импортиране на плейлист от Spotify</string>
     <string name="spotify_import_description">Поставете връзка към публичен плейлист. Песните се съпоставят в YouTube Music.</string>
     <string name="spotify_import_description_local">Поставете връзка към публичен плейлист. Песните се съпоставят в YouTube Music и се запазват на това устройство.</string>

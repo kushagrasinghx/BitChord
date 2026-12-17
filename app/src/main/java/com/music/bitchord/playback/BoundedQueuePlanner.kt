@@ -98,6 +98,26 @@ object BoundedQueuePlanner {
         return desired.drop(materialized.size)
     }
 
+    /**
+     * The logical predecessors of [earliest], the oldest CONTEXT row still in
+     * the player, oldest first and at most [room] of them. The player keeps
+     * only [MAX_QUEUE_HISTORY] rows behind the current song, so without this
+     * Previous ran out after that many songs even though the window still knows
+     * every earlier one in this cycle. Only rows from the active cycle that sit
+     * at or before the cursor count as history.
+     */
+    fun backfillEntries(
+        window: QueueWindow,
+        earliest: QueueWindowEntry,
+        room: Int,
+    ): List<QueueWindowEntry> {
+        if (room <= 0 || earliest.cycleId != window.cycleId) return emptyList()
+        // ponytail: O(n) indexOf per top-up, fine for playlist-sized orders.
+        val position = window.order.indexOf(earliest.canonicalIndex)
+        if (position <= 0 || position > window.cursor) return emptyList()
+        return window.slice((position - room).coerceAtLeast(0), position.coerceAtMost(room))
+    }
+
     fun autoplayEligible(
         window: QueueWindow,
         continuationState: ContinuationState,

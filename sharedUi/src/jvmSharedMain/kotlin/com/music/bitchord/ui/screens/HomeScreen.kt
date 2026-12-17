@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.playback.podcast.EpisodeMark
+import com.music.bitchord.ui.components.EpisodeProgressBar
 import com.music.bitchord.ui.components.trackArtSize
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.AppUi
@@ -178,6 +180,10 @@ fun HomeScreen(
      * [selectedChip], [state] is that chip's feed and the page's own shelves
      * (Top Picks, Find Your Mood, Recents) step aside, as on the official app.
      */
+    /** Continue listening's episodes, newest first (see [ContinueListeningShelf]); none hides the row. */
+    continueListening: List<Song> = emptyList(),
+    onContinueClick: (Song) -> Unit = {},
+    onContinueLongPress: ((Song) -> Unit)? = null,
     chips: List<HomeChip> = emptyList(),
     selectedChip: HomeChip? = null,
     /** A chip, or null for "All": the whole feed. */
@@ -306,6 +312,9 @@ fun HomeScreen(
                         isPlaying = isPlaying,
                         // A chip's feed is YouTube's page, not the listener's Home.
                         speedDialGrid = speedDialOn && !chipFeed,
+                        continueListening = if (chipFeed) emptyList() else continueListening,
+                        onContinueClick = onContinueClick,
+                        onContinueLongPress = onContinueLongPress,
                     )
                     if (loadingMore) feedMoreSkeleton()
                 }
@@ -421,6 +430,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     currentSong: Song?,
     isPlaying: Boolean,
     speedDialGrid: Boolean,
+    continueListening: List<Song>,
+    onContinueClick: (Song) -> Unit,
+    onContinueLongPress: ((Song) -> Unit)?,
 ) {
     val speedDialKey = if (speedDialGrid) {
         shelves.firstOrNull { isSpeedDialSource(it.title) && it.items.isNotEmpty() }
@@ -431,6 +443,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     val natural = buildList {
         if (onTopPickClick != null) {
             add(HomeSectionPref(HomeLayout.TOP_PICKS, "Top Picks"))
+        }
+        if (continueListening.isNotEmpty()) {
+            add(HomeSectionPref(HomeLayout.CONTINUE_LISTENING, "Continue listening"))
         }
         shelves.forEachIndexed { index, shelf ->
             add(HomeSectionPref(HomeLayout.keyForShelf(shelf.title, RECENTS_TITLE), shelf.title))
@@ -459,6 +474,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
                     )
                 }
                 topPicks == null && topPicksLoading -> topPicksSkeleton()
+            }
+            HomeLayout.CONTINUE_LISTENING -> item(key = "continue-listening") {
+                ContinueListeningShelf(continueListening, onContinueClick, onContinueLongPress, currentSong, isPlaying)
             }
             HomeLayout.FIND_YOUR_MOOD -> item(key = "find-your-mood") {
                 FindYourMoodShelf(onMoodClick!!, onMoodsShowAll, moodSeed)
@@ -1193,6 +1211,8 @@ internal fun ShelfCard(
     isPinned: Boolean = false,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    /** A podcast episode's bar along the artwork (see [EpisodeProgressBar]). */
+    mark: EpisodeMark = EpisodeMark.None,
 ) {
     Column(
         modifier = modifier
@@ -1259,6 +1279,7 @@ internal fun ShelfCard(
                         modifier = Modifier.fillMaxSize(),
                     )
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                    EpisodeProgressBar(mark)
                 }
             }
         }

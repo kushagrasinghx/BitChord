@@ -138,6 +138,7 @@
     <string name="waiting">aguardando</string>
     <string name="widget_next">Próxima</string>
     <string name="widget_previous">Anterior</string>
+    <string name="continue_listening">Continuar ouvindo</string>
     <string name="episode_played">Reproduzido</string>
     <string name="episode_time_left">Faltam %1$s</string>
     <string name="wired_headphones">Wired headphones</string>

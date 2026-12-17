@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -98,6 +99,12 @@ fun LibraryScreen(
      * their placeholders while the history is read, or nothing at all.
      */
     replay: @Composable () -> Unit,
+    /** Continue listening's episodes, newest first; none hides the row. */
+    continueListening: List<Song> = emptyList(),
+    onContinueClick: (Song) -> Unit = {},
+    onContinueLongPress: ((Song) -> Unit)? = null,
+    currentSong: Song? = null,
+    isPlaying: Boolean = false,
     onSignIn: () -> Unit,
     onRetry: () -> Unit,
     refreshing: Boolean,
@@ -145,6 +152,11 @@ fun LibraryScreen(
             item(key = "replay") { replay() }
             if (links.isNotEmpty()) {
                 item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
+            }
+            if (continueListening.isNotEmpty()) {
+                item(key = "continue-listening") {
+                    ContinueListeningShelf(continueListening, onContinueClick, onContinueLongPress, currentSong, isPlaying)
+                }
             }
             if (deviceItems.isNotEmpty()) {
                 item(key = "shelf:$onDevice") {

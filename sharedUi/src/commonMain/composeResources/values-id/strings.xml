@@ -138,6 +138,7 @@
     <string name="waiting">menunggu</string>
     <string name="widget_next">Berikutnya</string>
     <string name="widget_previous">Sebelumnya</string>
+    <string name="continue_listening">Lanjutkan mendengarkan</string>
     <string name="episode_played">Sudah diputar</string>
     <string name="episode_time_left">Sisa %1$s</string>
     <string name="wired_headphones">Wired headphones</string>

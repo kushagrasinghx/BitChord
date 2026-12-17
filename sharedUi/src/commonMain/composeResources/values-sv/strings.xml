@@ -156,6 +156,7 @@
     <string name="waiting">väntar</string>
     <string name="widget_next">Nästa</string>
     <string name="widget_previous">Föregående</string>
+    <string name="continue_listening">Fortsätt lyssna</string>
     <string name="episode_played">Spelad</string>
     <string name="episode_time_left">%1$s kvar</string>
     <string name="wired_headphones">Trådbundna hörlurar</string>

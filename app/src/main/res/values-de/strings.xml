@@ -1465,6 +1465,8 @@
     <string name="progressive_blur">Progressive Unschärfe</string>
     <string name="glass_performance">Bessere Leistung für Glas</string>
     <string name="remove_from_history">Aus dem Verlauf entfernen</string>
+    <string name="continue_listening">Weiterhören</string>
+    <string name="podcast_remove_from_continue">Aus „Weiterhören“ entfernen</string>
     <string name="podcast_mark_played">Als gehört markieren</string>
     <string name="podcast_mark_unplayed">Als ungehört markieren</string>
     <string name="remove_from_history_failed">Konnte nicht aus dem Verlauf entfernt werden</string>

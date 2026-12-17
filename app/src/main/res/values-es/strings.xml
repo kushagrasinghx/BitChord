@@ -1437,6 +1437,8 @@
     <string name="progressive_blur">Desenfoque progresivo</string>
     <string name="glass_performance">Mejor rendimiento del cristal</string>
     <string name="remove_from_history">Quitar del historial</string>
+    <string name="continue_listening">Seguir escuchando</string>
+    <string name="podcast_remove_from_continue">Quitar de Seguir escuchando</string>
     <string name="podcast_mark_played">Marcar como escuchado</string>
     <string name="podcast_mark_unplayed">Marcar como no escuchado</string>
     <string name="remove_from_history_failed">No se pudo quitar del historial</string>

@@ -1505,6 +1505,8 @@
     <string name="progressive_blur">Stopniowe rozmycie</string>
     <string name="glass_performance">Lepsza wydajność szkła</string>
     <string name="remove_from_history">Usuń z historii</string>
+    <string name="continue_listening">Słuchaj dalej</string>
+    <string name="podcast_remove_from_continue">Usuń z „Słuchaj dalej”</string>
     <string name="podcast_mark_played">Oznacz jako odtworzone</string>
     <string name="podcast_mark_unplayed">Oznacz jako nieodtworzone</string>
     <string name="remove_from_history_failed">Nie udało się usunąć z historii</string>

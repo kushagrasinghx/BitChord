@@ -1382,6 +1382,8 @@
     <string name="progressive_blur">Làm mờ dần</string>
     <string name="glass_performance">Hiệu năng kính tốt hơn</string>
     <string name="remove_from_history">Xóa khỏi lịch sử</string>
+    <string name="continue_listening">Nghe tiếp</string>
+    <string name="podcast_remove_from_continue">Xóa khỏi Nghe tiếp</string>
     <string name="podcast_mark_played">Đánh dấu đã phát</string>
     <string name="podcast_mark_unplayed">Đánh dấu chưa phát</string>
     <string name="remove_from_history_failed">Không thể xóa khỏi lịch sử</string>

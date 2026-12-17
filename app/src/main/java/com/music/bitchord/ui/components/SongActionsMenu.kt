@@ -144,6 +144,8 @@ fun SongActionsMenu(
     onMarkPlayed: (() -> Unit)? = null,
     /** A played podcast episode: forget it, so it plays from the top. */
     onMarkUnplayed: (() -> Unit)? = null,
+    /** Held on Continue listening: marks it played, which takes it off the shelf. */
+    onRemoveFromContinue: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
     /**
      * Sends the playing track back to YouTube's own upload, and keeps it there.
@@ -269,6 +271,10 @@ fun SongActionsMenu(
         onMarkUnplayed?.let {
             if (startsGroup()) IosMenuSeparator()
             ActionRow(icon = SfIcons.Revert, label = stringResource(R.string.podcast_mark_unplayed), accent = palette.accent, onClick = it)
+        }
+        onRemoveFromContinue?.let {
+            if (startsGroup()) IosMenuSeparator()
+            ActionRow(icon = SfIcons.Close, label = stringResource(R.string.podcast_remove_from_continue), accent = palette.accent, onClick = it)
         }
 
         // Leads the list whenever it's available: which recording is playing

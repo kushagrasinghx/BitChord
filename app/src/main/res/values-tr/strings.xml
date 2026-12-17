@@ -1422,6 +1422,8 @@
     <string name="progressive_blur">Kademeli bulanıklık</string>
     <string name="glass_performance">Cam için daha iyi performans</string>
     <string name="remove_from_history">Geçmişten kaldır</string>
+    <string name="continue_listening">Dinlemeye devam et</string>
+    <string name="podcast_remove_from_continue">Dinlemeye devam et listesinden kaldır</string>
     <string name="podcast_mark_played">Oynatıldı olarak işaretle</string>
     <string name="podcast_mark_unplayed">Oynatılmadı olarak işaretle</string>
     <string name="remove_from_history_failed">Geçmişten kaldırılamadı</string>

@@ -1442,6 +1442,8 @@
     <string name="progressive_blur">渐进模糊</string>
     <string name="glass_performance">提升玻璃性能</string>
     <string name="remove_from_history">从历史记录中移除</string>
+    <string name="continue_listening">继续收听</string>
+    <string name="podcast_remove_from_continue">从“继续收听”中移除</string>
     <string name="podcast_mark_played">标记为已播放</string>
     <string name="podcast_mark_unplayed">标记为未播放</string>
     <string name="remove_from_history_failed">无法从历史记录中移除</string>

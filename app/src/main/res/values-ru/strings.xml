@@ -1497,6 +1497,8 @@
     <string name="progressive_blur">Плавное размытие</string>
     <string name="glass_performance">Производительность стекла</string>
     <string name="remove_from_history">Удалить из истории</string>
+    <string name="continue_listening">Продолжить прослушивание</string>
+    <string name="podcast_remove_from_continue">Убрать из «Продолжить прослушивание»</string>
     <string name="podcast_mark_played">Отметить как прослушанное</string>
     <string name="podcast_mark_unplayed">Отметить как непрослушанное</string>
     <string name="remove_from_history_failed">Не удалось удалить из истории</string>

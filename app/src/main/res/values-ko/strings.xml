@@ -1297,6 +1297,8 @@
     <string name="cached_song_partial">일부</string>
     <string name="remove_from_cache">캐시에서 삭제</string>
     <string name="remove_from_history">기록에서 삭제</string>
+    <string name="continue_listening">이어서 듣기</string>
+    <string name="podcast_remove_from_continue">이어서 듣기에서 삭제</string>
     <string name="podcast_mark_played">재생함으로 표시</string>
     <string name="podcast_mark_unplayed">재생 안 함으로 표시</string>
     <string name="remove_from_history_failed">기록에서 삭제하지 못했습니다</string>

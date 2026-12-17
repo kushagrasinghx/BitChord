@@ -52,6 +52,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -60,8 +61,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -497,6 +501,13 @@ fun <T : Any> IosMenuPopover(
     val scrim = Color.Black.copy(alpha = if (dark) 0.30f else 0.14f)
     val insets = WindowInsets.safeDrawing
     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
+    // Snapshot the unscaled panel once at the start of its open/close spring
+    // so DrawBackdropNode does not re-run its 24dp blur and continuous-corner
+    // clip mask on every scale frame of the popup animation.
+    val panelLayer = rememberGraphicsLayer()
+    val panelSnapshot = remember { booleanArrayOf(false) }
+    val hangsDownRef = remember { booleanArrayOf(false) }
+    LaunchedEffect(menuItem) { panelSnapshot[0] = false }
 
     Layout(
         modifier = Modifier
@@ -530,6 +541,24 @@ fun <T : Any> IosMenuPopover(
             Box(Modifier.iosMenuShadow(IosMenuShadowShape))
             Box(
                 Modifier
+                    .drawWithContent {
+                        val p = progress.value
+                        if (reduceMotion || p >= 0.999f) {
+                            panelSnapshot[0] = false
+                            drawContent()
+                        } else if (p > 0f) {
+                            if (!panelSnapshot[0]) {
+                                panelLayer.record { this@drawWithContent.drawContent() }
+                                panelSnapshot[0] = true
+                            }
+                            val scale = lerp(0.3f, 1f, p)
+                            val pivot = Offset(size.width, if (hangsDownRef[0]) 0f else size.height)
+                            panelLayer.alpha = (p * 2.5f).coerceIn(0f, 1f)
+                            withTransform({ scale(scale, scale, pivot = pivot) }) {
+                                drawLayer(panelLayer)
+                            }
+                        }
+                    }
                     // Taps between rows land on the panel, not the scrim under it.
                     .pointerInput(Unit) {}
                     .iosMenuPanel(
@@ -583,6 +612,7 @@ fun <T : Any> IosMenuPopover(
             .coerceIn(margin, (width - margin - panel.width).coerceAtLeast(margin))
         val lowest = (bottom - panel.height).coerceAtLeast(top)
         val hangsDown = anchorBounds != null && anchorBounds.center.y < height / 2f
+        hangsDownRef[0] = hangsDown
         val panelY = if (hangsDown) anchorBounds.top.roundToInt().coerceIn(top, lowest) else lowest
 
         val growth: GraphicsLayerScope.() -> Unit = {
@@ -598,15 +628,14 @@ fun <T : Any> IosMenuPopover(
         layout(width, height) {
             scrimPlaceable.place(0, 0)
             shadowPlate.placeWithLayer(panelX, panelY, layerBlock = growth)
-            panel.placeWithLayer(panelX, panelY) {
-                growth()
-                // Drawn full size into a layer of its own, and only that
-                // picture scaled. Scaled as it was drawn, the panel's
-                // continuous corners — a path, not a rounded rect — were
-                // rasterized again on the CPU for its clips and rim at every
-                // new scale, and uploaded again, frame after frame of the
-                // growth. At one size the masks are made once and kept.
-                compositingStrategy = CompositingStrategy.Offscreen
+            if (reduceMotion) {
+                panel.placeWithLayer(panelX, panelY) {
+                    alpha = (progress.value * 2.5f).coerceIn(0f, 1f)
+                }
+            } else {
+                // Placed unscaled so DrawBackdropNode's coordinates stay fixed;
+                // drawWithContent above records once and scales panelLayer.
+                panel.place(panelX, panelY)
             }
         }
     }

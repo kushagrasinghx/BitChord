@@ -3127,7 +3127,7 @@ private fun BitChordApp(
                             }
                         },
                         modifier = Modifier
-                            .hazeSource(hazeState)
+                            .then(if (reduceDynamicBlur) Modifier else Modifier.hazeSource(hazeState))
                             .then(
                                 if (glassActive) {
                                     Modifier
@@ -4052,34 +4052,15 @@ private fun BitChordApp(
                     val headerListState = artistListState ?: homeListState.takeIf { homeHeadingVisible }
                     val fadeStart = if (artistListState != null) TOP_FADE_START else 0f
                     val fadeRamp = if (artistListState != null) TOP_FADE_RAMP else 1f
-                    val topFadeAlpha by remember(headerListState, fadeStart, fadeRamp) {
-                        derivedStateOf {
-                            val list = headerListState ?: return@derivedStateOf 1f
-                            if (list.firstVisibleItemIndex > 0) return@derivedStateOf 1f
-                            val header = list.layoutInfo.visibleItemsInfo
-                                .firstOrNull { it.index == 0 }?.size?.toFloat()
-                                ?: return@derivedStateOf 0f
-                            ((list.firstVisibleItemScrollOffset - header * fadeStart) /
-                                (header * fadeRamp)).coerceIn(0f, 1f)
-                        }
-                    }
-                    if (reduceDynamicBlur || !glassActive || !progressiveBlur) {
-                        BottomFadeScrim(
-                            pageColor = chromePageColor,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .rotate(180f)
-                                .graphicsLayer { alpha = topFadeAlpha },
-                        )
-                    } else {
-                        TopFadeBlur(
-                            hazeState = hazeState,
-                            pageColor = chromePageColor,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .graphicsLayer { alpha = topFadeAlpha },
-                        )
-                    }
+                    TopFadeOverlay(
+                        headerListState = headerListState,
+                        fadeStart = fadeStart,
+                        fadeRamp = fadeRamp,
+                        useScrim = reduceDynamicBlur || !glassActive || !progressiveBlur,
+                        hazeState = hazeState,
+                        pageColor = chromePageColor,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
 
                     FrostedTopBar(
                         title = when (route) {
@@ -5141,6 +5122,7 @@ private fun BitChordApp(
                     // the player. Not under "reduce dynamic blur": the panel
                     // is opaque then.
                     val playerMenuUp = songActions != null && songMenuOrigin == null && menuFromPlayer
+                    val playerContextMenuUp = songActions != null && songMenuOrigin != null && menuFromPlayer
                     LaunchedEffect(playerMenuUp, reduceDynamicBlur) {
                         if (!playerMenuUp || reduceDynamicBlur) {
                             delay(SNAPSHOT_RELEASE_DELAY_MS)
@@ -5150,10 +5132,10 @@ private fun BitChordApp(
                     Box(
                         when {
                             reduceDynamicBlur -> Modifier
-                            playerLiveCanvas -> Modifier.layerBackdrop(livePlayerBackdrop)
+                            playerLiveCanvas -> if (playerMenuUp) Modifier.layerBackdrop(livePlayerBackdrop) else Modifier
                             else -> Modifier.snapshotBackdropSource(playerBackdrop)
                         }.then(
-                            if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerMenuHaze),
+                            if (reduceDynamicBlur || !playerContextMenuUp) Modifier else Modifier.hazeSource(playerMenuHaze),
                         ),
                     ) {
                         CompositionLocalProvider(LocalPlayerDock provides activeDock) {
@@ -7045,3 +7027,43 @@ private fun homeSectionsFor(
         add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
     }
 }.distinctBy { it.key }
+
+@Composable
+private fun TopFadeOverlay(
+    headerListState: LazyListState?,
+    fadeStart: Float,
+    fadeRamp: Float,
+    useScrim: Boolean,
+    hazeState: HazeState,
+    pageColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val topFadeAlpha by remember(headerListState, fadeStart, fadeRamp) {
+        derivedStateOf {
+            val list = headerListState ?: return@derivedStateOf 1f
+            if (list.firstVisibleItemIndex > 0) return@derivedStateOf 1f
+            val header = list.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.index == 0 }?.size?.toFloat()
+                ?: return@derivedStateOf 0f
+            ((list.firstVisibleItemScrollOffset - header * fadeStart) /
+                (header * fadeRamp)).coerceIn(0f, 1f)
+        }
+    }
+    val topFadeVisible by remember(headerListState, fadeStart, fadeRamp) {
+        derivedStateOf { topFadeAlpha > 0.001f }
+    }
+    if (useScrim) {
+        BottomFadeScrim(
+            pageColor = pageColor,
+            modifier = modifier
+                .rotate(180f)
+                .graphicsLayer { alpha = topFadeAlpha },
+        )
+    } else if (topFadeVisible) {
+        TopFadeBlur(
+            hazeState = hazeState,
+            pageColor = pageColor,
+            modifier = modifier.graphicsLayer { alpha = topFadeAlpha },
+        )
+    }
+}

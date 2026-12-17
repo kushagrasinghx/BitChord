@@ -414,10 +414,17 @@ private const val SPOTIFY_CANVAS_RESUME_DELAY_MS = 1_000L
 private const val AUTOMIX_CANVAS_RETIRE_MS = 700
 
 /** [image] filling this scope, centred and cropped as [ContentScale.Crop] would. */
-/** Draws as usual, and keeps what it drew in [layer] for a still taken later. */
-private fun Modifier.recordBackdrop(layer: GraphicsLayer): Modifier = drawWithContent {
-    layer.record { this@drawWithContent.drawContent() }
-    drawLayer(layer)
+/** Draws as usual, and keeps what it drew in [layer] when [enabled] is true. */
+private fun Modifier.recordBackdrop(
+    layer: GraphicsLayer,
+    enabled: () -> Boolean,
+): Modifier = drawWithContent {
+    if (enabled()) {
+        layer.record { this@drawWithContent.drawContent() }
+        drawLayer(layer)
+    } else {
+        drawContent()
+    }
 }
 
 internal fun DrawScope.drawCropped(image: ImageBitmap, alpha: Float = 1f) {
@@ -1203,18 +1210,11 @@ fun NowPlayingScreen(
     }
     val queueSlide = remember { mutableFloatStateOf(0f) }
     // Expensive, song-scoped preparation is deliberately staggered. The small
-    // backdrop decode runs after the track hand-off has settled; lyrics and
-    // queue are then composed offscreen on separate beats rather than all three
-    // competing with the song change. Opening a panel early bypasses its wait.
+    // backdrop decode runs after the open animation and track hand-off have
+    // settled; lyrics and queue are then composed offscreen on separate beats
+    // rather than competing with the maximize animation or song change.
+    // Opening a panel early bypasses its wait. Driven below once [openSettled].
     var playerPrewarmStage by remember(song.videoId) { mutableIntStateOf(0) }
-    LaunchedEffect(song.videoId) {
-        delay(600)
-        playerPrewarmStage = 1 // 128px backdrop decode + CPU blur
-        delay(650)
-        playerPrewarmStage = 2 // lyrics layout
-        delay(650)
-        playerPrewarmStage = 3 // queue layout and initial scroll
-    }
     // Whether the lyrics or queue list is actively mid-scroll. The player's own
     // swipe gestures — skip-by-drag and the dismiss band — are suppressed for
     // as long as either is true, so a scroll that grazes past a list's edge
@@ -2130,7 +2130,27 @@ fun NowPlayingScreen(
     // it was costing frames of exactly the movement the eye is on. Paused for
     // the trip, as for the collapse into the lyrics or the queue; a paused
     // clip keeps its last frame, so nothing blinks.
-    val dockMoving by remember { derivedStateOf { docking() } }
+    // Check openFraction() directly rather than waiting for dockFrame.anchor:
+    // on the sheet's very first composition frame during an open(), anchor is
+    // still null while openFraction() is already 0f. Checking it directly keeps
+    // dockMoving true from frame 0, avoiding a frame-1 recomposition spike and
+    // preventing video decoders / live blur from mounting mid-open.
+    val dockMoving by remember {
+        derivedStateOf { dock != null && dock.hasMiniArt() && dock.openFraction() < 1f }
+    }
+    var openSettled by remember { mutableStateOf(!dockMoving) }
+    LaunchedEffect(dockMoving) {
+        if (!dockMoving) openSettled = true
+    }
+    LaunchedEffect(song.videoId, openSettled) {
+        if (!openSettled) return@LaunchedEffect
+        delay(600)
+        playerPrewarmStage = 1 // 128px backdrop decode + CPU blur
+        delay(650)
+        playerPrewarmStage = 2 // lyrics layout
+        delay(650)
+        playerPrewarmStage = 3 // queue layout and initial scroll
+    }
     // The rest of the player gets out of the way a little ahead of the artwork,
     // so the cover lands on the bar rather than on a ghost of the player.
     val dockFade: () -> Float = { ((dockT() - DOCK_FADE_LEAD) / (1f - DOCK_FADE_LEAD)).coerceIn(0f, 1f) }
@@ -2454,9 +2474,9 @@ fun NowPlayingScreen(
                         // no full-bleed banner here to be it instead.
                         fullArtworkBlurContent(
                             backgroundModifier
-                                .recordBackdrop(backdropLayer)
-                                .hazeSource(playerHaze)
-                                .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier),
+                                .recordBackdrop(backdropLayer) { lyricPicker.picking }
+                                .then(if (dockMoving) Modifier else Modifier.hazeSource(playerHaze))
+                                .then(if (!frostOff && !dockMoving) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier),
                         )
                     },
                     artwork = { artworkModifier ->
@@ -2464,7 +2484,7 @@ fun NowPlayingScreen(
                             art = art,
                             autoMixFrames = autoMixFrames,
                             artLoaded = coverLoaded(),
-                            canvas = canvas,
+                            canvas = canvas.takeIf { openSettled },
                             canvasPair = pair,
                             canvasRendered = canvasRendered,
                             isPlaying = isPlaying,
@@ -2584,7 +2604,7 @@ fun NowPlayingScreen(
                                     // Faded with the player rather than flown with
                                     // the sleeve: the cover in the bar has none.
                                     .graphicsLayer { alpha = if (panelOpen) 0f else dockFade() },
-                                bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value }) },
+                                bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value || dockMoving }) },
                             )
                         }
                     },
@@ -2808,8 +2828,8 @@ fun NowPlayingScreen(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .recordBackdrop(backdropLayer)
-                        .hazeSource(playerHaze, zIndex = -1f),
+                        .recordBackdrop(backdropLayer) { lyricPicker.picking }
+                        .then(if (dockMoving) Modifier else Modifier.hazeSource(playerHaze, zIndex = -1f)),
                 ) {
                     if (legacyMeshBackdrop) {
                         // v1.5's backdrop, restored verbatim: no seam, because the blobs
@@ -2870,9 +2890,10 @@ fun NowPlayingScreen(
                     )
                 }
 
-                // Mount once, behind the controls. A known portrait aspect changes the
-                // invisible view to full-player bounds before its first frame is shown.
-                if ((heroMode && heroHeight > 0.dp) || incomingFullWindow || clipFullscreen) {
+                // Mount once, behind the controls, after the initial open slide settles.
+                // A known portrait aspect changes the invisible view to full-player
+                // bounds before its first frame is shown.
+                if (openSettled && ((heroMode && heroHeight > 0.dp) || incomingFullWindow || clipFullscreen)) {
                     val standbyClip = pair?.incomingClip?.takeIf { !(lyricsOpen || queueOpen) || !collapseDone }
                     val matchedLiveHero = pair?.liveOutgoing == true && pair.liveIncoming &&
                         sharesHeroRevealFootprint(clipFullscreen, incomingFullWindow, canvasAspect, pair.incomingAspect)
@@ -3040,7 +3061,7 @@ fun NowPlayingScreen(
                                     if (fullscreen || portrait) Modifier.fillMaxSize()
                                     else Modifier.fillMaxWidth().height(heroHeight),
                                 )
-                                .hazeSource(playerHaze),
+                                .then(if (dockMoving) Modifier else Modifier.hazeSource(playerHaze)),
                         )
                     }
                 }
@@ -3109,7 +3130,7 @@ fun NowPlayingScreen(
                                 // blur the playing Canvas live themselves, and the
                                 // deck's glass under them would be a second live blur
                                 // of the same video for a deck nobody can see.
-                                if (reduceDynamicBlur || !renderEffectBlurSupported || overlayOpen.value) {
+                                if (reduceDynamicBlur || !renderEffectBlurSupported || overlayOpen.value || dockMoving) {
                                     // A real backdrop RenderEffect is unavailable on
                                     // older Android versions and intentionally skipped
                                     // when dynamic blur is reduced. Retain the deck's
@@ -3778,7 +3799,7 @@ fun NowPlayingScreen(
                                 // Haze must observe the drawable layer itself, the
                                 // banner included — a source on the surrounding layout
                                 // only captured its mesh backdrop.
-                                .hazeSource(playerHaze)
+                                .then(if (dockMoving) Modifier else Modifier.hazeSource(playerHaze))
                                 .graphicsLayer {
                                     // Hands its opacity to a full-bleed clip as the clip
                                     // takes over, and takes it straight back if there
@@ -3984,12 +4005,13 @@ fun NowPlayingScreen(
                             // Where the clip plays when it can't have the banner:
                             // inside the same clip as the still art, taking the
                             // sleeve's corners, shadow and paused shrink for free.
-                            if (!heroMode) {
+                            if (openSettled && !heroMode) {
                                 // Keep the standby in its original slot while the queue moves.
                                 // Do not remount an outgoing decoder past the ordinary cutoff.
                                 WhileShown({ !collapsePastHalf || (gestureArtwork && !collapseDone && pair?.incomingClip != null) }) {
                                     CanvasPresentationHost(canvas.takeUnless { collapsePastHalf }, pair?.incomingClip.takeUnless { incomingFullWindow }) { clip, standby ->
                                         val stillStart = remember(clip.url) { if (standby) null else stillAtMount() }
+                                        var frozenSize by remember { mutableStateOf(IntSize.Zero) }
                                         CanvasArtworkPlayer(
                                             canvas = clip,
                                             isPlaying = isPlaying,
@@ -4034,7 +4056,22 @@ fun NowPlayingScreen(
                                             refreshFrameEveryMs = if (
                                                 standby || !canvasOwnsAmbient || tabletArtworkBackdrop || lyricsOpen || queueOpen || dockMoving
                                             ) null else meshRefreshMs,
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = Modifier.layout { measurable, constraints ->
+                                                val freeze = dockMoving && stillTakesOver() &&
+                                                    frozenSize.width > 0 && frozenSize.height > 0
+                                                val childConstraints = if (freeze) {
+                                                    Constraints.fixed(frozenSize.width, frozenSize.height)
+                                                } else {
+                                                    constraints
+                                                }
+                                                val placeable = measurable.measure(childConstraints)
+                                                if (!dockMoving && placeable.width > 0 && placeable.height > 0) {
+                                                    frozenSize = IntSize(placeable.width, placeable.height)
+                                                }
+                                                layout(constraints.maxWidth, constraints.maxHeight) {
+                                                    placeable.place(0, 0)
+                                                }
+                                            },
                                         )
                                     }
                                     val incoming = autoMixFrames?.incoming
@@ -4118,7 +4155,7 @@ fun NowPlayingScreen(
                                             }
                                         },
                                     // Under the stats, or in their place with them off.
-                                    bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value }) },
+                                    bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value || dockMoving }) },
                                 )
                             }
                         }

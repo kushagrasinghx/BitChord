@@ -2674,9 +2674,25 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Favorite and Shuffle: the only actions shown on the phone notification. */
+    /**
+     * Favorite and Shuffle on the phone notification, led by back 15 / forward 30
+     * while an episode plays. The skips come first so they take the slots a panel
+     * shows beside the transport; Favorite and Shuffle move to the expanded panel.
+     */
     private fun notificationButtons(forCar: Boolean = false): List<CommandButton> {
         val liked = isLiked(player?.currentMediaItem)
+        val skips = if (player?.currentMediaItem?.toSong()?.isPodcast != true) emptyList() else listOf(
+            CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
+                .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(R.string.podcast_skip_back))
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
+                .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(R.string.podcast_skip_forward))
+                .build(),
+        )
         // The icon constant tells controllers like Android Auto what the button
         // means; the custom drawable swaps Material's sharp star for the
         // player's rounded one on the notification itself.
@@ -2711,7 +2727,7 @@ class PlaybackService : MediaLibraryService() {
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .setDisplayName(getString(if (shuffleEnabled) R.string.shuffle_off else R.string.shuffle_on))
             .build()
-        return listOfNotNull(favorite, shuffle)
+        return skips + listOfNotNull(favorite, shuffle)
     }
 
     /**

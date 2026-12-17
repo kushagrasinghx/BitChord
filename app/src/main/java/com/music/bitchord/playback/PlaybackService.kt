@@ -189,8 +189,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
-import com.music.bitchord.playback.karaoke.KaraokeMasks
-import com.music.bitchord.playback.karaoke.TrackMasks
+import com.music.bitchord.playback.karaoke.KaraokePreparation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -826,8 +825,9 @@ class PlaybackService : MediaLibraryService() {
     private val loudnessB = LoudnessProcessor().apply { gainFor = ::loudnessGainFor }
     private val karaokeA = KaraokeProcessor()
     private val karaokeB = KaraokeProcessor()
-    private val karaokeMasks by lazy { KaraokeMasks(this) }
-    private var karaokeTrack: TrackMasks? = null
+    private val preparation by lazy { KaraokePreparation(this) }
+    private var karaokeTrack: KaraokePreparation.Task? = null
+    private var installedBacking = false
     private var karaokeSilentTicks = 0
     private var loudnessRetryJob: Job? = null
 
@@ -860,74 +860,73 @@ class PlaybackService : MediaLibraryService() {
     private fun activeKaraoke(): KaraokeProcessor =
         if (activeFilter === transitionFilterA) karaokeA else karaokeB
 
-    /**
-     * Points Karaoke at the session player's track. Only the session player's deck cuts:
-     * under Karaoke nothing is mixed, so the spare never plays.
-     *
-     * The cut stays in the chain for as long as Karaoke is on, and a track the lyrics view
-     * hasn't found word-timed lyrics for plays at level 1, which is the original exactly.
-     * Gliding the level rather than taking the stage out means lyrics found a second late
-     * don't move the audio.
-     */
+    private var karaokeSongId: String? = null
+
     private fun syncKaraoke() {
-        val exoPlayer = player ?: return
-        val on = AppSettings.karaokeEnabled.value
+        val exo = player ?: return
         val active = activeKaraoke()
         val spare = if (active === karaokeA) karaokeB else karaokeA
         spare.enabled = false
-        spare.setSources(null, null)
-        active.enabled = on
-        if (!on) {
-            active.setSources(null, null)
+        spare.setMusic(null)
+        val item = exo.currentMediaItem
+        val uri = item?.localConfiguration?.uri
+        if (!AppSettings.karaokeEnabled.value || item == null || uri == null) {
+            active.enabled = false
+            active.setMusic(null)
             karaokeTrack = null
             karaokeSongId = null
-            karaokeMasks.stop()
+            karaokeSilentTicks = 0
+            AppSettings.karaokeProgress.value = -1
+            preparation.stop()
             return
         }
-        val item = exoPlayer.currentMediaItem
-        if (karaokeSongId == null) karaokeSongId = item?.mediaId
-        active.levels = AppSettings.karaokeMix.value.stemLevels()
-        // Nothing for the next track: Karaoke goes off when it starts (see karaokeSongId),
-        // and its stems are the expensive part of the whole feature.
-        val (current, upcoming) = karaokeMasks.follow(item?.karaokeItem(exoPlayer.duration), null)
-        karaokeTrack = current
-        active.setSources(current, upcoming)
-    }
-
-    /**
-     * The song Karaoke was switched on for. Karaoke is a choice made for one song: when a
-     * different one starts, [onTrackBecameCurrent] switches it off rather than carry the
-     * cut on into whatever plays next. The same song again (repeat one) keeps it.
-     */
-    private var karaokeSongId: String? = null
-
-    /** The sliders in the stem separator's order. */
-    private fun com.music.bitchord.ui.player.KaraokeMix.stemLevels(): FloatArray =
-        FloatArray(com.music.bitchord.playback.karaoke.StemSeparator.STEMS).also {
-            it[com.music.bitchord.playback.karaoke.StemSeparator.DRUMS] = drums
-            it[com.music.bitchord.playback.karaoke.StemSeparator.BASS] = bass
-            it[com.music.bitchord.playback.karaoke.StemSeparator.OTHER] = other
-            it[com.music.bitchord.playback.karaoke.StemSeparator.VOCALS] = vocals
+        karaokeSongId = item.mediaId
+        val task = preparation.prepare(KaraokePreparation.Item(item.mediaId, uri, exo.duration))
+        if (task !== karaokeTrack) {
+            karaokeTrack = task
+            installedBacking = false
+            karaokeSilentTicks = 0
         }
-
-    private fun MediaItem.karaokeItem(durationMs: Long): KaraokeMasks.Item? {
-        val uri = localConfiguration?.uri ?: return null
-        val seconds = durationMs.takeIf { it != C.TIME_UNSET && it > 0 }?.div(1000.0) ?: 0.0
-        return KaraokeMasks.Item(mediaId, uri, seconds)
+        active.level = AppSettings.karaokeMix.value.vocals
+        active.setMusic(task.music ?: task.buffer?.track)
+        active.enabled = true
     }
 
-    /** Tells the masks where the player is and the button what Karaoke is doing. */
     private fun publishKaraoke() {
-        val exoPlayer = player ?: return
-        val track = karaokeTrack
-        track?.playheadAt(exoPlayer.currentPosition / 1000.0)
-        // A tick or two of grace: the stage only reports once audio has been through it.
-        karaokeSilentTicks = if (exoPlayer.isPlaying && !activeKaraoke().running) karaokeSilentTicks + 1 else 0
+        val exo = player ?: return
+        val task = karaokeTrack
+        if (task == null || task.failed) {
+            activeKaraoke().setMusic(null)
+            if (installedBacking && exo.playWhenReady) exo.pause()
+            installedBacking = false
+            AppSettings.karaokeStatus.value = KaraokeStatus.Failed
+            return
+        }
+        val buffer = task.buffer
+        val complete = task.music
+        val backing = complete ?: buffer?.track
+        activeKaraoke().setMusic(backing)
+        if (complete == null && (buffer == null || !buffer.ready(
+                exo.currentPosition, exo.duration, exo.playbackParameters.speed, installedBacking
+            ))) {
+            // Pause on a cache miss, a seek outside the prepared region or low buffer.
+            // Never resume automatically after the user paused or lost audio focus.
+            if (task.progress != -1 && exo.playWhenReady) exo.pause()
+            installedBacking = false
+            AppSettings.karaokeProgress.value = task.progress
+            AppSettings.karaokeStatus.value = KaraokeStatus.Preparing
+            return
+        }
+        if (!installedBacking) {
+            installedBacking = true
+            // Flush already queued original audio at the current position.
+            if (exo.isCurrentMediaItemSeekable) exo.seekTo(exo.currentPosition.coerceAtLeast(0))
+        }
+        karaokeSilentTicks = if (exo.isPlaying && !activeKaraoke().running) karaokeSilentTicks + 1 else 0
         AppSettings.karaokeStatus.value = when {
-            track?.failed == true -> KaraokeStatus.Failed
             karaokeSilentTicks > 2 -> KaraokeStatus.NotOnThisOutput
-            track?.ready == true && !karaokeMasks.awaitingModel -> KaraokeStatus.Singing
-            else -> KaraokeStatus.Preparing
+            !exo.playWhenReady -> KaraokeStatus.Ready
+            else -> KaraokeStatus.Singing
         }
     }
 
@@ -1765,8 +1764,7 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
         }
-        // Karaoke on and off, its slider, and the lyrics view's word on the track; while
-        // on, the masks are kept ahead of the playhead and the button told what is happening.
+        // Poll the committed PCM buffer and update the lyrics controls while karaoke is active.
         scope.launch {
             combine(AppSettings.karaokeEnabled, AppSettings.karaokeMix) { _, _ -> }.collectLatest {
                 syncKaraoke()
@@ -1777,7 +1775,7 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.karaokeStatus.value = KaraokeStatus.Off
             }
         }
-        // A phone found too slow for Karaoke on its first song: off, and the button says why.
+        // The native path requires a 64-bit process.
         scope.launch {
             com.music.bitchord.playback.karaoke.KaraokeDevice.unsupported.collect { unsupported ->
                 if (unsupported) AppSettings.karaokeEnabled.value = false
@@ -9338,6 +9336,7 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        preparation.stop()
         runCatching { unregisterReceiver(carConnectionReceiver) }
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()
@@ -11881,7 +11880,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private companion object {
-        /** How often Karaoke's masks hear the playhead and its button its status. */
+        /** Poll interval for playback headroom and preparation progress. */
         const val KARAOKE_TICK_MS = 250L
 
         const val MEDIA_ROOT_ID = "root"

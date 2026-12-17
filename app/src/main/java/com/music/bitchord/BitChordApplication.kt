@@ -53,6 +53,13 @@ import kotlin.concurrent.thread
 
 class BitChordApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            com.music.bitchord.playback.karaoke.KaraokeAcceleration.trim()
+        }
+    }
+
     init {
         // SLF4J (through Ktor) has no provider here and says so on System.err, which
         // R8's Log stripping cannot reach. Only errors from its own setup in a release
@@ -162,8 +169,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         ScrobbleRetry.install(this)
         // After AppSettings: fetches Automix's models as soon as Automix is on,
         // rather than waiting for the first song it would mix.
-        com.music.bitchord.playback.karaoke.KaraokeDevice.install(this)
         com.music.bitchord.playback.smart.AutomixModels.install(this)
+        com.music.bitchord.playback.karaoke.KaraokeAcceleration.install(this)
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
         com.music.bitchord.data.sources.addon.AddonAuth.init(this)

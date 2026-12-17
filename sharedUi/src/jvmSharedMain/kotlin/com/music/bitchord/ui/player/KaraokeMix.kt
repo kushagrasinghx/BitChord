@@ -1,11 +1,11 @@
 package com.music.bitchord.ui.player
 
-/** The four parts Karaoke splits a song into, each with its own slider. */
+/** Preserve the previous mixer settings even though HQ 5 exposes only vocals. */
 enum class KaraokeStem { Vocals, Drums, Bass, Other }
 
 /** Karaoke's four levels, 1 as recorded and 0 gone; kept across launches. */
 data class KaraokeMix(
-    val vocals: Float = 0.2f,
+    val vocals: Float = 0f,
     val drums: Float = 1f,
     val bass: Float = 1f,
     val other: Float = 1f,

@@ -1200,13 +1200,13 @@
     <string name="wear_os_install_title">Инсталиране на часовника</string>
     <string name="wear_os_step_wifi">Свържете часовника към същата Wi-Fi мрежа като телефона.</string>
     <string name="wear_os_step_developer">Включете опциите за разработчици на часовника. Galaxy Watch: Настройки → За часовника → Информация за софтуера → докоснете пет пъти „Версия на софтуера“. Pixel Watch: Настройки → Система → За устройството → докоснете седем пъти „Номер на компилация“.</string>
-    <string name="wear_os_step_debugging">В опциите за разработчици включете ADB debugging и Wireless debugging.</string>
+    <string name="wear_os_step_debugging">В опциите за разработчици включете отстраняването на грешки чрез ADB и безжичното отстраняване на грешки.</string>
     <string name="wear_os_step_pair">Докоснете „Сдвояване на ново устройство“, след което въведете шестцифрения код, показан на часовника.</string>
     <string name="wear_os_searching">Търсене на часовника през Wi-Fi…</string>
     <string name="wear_os_found">Часовникът е намерен</string>
     <string name="wear_os_pairing">Сдвояване…</string>
     <string name="wear_os_installing">Инсталиране на BitChord на часовника…</string>
-    <string name="wear_os_installed">Инсталирано. Можете отново да изключите Wireless debugging.</string>
+    <string name="wear_os_installed">Инсталирано. Можете отново да изключите безжичното отстраняване на грешки.</string>
     <string name="wear_os_failed">Операцията не успя (%1$s). Проверете кода и опитайте отново.</string>
     <string name="wear_os_unsupported">Инсталирането на часовник изисква Android 11 или по-нова версия на този телефон.</string>
     <string name="wear_os_code_hint">Код за сдвояване</string>
@@ -1222,7 +1222,7 @@
     <string name="queue_playlist_added">Добавени са %1$d от %2$d песни</string>
     <string name="queue_playlist_partial">%1$s (%2$d несъвместими, %3$d вече налични, %4$d неуспешни)</string>
     <string name="drive_backup_title">Резервно копие в Google Drive</string>
-    <string name="drive_backup_unavailable">Резервното копие в Google Drive изисква Google Play services, които липсват на това устройство.</string>
+    <string name="drive_backup_unavailable">Резервното копие в Google Drive изисква услугите на Google Play, които липсват на това устройство.</string>
     <string name="drive_backup_never">Никога</string>
     <string name="drive_restore_failed">Неуспешно възстановяване: %1$s</string>
     <string name="drive_account_header">Акаунт в Google</string>

@@ -2252,15 +2252,14 @@ internal fun LyricsPanel(
                             val stride = (GAP_DOT_SIZE + GAP_DOT_GAP).toPx()
                             repeat(GAP_DOTS) { dot ->
                                 // Each dot owns its share of the break and
-                                // fills toward the singing lane.
+                                // fills left to right, wherever the row sits.
                                 val lit = (through * GAP_DOTS - dot).coerceIn(0f, 1f)
-                                val visualDot = if (alignEnd) GAP_DOTS - dot - 1 else dot
                                 drawCircle(
                                     color = Color.White.copy(
                                         alpha = GAP_DOT_REST + (1f - GAP_DOT_REST) * lit,
                                     ),
                                     radius = radius,
-                                    center = Offset(radius + visualDot * stride, size.height / 2f),
+                                    center = Offset(radius + dot * stride, size.height / 2f),
                                 )
                             }
                         }

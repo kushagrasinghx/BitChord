@@ -1,0 +1,22 @@
+{
+  "next": [
+    { "name": "1x steps to 1.2x", "current": 1.0, "expected": 1.2 },
+    { "name": "1.2x steps to 1.5x", "current": 1.2, "expected": 1.5 },
+    { "name": "1.5x steps to 1.75x", "current": 1.5, "expected": 1.75 },
+    { "name": "1.75x steps to 2x", "current": 1.75, "expected": 2.0 },
+    { "name": "2x steps to 0.8x", "current": 2.0, "expected": 0.8 },
+    { "name": "0.8x wraps to 1x", "current": 0.8, "expected": 1.0 },
+    { "name": "an off-list speed goes back to 1x", "current": 1.33, "expected": 1.0 }
+  ],
+  "key": [
+    { "name": "trimmed and lower-cased", "showName": "  Financial Audit ", "expected": "financial audit" },
+    { "name": "blank is no show", "showName": "   ", "expected": null },
+    { "name": "missing is no show", "showName": null, "expected": null }
+  ],
+  "speedFor": [
+    { "name": "an episode at its show's speed", "isPodcast": true, "saved": 1.5, "musicSpeed": 1.0, "inParty": false, "expected": 1.5 },
+    { "name": "an unset show plays at 1x", "isPodcast": true, "saved": null, "musicSpeed": 1.25, "inParty": false, "expected": 1.0 },
+    { "name": "music plays at the music speed", "isPodcast": false, "saved": 1.5, "musicSpeed": 1.25, "inParty": false, "expected": 1.25 },
+    { "name": "a party plays episodes at the music speed", "isPodcast": true, "saved": 1.5, "musicSpeed": 1.0, "inParty": true, "expected": 1.0 }
+  ]
+}

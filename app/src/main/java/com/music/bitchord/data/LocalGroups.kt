@@ -254,10 +254,24 @@ fun Song.matchesSearch(query: String): Boolean =
         artist.contains(query, ignoreCase = true) ||
         albumName?.contains(query, ignoreCase = true) == true
 
+/**
+ * Artist, then album, then track number, then title — the order Apple Music
+ * uses when a list is sorted by artist. A row with no album name sorts after
+ * the named albums. A row with no track number, which is every YouTube Music
+ * catalogue song, sorts after the numbered ones and then by title.
+ */
+internal fun artistThenAlbum(): Comparator<Song> =
+    compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.artist }
+        .thenBy { it.albumName.isNullOrBlank() }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.albumName.orEmpty() }
+        .thenBy { it.trackNumber ?: Int.MAX_VALUE }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+
 /** A device folder's running order, per the sort its top bar menu picked. */
 fun List<Song>.sortedForLibrary(order: LocalMusicSort): List<Song> = when (order) {
     LocalMusicSort.TITLE_ASC -> sortedByTitle()
     LocalMusicSort.TITLE_DESC -> sortedWith(compareByDescending<Song> { it.title.lowercase(Locale.ROOT) })
+    LocalMusicSort.ARTIST_ASC -> sortedWith(artistThenAlbum())
     LocalMusicSort.DATE_ADDED -> sortedWith(
         compareByDescending<Song> { it.localDateAddedSeconds ?: Long.MIN_VALUE }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },

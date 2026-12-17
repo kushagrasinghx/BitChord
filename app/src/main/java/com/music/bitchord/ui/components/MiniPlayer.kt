@@ -49,6 +49,9 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.music.bitchord.ui.player.EpisodeSkipGlyph
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -361,6 +364,8 @@ fun MiniPlayer(
     onExpand: () -> Unit,
     /** @see com.music.bitchord.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
+    /** Back 15, shown before play/pause while an episode plays. */
+    onSkipBack: (() -> Unit)? = null,
     onBlockedControl: () -> Unit = {},
     /** Where the player's artwork lands when it closes into this bar. */
     dock: PlayerDock? = null,
@@ -474,6 +479,9 @@ fun MiniPlayer(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (onSkipBack != null && song.isPodcast) {
+                MiniEpisodeSkipBack(MaterialTheme.colorScheme.onBackground, GLYPH_SLOT, !controlsLocked, onSkipBack)
+            }
             if (isLoading) {
                 Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
@@ -522,6 +530,29 @@ fun MiniPlayer(
                 )
             }
         }
+    }
+}
+
+/** Back 15 in a mini player: no room for forward 30 without squeezing the title. */
+@Composable
+internal fun MiniEpisodeSkipBack(tint: Color, slot: Dp, enabled: Boolean, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
+    val label = stringResource(R.string.podcast_skip_back)
+    IconButton(
+        onClick = {
+            haptics.play(Haptic.SkipPrevious)
+            onClick()
+        },
+        enabled = enabled,
+        // Sized to the bar; the 48dp target comes from IconButton's minimum touch size.
+        modifier = Modifier.size(slot).semantics { contentDescription = label },
+    ) {
+        EpisodeSkipGlyph(
+            seconds = 15,
+            forward = false,
+            tint = tint.copy(alpha = if (enabled) 1f else 0.3f),
+            size = 26.dp,
+        )
     }
 }
 

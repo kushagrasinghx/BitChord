@@ -1514,4 +1514,10 @@
         <item quantity="one">албум</item>
         <item quantity="other">албума</item>
     </plurals>
+    <string name="seconds_short">%1$d сек</string>
+    <string name="minutes_short">%1$d мин</string>
+    <plurals name="minute_count">
+        <item quantity="one">%1$d минута</item>
+        <item quantity="other">%1$d минути</item>
+    </plurals>
 </resources>

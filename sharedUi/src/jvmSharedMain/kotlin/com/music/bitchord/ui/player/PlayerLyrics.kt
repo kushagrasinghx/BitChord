@@ -505,6 +505,17 @@ private fun scrollLead(lines: List<LyricLine>, positionMs: Long): Long {
     return gap.coerceIn(SCROLL_LEAD_MIN_MS, SCROLL_LEAD_MAX_MS)
 }
 
+internal fun instrumentalGapAlignsEnd(
+    lines: List<LyricLine>,
+    index: Int,
+    duet: Boolean,
+): Boolean {
+    if (!duet || lines.getOrNull(index)?.isGap != true) return false
+    val nextVoice = lines.drop(index + 1).firstOrNull { !it.isGap }
+    val previousVoice = lines.take(index).lastOrNull { !it.isGap }
+    return (nextVoice ?: previousVoice)?.alignment == LyricAlignment.End
+}
+
 /**
  * How far a finger has to carry the lyric list before the player below it
  * gets out of the way — or comes back.
@@ -2200,9 +2211,11 @@ internal fun LyricsPanel(
                     label = "gapSwell",
                 )
                 val instrumental = stringResource(Res.string.instrumental)
+                val alignEnd = instrumentalGapAlignsEnd(lines, index, duet)
                 Box(
-                    contentAlignment = Alignment.CenterStart,
+                    contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .height((GAP_ROW_HEIGHT + GAP_ROW_SPACING) * swell)
                         .clipToBounds(),
                 ) {
@@ -2225,7 +2238,7 @@ internal fun LyricsPanel(
                             val grow = GAP_REST_SCALE + (1f - GAP_REST_SCALE) * swell
                             scaleX = grow
                             scaleY = grow
-                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0.5f)
                             alpha = lineAlpha * swell
                         }
                         .drawBehind {
@@ -2239,7 +2252,7 @@ internal fun LyricsPanel(
                             val stride = (GAP_DOT_SIZE + GAP_DOT_GAP).toPx()
                             repeat(GAP_DOTS) { dot ->
                                 // Each dot owns its share of the break and
-                                // fills across it, so they light left to right.
+                                // fills left to right, wherever the row sits.
                                 val lit = (through * GAP_DOTS - dot).coerceIn(0f, 1f)
                                 drawCircle(
                                     color = Color.White.copy(

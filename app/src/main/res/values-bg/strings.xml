@@ -1520,4 +1520,39 @@
         <item quantity="one">%1$d минута</item>
         <item quantity="other">%1$d минути</item>
     </plurals>
+    <!-- Additional labels and brand names -->
+    <string name="search_source_youtube">YouTube</string>
+    <string name="tester_code_title">Код за тестери</string>
+    <string name="tester_code_message">За тестери на BitChord. Позволява проверката на добавки на този телефон при отключен буутлоудър.</string>
+    <string name="tester_code_message_saved">На този телефон е запазен код за тестери. Въведете нов код, за да го замените, или премахнете съществуващия.</string>
+    <string name="tester_code_placeholder">XXXXX-XXXXX-XXXXX-XXXXX-XXXXX</string>
+    <string name="tester_code_saved">Кодът за тестери е запазен</string>
+    <string name="tester_code_removed">Кодът за тестери е премахнат</string>
+    <string name="app_icon_monochrome">Монохромна</string>
+    <string name="app_icon_liquid_glass">Liquid Glass</string>
+    <string name="app_icon_liquid_glass_dark">Liquid Glass – тъмна</string>
+    <string name="app_icon_liquid_glass_clear">Liquid Glass – прозрачна</string>
+    <string name="app_icon_liquid_glass_clear_dark">Liquid Glass – прозрачна, тъмна</string>
+    <string name="app_icon_samsung_glass">Samsung Glass</string>
+    <string name="app_icon_samsung_glass_dark">Samsung Glass – тъмна</string>
+    <string name="app_icon_samsung_glass_clear">Samsung Glass – прозрачна</string>
+    <string name="app_icon_samsung_glass_clear_dark">Samsung Glass – прозрачна, тъмна</string>
+    <string name="app_icon_pixel_glass">Pixel Glass</string>
+    <string name="app_icon_pixel_glass_dark">Pixel Glass – тъмна</string>
+    <string name="app_icon_pixel_glass_clear">Pixel Glass – прозрачна</string>
+    <string name="app_icon_pixel_glass_clear_dark">Pixel Glass – прозрачна, тъмна</string>
+    <string name="app_icon_neon_silver">Неоново сребристо</string>
+    <string name="app_icon_neon_cyan">Неоново циан</string>
+    <string name="app_icon_neon_violet">Неоново виолетово</string>
+    <string name="app_icon_samsung_neon_silver">Samsung – неоново сребристо</string>
+    <string name="app_icon_samsung_neon_cyan">Samsung – неоново циан</string>
+    <string name="app_icon_samsung_neon_violet">Samsung – неоново виолетово</string>
+    <string name="app_icon_pixel_neon_silver">Pixel – неоново сребристо</string>
+    <string name="app_icon_pixel_neon_cyan">Pixel – неоново циан</string>
+    <string name="app_icon_pixel_neon_violet">Pixel – неоново виолетово</string>
+    <string name="pipeline_pcm_data_rate">Скорост на PCM данните</string>
+    <string name="lyrics_share_apple_canvas">Apple</string>
+    <string name="lyrics_share_spotify_canvas">Spotify</string>
+    <string name="spotify_import_language_preference">Предпочитан език</string>
+    <string name="spotify_import_language_hint">напр. пенджабски, маратхи, корейски…</string>
 </resources>

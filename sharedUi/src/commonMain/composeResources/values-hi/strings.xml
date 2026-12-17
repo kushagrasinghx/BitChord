@@ -138,6 +138,7 @@
     <string name="waiting">प्रतीक्षा में</string>
     <string name="widget_next">अगला</string>
     <string name="widget_previous">पिछला</string>
+    <string name="playback_speed_label">प्लेबैक गति, %1$s</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
@@ -78,6 +79,7 @@ import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.theme.AccentRed
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The Replay as a run of full-screen cards you tap through.
@@ -188,14 +190,18 @@ fun ReplayStories(
         if (held || paused) return@LaunchedEffect
         // On the final slide: animate progress to 1f then close the replay.
         if (current == pages.lastIndex) {
-            progress.animateTo(1f, tween(PAGE_MILLIS.toInt(), easing = LinearEasing))
+            withContext(RealTime) {
+                progress.animateTo(1f, tween(PAGE_MILLIS.toInt(), easing = LinearEasing))
+            }
             scope.launch { onClose() }
             return@LaunchedEffect
         }
         // Resumed from where the hold left it rather than restarted, so letting
         // go doesn't hand back a card that was nearly finished.
         val remaining = ((1f - progress.value) * PAGE_MILLIS).toInt().coerceAtLeast(0)
-        progress.animateTo(1f, tween(remaining, easing = LinearEasing))
+        withContext(RealTime) {
+            progress.animateTo(1f, tween(remaining, easing = LinearEasing))
+        }
         // Handed to [goTo] rather than scrolled from here, and that is the whole
         // fix for a card that stopped three-quarters of the way across on its
         // own but slid cleanly when tapped. This effect is keyed on the current
@@ -928,3 +934,11 @@ private const val PAGE_MILLIS = 14_000f
 
 /** The share of the width that means "back" — the left edge, as everywhere else. */
 internal const val BACK_ZONE = 0.32f
+
+/**
+ * Story timers count real seconds even with system animations off: a `tween`
+ * follows the animator duration scale, and at 0 every card ran out at once.
+ */
+internal object RealTime : MotionDurationScale {
+    override val scaleFactor: Float get() = 1f
+}

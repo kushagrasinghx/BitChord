@@ -18,11 +18,14 @@ import kotlinx.coroutines.flow.asStateFlow
  * phone with little memory would have the app killed under it.
  *
  * Two steps. A phone short of memory or cores is turned away at once ([mayRun]), before
- * its user downloads a model it can't use. Any other phone is timed on the first full
- * window it works out ([record]): one that prepares song faster than [MIN_SPEED] times
- * real time passes, a slower one is told Karaoke needs a faster phone and its model is
- * deleted. The verdict is kept until the app is updated, since a new version may run the
- * model faster.
+ * its user downloads a model it can't use. Any other phone is timed on the first three
+ * full windows it works out ([record]): one whose median window prepares song faster
+ * than [MIN_SPEED] times real time passes, a slower one is told Karaoke needs a faster
+ * phone and its model is deleted. Three windows, judged by their median, because a
+ * single window can be slowed by things that say nothing about the phone, a garbage
+ * collection or the song still downloading, and one unlucky window should not settle
+ * the question. The verdict is kept until the app is updated, since a new version may
+ * run the model faster.
  */
 object KaraokeDevice {
     enum class Verdict { Unknown, Capable, TooSlow }
@@ -39,6 +42,9 @@ object KaraokeDevice {
         private set
 
     private var prefs: SharedPreferences? = null
+
+    /** Speeds of the full windows timed so far, in times real time; see [record]. */
+    private val samples = mutableListOf<Double>()
 
     fun install(context: Context) {
         val manager = context.getSystemService(ActivityManager::class.java)
@@ -58,21 +64,33 @@ object KaraokeDevice {
             Verdict.Unknown
         }
         _unsupported.value = !mayRun || _verdict.value == Verdict.TooSlow
+        samples.clear()
         Log.i(TAG, "memory ${memory.totalMem / 1_000_000} MB, ${Runtime.getRuntime().availableProcessors()} cores: " +
             "may run $mayRun, verdict ${_verdict.value}")
     }
 
     /**
-     * The first full window's timing: [audioSeconds] of song prepared in [millis]. Settles
-     * the verdict the first time; returns it.
+     * One full window's timing: [audioSeconds] of song prepared in [millis], the decode,
+     * the resample and the model run itself, but not the one-time opening of the model
+     * session, which is not work a window does again and would otherwise be charged to
+     * whichever window happened to be first. The verdict settles on the median of the
+     * first [KaraokeGate.SAMPLES] windows and stays [Verdict.Unknown] until then, so
+     * Karaoke plays while it is being measured and the model is only deleted once a
+     * settled [Verdict.TooSlow] says it has to go. Returns the verdict.
      */
+    @Synchronized
     fun record(audioSeconds: Double, millis: Long): Verdict {
         if (_verdict.value != Verdict.Unknown) return _verdict.value
         val speed = audioSeconds * 1000.0 / millis.coerceAtLeast(1)
-        val verdict = if (speed >= MIN_SPEED) Verdict.Capable else Verdict.TooSlow
-        Log.i(TAG, "separated ${"%.1f".format(audioSeconds)} s in $millis ms (${"%.2f".format(speed)}x): $verdict")
+        samples += speed
+        val verdict = KaraokeGate.verdict(samples, MIN_SPEED)
+        Log.i(TAG, "separated ${"%.1f".format(audioSeconds)} s in $millis ms (${"%.2f".format(speed)}x), " +
+            "sample ${samples.size} of ${KaraokeGate.SAMPLES}: $verdict")
+        if (verdict == Verdict.Unknown) return verdict
+        Log.i(TAG, "median ${"%.2f".format(KaraokeGate.median(samples))}x against ${MIN_SPEED}x: $verdict")
         _verdict.value = verdict
         _unsupported.value = verdict == Verdict.TooSlow
+        samples.clear()
         prefs?.edit()
             ?.putInt(KEY_VERDICT, verdict.ordinal)
             ?.putInt(KEY_VERSION, BuildConfig.VERSION_CODE)
@@ -92,10 +110,40 @@ object KaraokeDevice {
     private const val MIN_CORES = 8
 
     /**
-     * How much faster than playback Karaoke has to prepare song on its first, cool window.
-     * Minutes of it heat a phone up: a Galaxy S25 charging at the same time slowed to ~55%
-     * of its first window's speed. A phone has to stay above 1x through that, so its first
-     * window has to manage nearly twice playback.
+     * How much faster than playback Karaoke has to prepare song on its first, cool
+     * windows. Minutes of it heat a phone up: a Galaxy S25 charging at the same time
+     * slowed to ~55% of its first window's speed. A phone has to stay above 1x through
+     * that, so its first windows have to manage nearly twice playback.
      */
     private const val MIN_SPEED = 1.8
+}
+
+/**
+ * The verdict arithmetic on its own, kept apart from [KaraokeDevice]'s Android state so
+ * it can be unit tested: given the speeds of the full windows timed so far, in times
+ * real time, say whether the phone is capable, too slow, or not measured enough yet.
+ *
+ * The median of the first [SAMPLES] speeds is what counts. A median of three throws
+ * away the fastest and the slowest window, so a single cold or contended window, the
+ * one that opened the model session or fought a download for the CPU, cannot ban a
+ * phone that prepares the next two windows comfortably, and a single lucky window
+ * cannot wave through a phone whose other two fall behind.
+ */
+internal object KaraokeGate {
+    /** Full windows timed before the verdict settles. */
+    const val SAMPLES = 3
+
+    /** The middle speed of [speeds], or 0 while there are none to take it of. */
+    fun median(speeds: List<Double>): Double =
+        speeds.take(SAMPLES).sorted().getOrElse(SAMPLES / 2) { 0.0 }
+
+    /**
+     * [KaraokeDevice.Verdict.Unknown] until [SAMPLES] windows are in, then capable when
+     * their median speed reaches [minSpeed] and too slow when it does not.
+     */
+    fun verdict(speeds: List<Double>, minSpeed: Double): KaraokeDevice.Verdict = when {
+        speeds.size < SAMPLES -> KaraokeDevice.Verdict.Unknown
+        median(speeds) >= minSpeed -> KaraokeDevice.Verdict.Capable
+        else -> KaraokeDevice.Verdict.TooSlow
+    }
 }

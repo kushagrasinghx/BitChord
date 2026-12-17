@@ -95,7 +95,8 @@ class KaraokeMasks(context: Context) {
         val decodedAt = System.currentTimeMillis() // TEMP-TIMING
         val left = MelSpectrogram.resample(pcm.left, pcm.sampleRate, TrackMasks.MODEL_RATE) ?: return Result.Failed
         val right = MelSpectrogram.resample(pcm.right, pcm.sampleRate, TrackMasks.MODEL_RATE) ?: return Result.Failed
-        Log.i(TAG, "TEMP-TIMING decode ${decodedAt - began} ms, resample ${System.currentTimeMillis() - decodedAt} ms at ${pcm.sampleRate}")
+        val preparedAt = System.currentTimeMillis()
+        Log.i(TAG, "TEMP-TIMING decode ${decodedAt - began} ms, resample ${preparedAt - decodedAt} ms at ${pcm.sampleRate}")
         val wanted = ((minOf(end, item.durationSeconds.takeIf { it > 0 } ?: end) - realStart) *
             TrackMasks.MODEL_RATE).toInt()
         // Short of what was asked for with more still to download: the rest isn't on disk yet.
@@ -104,11 +105,16 @@ class KaraokeMasks(context: Context) {
         if (samples == 0) return if (index > 0) Result.PastEnd else Result.Failed
         val result = separator.separate(left.copyOf(samples), right.copyOf(samples))
             ?: return Result.Failed.also { Log.w(TAG, "No stems for ${item.id} window $index") }
-        // The first full window decides whether this phone can keep up (KaraokeDevice): each
-        // takes the playhead TrackMasks.STEP_SECONDS further, and costs its decode as well as
-        // the model. One that can't loses the model, and the service turns Karaoke off.
+        // The first few full windows decide whether this phone can keep up (KaraokeDevice):
+        // each takes the playhead TrackMasks.STEP_SECONDS further, and costs its decode and
+        // resample as well as the model, so those are what is timed. The wall time of this
+        // call is not, because the first window through here also opens the model session,
+        // a one-time cost no later window pays; StemSeparator's own timing starts after the
+        // session is open, so decode and resample plus that is the honest per-window cost.
+        // A phone whose median window can't keep up loses the model, and the service turns
+        // Karaoke off.
         if (samples >= StemSeparator.SEGMENT_SAMPLES * 0.9 &&
-            KaraokeDevice.record(TrackMasks.STEP_SECONDS, System.currentTimeMillis() - began) ==
+            KaraokeDevice.record(TrackMasks.STEP_SECONDS, preparedAt - began + result.millis) ==
             KaraokeDevice.Verdict.TooSlow
         ) {
             AutomixModels.deleteKaraoke()

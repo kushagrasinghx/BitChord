@@ -62,9 +62,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,6 +135,21 @@ fun PlaylistPickerSheet(
     // full list after a clear. Each new query starts the list from its top.
     val listState = rememberLazyListState()
     LaunchedEffect(query) { listState.scrollToItem(0) }
+    val focusManager = LocalFocusManager.current
+    val dismissFocusOnUserScroll = remember(listState, focusManager) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && consumed.y != 0f) {
+                    focusManager.clearFocus()
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -248,7 +267,9 @@ fun PlaylistPickerSheet(
                         }
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .nestedScroll(dismissFocusOnUserScroll),
                             contentPadding = WindowInsets.navigationBars.asPaddingValues(),
                         ) {
                             items(shown, key = { it.playlistId }) { playlist ->

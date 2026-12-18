@@ -1,0 +1,298 @@
+package com.music.bitchord.playback
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+
+/**
+ * The byte-level half of Smart Track Buffering: ranges, interruptions and
+ * servers that lie about what they support.
+ */
+class SmartBufferFetcherTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var directory: File
+
+    private val payload = ByteArray(PAYLOAD_BYTES) { index ->
+        when {
+            index < 4 -> "fLaC"[index].code.toByte()
+            else -> (index % 251).toByte()
+        }
+    }
+
+    @Before
+    fun setUp() {
+        server = MockWebServer().apply { start() }
+        directory = Files.createTempDirectory("smart-buffer-fetcher").toFile()
+    }
+
+    @After
+    fun tearDown() {
+        runCatching { server.shutdown() }
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun `a ranged fetch writes the whole track in order`() = runBlocking {
+        server.dispatcher = rangeAware()
+        val destination = file("track.part")
+
+        val total = fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+        )
+
+        assertEquals(payload.size.toLong(), total)
+        assertArrayEquals(payload, destination.readBytes())
+        // Whatever order the responses arrive in, the requests tile the track.
+        assertRangesTileTheTrack()
+    }
+
+    @Test
+    fun `a short range is resumed at the byte it stopped at`() = runBlocking {
+        // A server that honours Range but answers each one with a third of it.
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                rangeResponse(request, factor = 3)
+        }
+
+        val destination = file("track.part")
+        fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+        )
+
+        assertArrayEquals(payload, destination.readBytes())
+        assertTrue("a short range should have forced more than one request", server.requestCount > 1)
+    }
+
+    @Test
+    fun `an interrupted download resumes from what is already on disk`() = runBlocking {
+        server.dispatcher = rangeAware()
+        val destination = file("track.part")
+        // A previous pass wrote the opening and was cut off.
+        destination.writeBytes(payload.copyOfRange(0, KEPT_BYTES))
+
+        fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+        )
+
+        assertArrayEquals(payload, destination.readBytes())
+        val first = ranges().first()
+        assertEquals("the first request must start where the file ends", KEPT_BYTES.toLong(), first.start)
+    }
+
+    @Test
+    fun `a truncated range does not lose the bytes that arrived`() = runBlocking {
+        var served = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                served++
+                // The second response states the whole range but carries half
+                // of it, as a connection that died mid-body looks from above.
+                if (served == 2) {
+                    val range = request.getHeader("Range")!!
+                    val (start, end) = parseRange(range)
+                    val half = ((end - start + 1) / 2).toInt()
+                    return MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes $start-$end/${payload.size}")
+                        .setBody(Buffer().write(payload, start.toInt(), half))
+                }
+                return rangeResponse(request)
+            }
+        }
+        val destination = file("track.part")
+
+        fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+        )
+
+        assertArrayEquals(payload, destination.readBytes())
+    }
+
+    @Test
+    fun `a server that ignores Range is written from zero instead of appended`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(200).setBody(Buffer().write(payload))
+        }
+        val destination = file("track.part")
+
+        val total = fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+        )
+
+        assertEquals(payload.size.toLong(), total)
+        assertArrayEquals(payload, destination.readBytes())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a response starting at another offset is thrown away rather than spliced`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                // Claims to answer the range, but starts at zero.
+                val body = Buffer().write(payload, 0, SLICE_BYTES)
+                return MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-${SLICE_BYTES - 1}/${payload.size}")
+                    .setBody(body)
+            }
+        }
+        val destination = file("track.part")
+        // Pretend an earlier pass already wrote past zero.
+        destination.writeBytes(payload.copyOfRange(0, SLICE_BYTES))
+
+        val result = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = destination,
+                totalHint = payload.size.toLong(),
+            )
+        }
+
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertEquals("the mismatched pass must not leave a spliced file", 0L, destination.length())
+    }
+
+    @Test
+    fun `a refusal is reported before it is thrown`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().setResponseCode(403)
+        }
+        var refused = 0
+        val result = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("track.part"),
+                totalHint = payload.size.toLong(),
+                onRefusal = { refused = it },
+            )
+        }
+
+        assertEquals(403, refused)
+        assertTrue(result.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun `a track already on disk costs no request`() = runBlocking {
+        val destination = file("track.part")
+        destination.writeBytes(payload)
+
+        val total = fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+        )
+
+        assertEquals(payload.size.toLong(), total)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `an unstated length is measured from the body`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(200).setBody(Buffer().write(payload))
+        }
+        val destination = file("track.part")
+
+        val total = fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = null,
+        )
+
+        assertEquals(payload.size.toLong(), total)
+        assertArrayEquals(payload, destination.readBytes())
+    }
+
+    private fun fetcher() = SmartBufferFetcher(OkHttpClient(), chunkBytes = CHUNK_BYTES)
+
+    private fun file(name: String) = File(directory, name)
+
+    private fun rangeAware(): Dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse = rangeResponse(request)
+    }
+
+    private fun rangeResponse(request: RecordedRequest, factor: Int = 1): MockResponse {
+        val range = request.getHeader("Range") ?: return MockResponse().setResponseCode(200)
+            .setBody(Buffer().write(payload))
+        val (start, requestedEnd) = parseRange(range)
+        val end = minOf(requestedEnd, start + (requestedEnd - start + 1) / factor, (payload.size - 1).toLong())
+        val body = Buffer().write(payload, start.toInt(), (end - start + 1).toInt())
+        return MockResponse().setResponseCode(206)
+            .setHeader("Content-Range", "bytes $start-$end/${payload.size}")
+            .setBody(body)
+    }
+
+    private fun parseRange(header: String): Pair<Long, Long> {
+        val value = header.removePrefix("bytes=")
+        return value.substringBefore('-').toLong() to value.substringAfter('-').toLong()
+    }
+
+    private data class AskedRange(val start: Long, val end: Long)
+
+    private fun ranges(): List<AskedRange> {
+        val asked = mutableListOf<AskedRange>()
+        while (true) {
+            val request = server.takeRequest(1, java.util.concurrent.TimeUnit.MILLISECONDS) ?: break
+            val header = request.getHeader("Range") ?: continue
+            val (start, end) = parseRange(header)
+            asked += AskedRange(start, end)
+        }
+        return asked
+    }
+
+    /**
+     * Every byte asked for exactly once. Requests may reach the server out of
+     * order once more than one is in flight, so the intervals are checked as a
+     * set rather than as a sequence.
+     */
+    private fun assertRangesTileTheTrack() {
+        val asked = ranges().sortedBy { it.start }
+        assertTrue("expected ranged requests", asked.isNotEmpty())
+        var expected = 0L
+        asked.forEach { range ->
+            assertEquals("ranges must leave no gap and no overlap", expected, range.start)
+            expected = range.end + 1
+        }
+        assertEquals(payload.size.toLong(), expected)
+    }
+
+    private companion object {
+        const val PAYLOAD_BYTES = 200_000
+        const val CHUNK_BYTES = 8_192L
+        const val SLICE_BYTES = 4_096
+        const val KEPT_BYTES = 12_345
+    }
+}

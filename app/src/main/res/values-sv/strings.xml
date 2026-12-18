@@ -270,6 +270,8 @@
     <string name="skip_silence">Hoppa över tystnad</string>
     <string name="skip_silence_subtitle">Klipper bort luckor längre än en sekund</string>
     <string name="skip_silence_float_subtitle">Ej tillgängligt med 32-bitars flyttalsutgång</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="smart_version_alignment">Smart ljudjustering</string>
     <string name="smart_version_alignment_subtitle">Analyserar ljudvågformer för att matcha exakt motsvarande uppspelningsögonblick</string>
     <string name="equalizer">Equalizer</string>

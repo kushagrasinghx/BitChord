@@ -674,6 +674,12 @@
     <string name="sleep_timer">Sömntimer</string>
     <string name="sleep_timer_custom">Anpassad</string>
     <string name="start_sleep_timer">Starta timer</string>
+    <string name="playback_speed">Uppspelningshastighet</string>
+    <string name="playback_speed_subtitle">Hur snabbt låtar spelas</string>
+    <string name="playback_speed_slower">Långsammare</string>
+    <string name="playback_speed_faster">Snabbare</string>
+    <string name="playback_speed_reset">Återställ till normal hastighet</string>
+    <string name="playback_speed_automix_note">Vid den här hastigheten blandar Automix låtar som vanligt. Loopmixar kräver 1×.</string>
     <string name="sources_no_lossless">Ingen aktiverad källa kan tillhandahålla förlustfritt ljud. Lägg till ett tillägg för att spela förlustfria filer utan omkodning.</string>
     <string name="sources_order_footer">Om en källa saknar ett spår eller inte kan nås försöker BitChord med nästa. Källor ovanför YouTube kan ersätta dess inspelning när de returnerar en bättre version.</string>
     <string name="sources_order_header">Källor, testade i den här ordningen</string>

@@ -518,6 +518,12 @@
     <string name="sleep_timer">Hẹn giờ tắt</string>
     <string name="sleep_timer_custom">Tùy chỉnh</string>
     <string name="start_sleep_timer">Bắt đầu hẹn giờ</string>
+    <string name="playback_speed">Tốc độ phát</string>
+    <string name="playback_speed_subtitle">Bài hát phát nhanh hay chậm</string>
+    <string name="playback_speed_slower">Chậm hơn</string>
+    <string name="playback_speed_faster">Nhanh hơn</string>
+    <string name="playback_speed_reset">Đặt lại tốc độ bình thường</string>
+    <string name="playback_speed_automix_note">Ở tốc độ này, Automix chuyển bài theo cách thông thường. Loop mix cần tốc độ 1×.</string>
     <string name="sources_no_lossless">Không có nguồn nào được bật có thể cung cấp âm thanh Lossless. Hãy thêm tiện ích mở rộng để phát các tệp Lossless mà không cần chuyển mã.</string>
     <string name="sources_order_footer">Nếu một nguồn không có bản nhạc hoặc không thể kết nối, BitChord sẽ thử nguồn tiếp theo. Các nguồn nằm trên YouTube có thể thay thế bản ghi âm của YouTube khi tìm được phiên bản tốt hơn.</string>
     <string name="sources_order_header">Các nguồn nhạc, được thử theo thứ tự này</string>

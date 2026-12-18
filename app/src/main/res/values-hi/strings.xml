@@ -482,6 +482,12 @@
     <string name="sleep_timer">स्लीप टाइमर</string>
     <string name="sleep_timer_custom">कस्टम</string>
     <string name="start_sleep_timer">टाइमर शुरू करें</string>
+    <string name="playback_speed">प्लेबैक स्पीड</string>
+    <string name="playback_speed_subtitle">गाने कितनी तेज़ी से चलें</string>
+    <string name="playback_speed_slower">धीमा</string>
+    <string name="playback_speed_faster">तेज़</string>
+    <string name="playback_speed_reset">सामान्य स्पीड पर रीसेट करें</string>
+    <string name="playback_speed_automix_note">इस स्पीड पर Automix गानों को सामान्य तरीके से मिलाता है। लूप मिक्स के लिए 1× ज़रूरी है।</string>
     <string name="sources_no_lossless">कोई भी चालू स्रोत लॉसलेस ऑडियो नहीं दे सकता। बिना ट्रांसकोडिंग के उपलब्ध लॉसलेस फ़ाइलें चलाने के लिए कस्टम मॉड्यूल जोड़ें।</string>
     <string name="sources_order_footer">अगर किसी स्रोत के पास कोई ट्रैक नहीं है या उस तक पहुंचा नहीं जा सकता, तो BitChord अगला स्रोत आज़माता है। YouTube से ऊपर के स्रोत बेहतर वर्शन मिलने पर उसकी रिकॉर्डिंग बदल सकते हैं।</string>
     <string name="sources_order_header">स्रोत, इसी क्रम में आज़माए जाते हैं</string>

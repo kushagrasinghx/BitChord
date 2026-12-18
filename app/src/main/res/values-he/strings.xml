@@ -447,6 +447,12 @@
     <string name="sleep_timer">טיימר שינה</string>
     <string name="sleep_timer_custom">מותאם אישית</string>
     <string name="start_sleep_timer">הפעל טיימר</string>
+    <string name="playback_speed">מהירות ניגון</string>
+    <string name="playback_speed_subtitle">כמה מהר השירים מתנגנים</string>
+    <string name="playback_speed_slower">לאט יותר</string>
+    <string name="playback_speed_faster">מהר יותר</string>
+    <string name="playback_speed_reset">איפוס למהירות רגילה</string>
+    <string name="playback_speed_automix_note">במהירות הזו Automix ממזג שירים כרגיל. מיקסים בלולאה דורשים 1×.</string>
     <string name="sources_no_lossless">שום מקור מופעל אינו יכול לספק שמע ללא אובדן נתונים. הוסף מודול מותאם אישית כדי להפעיל קבצים זמינים ללא אובדן נתונים ללא המרה.</string>
     <string name="sources_order_footer">אם למקור אין רצועה, BitChord מנסה את הבא. מקורות מעל YouTube יכולים להחליפו כשהם מוצאים גרסה טובה יותר.</string>
     <string name="sources_order_header">מקורות, נוסו בסדר זה</string>

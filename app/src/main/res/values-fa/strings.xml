@@ -715,6 +715,12 @@
     <string name="sleep_timer">زمان‌سنج خواب</string>
     <string name="sleep_timer_custom">سفارشی</string>
     <string name="start_sleep_timer">شروع زمان‌سنج</string>
+    <string name="playback_speed">سرعت پخش</string>
+    <string name="playback_speed_subtitle">سرعت پخش آهنگ‌ها</string>
+    <string name="playback_speed_slower">آهسته‌تر</string>
+    <string name="playback_speed_faster">سریع‌تر</string>
+    <string name="playback_speed_reset">بازگشت به سرعت عادی</string>
+    <string name="playback_speed_automix_note">در این سرعت، اتومیکس آهنگ‌ها را به روش معمول ترکیب می‌کند. میکس‌های حلقه‌ای به سرعت ۱× نیاز دارند.</string>
     <string name="sleep_timer_fade_out">محو تدریجی صدا پیش از توقف</string>
     <string name="sleep_timer_fade_out_subtitle">در ۳۰ ثانیهٔ پایانی صدا را به‌تدریج کم می‌کند</string>
     <string name="sources_no_lossless">هیچ منبع فعالی نمی‌تواند صدای بدون افت کیفیت ارائه دهد. برای پخش فایل‌های بدون افت کیفیت بدون تبدیل، یک افزونه اضافه کنید.</string>

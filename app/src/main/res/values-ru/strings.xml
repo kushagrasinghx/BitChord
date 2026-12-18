@@ -501,6 +501,12 @@
     <string name="sleep_timer">Таймер сна</string>
     <string name="sleep_timer_custom">Свой</string>
     <string name="start_sleep_timer">Запустить таймер</string>
+    <string name="playback_speed">Скорость воспроизведения</string>
+    <string name="playback_speed_subtitle">Как быстро играют треки</string>
+    <string name="playback_speed_slower">Медленнее</string>
+    <string name="playback_speed_faster">Быстрее</string>
+    <string name="playback_speed_reset">Вернуть обычную скорость</string>
+    <string name="playback_speed_automix_note">На этой скорости Automix сводит треки обычным переходом. Для луп-миксов нужна скорость 1×.</string>
     <string name="sources_no_lossless">Ни один включённый источник не может предоставить аудио без потерь. Добавьте пользовательский модуль, чтобы воспроизводить доступные файлы без потерь без перекодирования.</string>
     <string name="sources_order_footer">Если у источника нет трека или он недоступен, BitChord пробует следующий. Источники выше YouTube могут заменить его запись, если предоставляют более качественную версию.</string>
     <string name="sources_order_header">Источники, пробуются в этом порядке</string>

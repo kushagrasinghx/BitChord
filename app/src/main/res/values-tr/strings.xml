@@ -511,6 +511,12 @@
     <string name="sleep_timer">Uyku zamanlayıcısı</string>
     <string name="sleep_timer_custom">Özel</string>
     <string name="start_sleep_timer">Zamanlayıcıyı başlat</string>
+    <string name="playback_speed">Çalma hızı</string>
+    <string name="playback_speed_subtitle">Şarkıların ne kadar hızlı çalınacağı</string>
+    <string name="playback_speed_slower">Daha yavaş</string>
+    <string name="playback_speed_faster">Daha hızlı</string>
+    <string name="playback_speed_reset">Normal hıza sıfırla</string>
+    <string name="playback_speed_automix_note">Bu hızda Automix şarkıları olağan şekilde geçirir. Döngü miksleri 1× gerektirir.</string>
     <string name="sources_no_lossless">Etkin hiçbir kaynak kayıpsız ses sağlayamıyor. Yeniden kodlama yapmadan mevcut kayıpsız dosyaları çalmak için özel bir modül ekleyin.</string>
     <string name="sources_order_footer">Bir kaynakta parça yoksa veya ulaşılamıyorsa BitChord bir sonrakini dener. YouTube üzerindeki kaynaklar daha iyi bir sürüm döndürdüklerinde onun kaydının yerini alabilir.</string>
     <string name="sources_order_header">Kaynaklar, bu sırayla denenir</string>

@@ -69,6 +69,7 @@ import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.webdav.WebDavUploads
 import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.playback.PlaybackSpeed
 import com.music.bitchord.playback.SleepTimer
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.thumbnailBorder
@@ -197,6 +198,7 @@ fun SongActionsMenu(
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
+    var pickingSpeed by remember { mutableStateOf(false) }
     // A menu has no pages to swap, so Song Info opens as a dialog.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
     // Neutral rather than the sleeve's colours: the panel floats over the page
@@ -408,6 +410,15 @@ fun SongActionsMenu(
                     value = sleepTimerStatus(),
                     accent = palette.accent,
                 ) { pickingSleepTimer = true }
+                // Beside the sleep timer: both are about how this listen plays
+                // out, and both are only offered from the player.
+                val speed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
+                ActionRow(
+                    icon = SfIcons.Performance,
+                    label = stringResource(R.string.playback_speed),
+                    value = PlaybackSpeed.label(speed),
+                    accent = palette.accent,
+                ) { pickingSpeed = true }
             }
             // The same popup "Mixing" opens mid-blend, on the transition
             // still to come.
@@ -443,6 +454,8 @@ fun SongActionsMenu(
             // the picker in place.
             if (pickingSleepTimer) {
                 SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
+            } else if (pickingSpeed) {
+                PlaybackSpeedPage(palette = palette, onBack = { pickingSpeed = false })
             } else {
                 rows()
             }
@@ -702,12 +715,12 @@ private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
 }
 
 /**
- * Back arrow, title and a line under it — the top of both sleep timer pages.
- * The title at the size of a menu row's label, as the heading of a menu's own
- * sub-page, not a page's.
+ * Back arrow, title and a line under it — the top of the menu's sub-pages
+ * (both sleep timer pages and playback speed). The title at the size of a
+ * menu row's label, as the heading of a menu's own sub-page, not a page's.
  */
 @Composable
-private fun SleepTimerHeader(title: String, subtitle: String, onBack: () -> Unit) {
+internal fun SleepTimerHeader(title: String, subtitle: String, onBack: () -> Unit) {
     val colors = iosMenuColors()
     Row(
         modifier = Modifier
@@ -813,7 +826,7 @@ private fun CustomSleepTimerPage(
 }
 
 @Composable
-private fun StepButton(
+internal fun StepButton(
     label: String,
     contentDescription: String,
     enabled: Boolean,

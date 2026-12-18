@@ -495,6 +495,12 @@
     <string name="sleep_timer">Temporizador</string>
     <string name="sleep_timer_custom">Personalizado</string>
     <string name="start_sleep_timer">Iniciar temporizador</string>
+    <string name="playback_speed">Velocidad de reproducción</string>
+    <string name="playback_speed_subtitle">Qué tan rápido suenan las canciones</string>
+    <string name="playback_speed_slower">Más lento</string>
+    <string name="playback_speed_faster">Más rápido</string>
+    <string name="playback_speed_reset">Restablecer velocidad normal</string>
+    <string name="playback_speed_automix_note">A esta velocidad, Automix mezcla las canciones de forma normal. Los loop mixes necesitan 1×.</string>
     <string name="sources_no_lossless">Ninguna fuente activa ofrece audio sin pérdida. Agrega un módulo personalizado para reproducir archivos sin pérdida disponibles sin transcodificarlos.</string>
     <string name="sources_order_footer">Si una fuente no tiene una canción o no responde, BitChord prueba la siguiente. Las fuentes situadas antes de YouTube pueden reemplazar su grabación si devuelven una versión mejor.</string>
     <string name="sources_order_header">Fuentes, en orden de prioridad</string>

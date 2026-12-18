@@ -134,11 +134,14 @@ internal fun MeshGradientBackground(
     continuous: Boolean = false, blurRadius: Dp = 64.dp, animated: Boolean = true,
     colorFadeMillis: Int = 1400, paused: Boolean = false, mix: AutoMixAmbientMix?,
     snapKey: Any?, settled: Boolean, currentIsOutgoing: Boolean,
-    directStill: Boolean = false,
+    directStill: Boolean = false, selectionKey: Any? = null,
+    skipOpacity: (() -> Float)? = null,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     val lastDrawn = remember { LastLegacyAmbientColors() }
+    val skipFrom = remember(skipOpacity) { if (skipOpacity != null) lastDrawn.colors else null }
+    val selected = rememberBackdropSelectionKey(selectionKey, mixing = mix != null)
     val held = remember(mix) {
         if (mix == null) null else lastDrawn.colors ?: run {
             val slots = (cachedArtworkPalette(mix.outgoingUrl)
@@ -148,15 +151,18 @@ internal fun MeshGradientBackground(
     }
     val tuned = held?.slots ?: palette.tunedSlots()
 
-    // Each colour slot crossfades independently when the track (palette) changes,
+    // Each slot can still follow palette updates within a selection (e.g. Canvas),
     // unless "reduce animation" is on, in which case colours snap straight to target.
-    val colorSpec: AnimationSpec<Color> = if (directStill || reduceAnimation || !animated) snap() else tween(colorFadeMillis)
-    val (animatedColors, baseColor) = key(snapKey) {
+    // A palette arriving inside a skip already has the sleeve's fade over it.
+    val colorSpec: AnimationSpec<Color> =
+        if (skipOpacity != null || directStill || reduceAnimation || !animated) snap() else tween(colorFadeMillis)
+    val (animatedColors, baseColor) = key(snapKey, selected) {
         val slots = tuned.mapIndexed { index, color ->
             animateColorAsState(color, colorSpec, label = "meshColor$index")
         }
         slots to animateColorAsState(held?.base ?: tuned.first().dimmed(), colorSpec, label = "meshBase")
     }
+
     val target = remember(mix) {
         mix?.prepared?.palette?.tunedSlots()?.let { LegacyAmbientColors(it, it.first().dimmed()) }
     }
@@ -207,10 +213,14 @@ internal fun MeshGradientBackground(
                 scaleX = 1.3f
                 scaleY = 1.3f
             }
-            .then(if (held == null || mix == null) Modifier.background(
-                if (directStill) tuned.first().dimmed() else baseColor.value,
-            ) else Modifier.drawBehind {
-                drawRect(ambientColor(held.base, target?.base, mix.ease()))
+            .then(when {
+                held != null && mix != null -> Modifier.drawBehind {
+                    drawRect(ambientColor(held.base, target?.base, mix.ease()))
+                }
+                skipFrom != null && skipOpacity != null -> Modifier.drawBehind {
+                    drawRect(ambientColor(baseColor.value, skipFrom.base, skipOpacity()))
+                }
+                else -> Modifier.background(if (directStill) tuned.first().dimmed() else baseColor.value)
             })
             .blur(blurRadius),
     ) {
@@ -223,13 +233,13 @@ internal fun MeshGradientBackground(
         val speeds = listOf(1f, -0.7f, 0.85f, -1.15f)
         val drift = phase.value
 
-        val e = mix?.ease() ?: 0f
+        val e = mix?.ease() ?: skipOpacity?.invoke() ?: 0f
         val slots = held?.slots ?: if (directStill) tuned else animatedColors.map { it.value }
         if (held == null && trackKey != null) {
             lastDrawn.colors = LegacyAmbientColors(slots, if (directStill) tuned.first().dimmed() else baseColor.value)
         }
         slots.forEachIndexed { index, slot ->
-            val color = ambientColor(slot, target?.slots?.get(index), e)
+            val color = ambientColor(slot, (target ?: skipFrom)?.slots?.get(index), e)
             val anchor = anchors[index]
             val center = Offset(
                 x = (anchor.x + 0.16f * cos(drift * speeds[index] + index * 1.7f)) * size.width,
@@ -347,14 +357,18 @@ fun rememberArtworkColors(imageUrl: String?, canvasFrame: ImageBitmap? = null): 
 @Composable
 internal fun rememberArtworkColors(
     imageUrl: String?, canvasFrame: ImageBitmap?, seed: MeshPalette?, clipKey: Any? = imageUrl,
+    playerArtPx: Int? = null,
 ): MeshPalette {
     val context = LocalPlatformContext.current
-    var palette by remember(imageUrl, clipKey) { mutableStateOf(seed ?: MeshPalette(FallbackColors)) }
+    var palette by remember(imageUrl, clipKey) {
+        mutableStateOf(seed ?: cachedArtworkPalette(imageUrl) ?: MeshPalette(FallbackColors))
+    }
 
-    LaunchedEffect(imageUrl, clipKey) {
+    LaunchedEffect(imageUrl, clipKey, playerArtPx) {
         if (imageUrl == null || seed != null) return@LaunchedEffect
         val next = cachedArtworkPalette(imageUrl) ?: run {
-            val bitmap = loadArtworkPaletteBitmap(context, imageUrl) ?: return@LaunchedEffect
+            val bitmap = playerArtPx?.let { warmPlayerAmbientPixels(imageUrl, it) }
+                ?: loadArtworkPaletteBitmap(context, imageUrl) ?: return@LaunchedEffect
             withContext(Dispatchers.Default) { MeshPalette(paletteOf(bitmap)) }
         }
         artworkPaletteCache[imageUrl] = next
@@ -380,12 +394,8 @@ private val artworkPaletteCache = object : LinkedHashMap<String, MeshPalette>(0,
 
 internal fun cachedArtworkPalette(imageUrl: String?): MeshPalette? = imageUrl?.let(artworkPaletteCache::get)
 
-internal suspend fun prefetchArtworkPalette(context: PlatformContext, imageUrl: String): MeshPalette? {
-    cachedArtworkPalette(imageUrl)?.let { return it }
-    val bitmap = loadArtworkPaletteBitmap(context, imageUrl) ?: return null
-    val palette = withContext(Dispatchers.Default) { MeshPalette(paletteOf(bitmap)) }
+internal fun cacheArtworkPalette(imageUrl: String, palette: MeshPalette) {
     artworkPaletteCache[imageUrl] = palette
-    return palette
 }
 
 private suspend fun loadArtworkPaletteBitmap(context: PlatformContext, imageUrl: String): ImageBitmap? {

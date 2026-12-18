@@ -280,6 +280,7 @@ internal fun LandscapePlayerLayout(
 internal fun LandscapeArtwork(
     art: PlayerArtwork,
     autoMixFrames: AutoMixCoverFrames?,
+    skipCoverFade: @Composable () -> Unit,
     artLoaded: Boolean,
     canvas: CanvasArtwork?,
     canvasPair: AutoMixCanvasTracks?,
@@ -355,6 +356,7 @@ internal fun LandscapeArtwork(
                         }
                     },
             )
+            skipCoverFade()
             CanvasPresentationHost(canvas, canvasPair?.incomingClip) { clip, standby ->
                 CanvasArtworkPlayer(
                     canvas = clip,

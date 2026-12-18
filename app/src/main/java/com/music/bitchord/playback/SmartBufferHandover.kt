@@ -1,18 +1,52 @@
 package com.music.bitchord.playback
 
-import java.io.File
 import java.io.IOException
 
 /**
- * The platform-independent half of the seamless handover data source.
+ * A random-access view of the bytes buffered for one playback URI.
  *
- * Media3's [androidx.media3.datasource.DataSource] is Android-facing, but the
- * decisions that matter — where an open is, when a completed copy may be
- * spliced in, how many bytes are left in a bounded [DataSpec], and when a file
- * is safe to retire — are plain byte accounting. Keeping them here lets the
- * exact offsets and lifecycle be exercised against real files on the JVM, with
- * the production data source as a thin adapter around this engine.
+ * The view is deliberately independent of Media3: it is a pinned file plus the
+ * byte ranges that are known to be present at a given moment. [readAt] never
+ * advances an internal cursor, so any byte offset can be read at any time and
+ * two opens of the same track cannot disturb each other. A view stays valid
+ * (and its file stays on disk) until [close], even if the track is forgotten
+ * or replaced in the meantime.
  */
+internal interface BufferedPlayback {
+    /** Final size of the track, or zero while the provider has not stated one. */
+    val totalBytes: Long
+
+    /** Contiguous prefix downloaded so far by the sequential copy job. */
+    val availablePrefix: Long
+
+    /** Whether every byte of the track has been verified and committed. */
+    val complete: Boolean
+
+    /**
+     * Number of contiguous locally available bytes starting at [position].
+     * Zero means there is a gap at that exact offset.
+     */
+    fun availableFrom(position: Long): Long
+
+    /**
+     * Reads at an absolute file offset.
+     *
+     * @return bytes copied into [buffer], `-1` at the verified end of the
+     *   track, or `0` when [position] is a gap that has not been downloaded
+     *   yet. Never blocks waiting for a download.
+     */
+    fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int
+
+    /**
+     * Asks the copy job for the missing range beginning at [position]. A no-op
+     * when the track is already complete, the range is already present, or no
+     * copy job is active.
+     */
+    fun requestRange(position: Long, length: Long)
+
+    fun close()
+}
+
 internal interface HandoverChannel<T> {
     fun open(payload: T, position: Long, length: Long): Long
     fun read(buffer: ByteArray, offset: Int, length: Int): Int
@@ -26,63 +60,87 @@ internal data class HandoverRequest<T>(
     val payload: T,
 )
 
+/**
+ * The platform-independent handover/seek engine behind Smart Track Buffering.
+ *
+ * Every [open] starts from the requested absolute byte [HandoverRequest.position]
+ * — a seek is just another open, with no notion of "the next sequential byte".
+ * Local reads go through [BufferedPlayback.readAt], which is random access over
+ * the buffered file. When the requested offset is not buffered yet the engine:
+ *
+ *  1. asks the active copy job for that exact range ([BufferedPlayback.requestRange]);
+ *  2. falls back to a fresh upstream source opened at that same offset so online
+ *     playback keeps going immediately; and
+ *  3. switches back to local bytes at the next checkpoint — or immediately if
+ *     the upstream read fails — without rebuilding the player's media source.
+ *
+ * If the copy is whole, every forward, backward and repeated seek is served
+ * straight from the local file with no network access. If only a prefix is
+ * downloaded, seeks inside that prefix are served locally even offline; a read
+ * that reaches an undownloaded gap first coordinates that range, then opens
+ * upstream at the exact gap offset.
+ */
 internal class HandoverEngine<T>(
     private val createUpstream: (T) -> HandoverChannel<T>,
-    private val createLocal: (T, File) -> HandoverChannel<T>,
-    private val acquireCopy: (String) -> SmartTrackBuffer.BufferedCopy?,
-    private val releaseCopy: (SmartTrackBuffer.BufferedCopy) -> Unit,
+    private val acquirePlayback: (String) -> BufferedPlayback?,
     private val onEvent: (message: String, mediaId: String?) -> Unit = { _, _ -> },
+    private val onLocalOpen: (T, Long, Long) -> Unit = { _, _, _ -> },
+    private val onLocalRead: (T, Int) -> Unit = { _, _ -> },
+    private val onLocalClose: (T) -> Unit = {},
 ) {
 
+    /** The active upstream source, or null while bytes are being served locally. */
     var activeChannel: HandoverChannel<T>? = null
         private set
 
-    private var activeCopy: SmartTrackBuffer.BufferedCopy? = null
+    /** Whether reads currently come from the buffered file rather than upstream. */
+    val readingFromBuffer: Boolean
+        get() = readingLocal
+
+    private var local: BufferedPlayback? = null
+    private var readingLocal = false
     private var request: HandoverRequest<T>? = null
-    private var read = 0L
-    private var handedOver = false
-    private var nextCheck = 0L
+    private var position = 0L
+    private var bytesRead = 0L
+    private var nextHandoverAt = 0L
 
-    /**
-     * Opens [request]'s URI at its position/length.
-     *
-     * A copy available now is opened instead of the network. Otherwise a fresh
-     * upstream source is opened, and a copy that appears later is picked up at
-     * the byte already read during [read]. Every open starts fresh — a source
-     * that handed over on an earlier open does not stay pointed at that file.
-     */
-    fun open(request: HandoverRequest<T>): Long {
+    fun open(req: HandoverRequest<T>): Long {
         closeActive()
-        this.request = request
-        read = 0
-        handedOver = false
-        nextCheck = 0
-        if (request.position < 0) throw IOException("negative position ${request.position}")
+        request = req
+        position = req.position
+        bytesRead = 0
+        nextHandoverAt = 0
+        if (req.position < 0) throw IOException("negative position ${req.position}")
 
-        val copy = acquireCopy(request.playbackUri)
-        if (copy != null) {
-            val local = runCatching { createLocal(request.payload, copy.file) }
-            val opened = local.mapCatching { it.open(request.payload, request.position, request.length) }
-            if (opened.isSuccess) {
-                activeChannel = local.getOrThrow()
-                activeCopy = copy
-                handedOver = true
-                nextCheck = Long.MAX_VALUE
-                return opened.getOrThrow()
-            }
-            runCatching { local.getOrNull()?.close() }
-            releaseCopy(copy)
-            onEvent("copy could not be opened: ${opened.exceptionOrNull()?.message}", copy.mediaId)
-            nextCheck = HANDOVER_CHECK_EVERY_BYTES
+        local = runCatching { acquirePlayback(req.playbackUri) }.getOrNull()
+        val buffer = local
+
+        if (buffer != null && canServe(buffer, position)) {
+            val openLength = localOpenLength(req, buffer, position)
+            activateLocal(req, position, openLength)
+            return openLength
         }
 
-        val upstream = createUpstream(request.payload)
-        activeChannel = upstream
-        return try {
-            upstream.open(request.payload, request.position, request.length)
+        // The requested byte is not buffered yet. This is a seek ahead: ask the
+        // copy job for that range while opening upstream at exactly the same
+        // offset so playback does not have to wait for it.
+        if (buffer != null) requestMissingRange(buffer, position, req.length)
+
+        try {
+            val upstream = createUpstream(req.payload)
+            activeChannel = upstream
+            nextHandoverAt = bytesRead + HANDOVER_CHECK_EVERY_BYTES
+            return upstream.open(req.payload, req.position, req.length)
         } catch (e: Throwable) {
-            runCatching { upstream.close() }
+            // A range fetch can complete between the check and the failed open.
+            if (buffer != null && canServe(buffer, position)) {
+                val openLength = localOpenLength(req, buffer, position)
+                activateLocal(req, position, openLength)
+                return openLength
+            }
+            runCatching { activeChannel?.close() }
             activeChannel = null
+            closeLocalHandle()
             throw e
         }
     }
@@ -90,63 +148,245 @@ internal class HandoverEngine<T>(
     fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         val req = request ?: return -1
         if (length <= 0) return 0
-        val remaining = if (req.length >= 0) req.length - read else Long.MAX_VALUE
-        if (remaining <= 0) return -1
-        if (!handedOver && read >= nextCheck) handOverIfReady(req)
-        val active = activeChannel ?: return -1
-        val toRead = if (remaining < length.toLong()) remaining.toInt() else length
-        val count = active.read(buffer, offset, toRead)
-        if (count > 0) read += count
-        return count
-    }
+        val bound = if (req.length >= 0) req.position + req.length else Long.MAX_VALUE
+        var attempts = 0
+        while (attempts++ < MAX_READ_TRANSITIONS) {
+            val remaining = bound - position
+            if (remaining <= 0) return -1
+            val want = minOf(length.toLong(), remaining).toInt()
+            if (want <= 0) return -1
 
-    private fun handOverIfReady(req: HandoverRequest<T>) {
-        if (read < nextCheck) return
-        val copy = acquireCopy(req.playbackUri)
-        if (copy == null) {
-            nextCheck = read + HANDOVER_CHECK_EVERY_BYTES
-            return
+            if (readingLocal) {
+                val bufferView = local ?: return -1
+                val read = try {
+                    bufferView.readAt(position, buffer, offset, want)
+                } catch (e: IOException) {
+                    if (canServe(bufferView, position)) throw e
+                    -1
+                }
+                if (read > 0) {
+                    position += read
+                    bytesRead += read
+                    onLocalRead(req.payload, read)
+                    return read
+                }
+                if (read < 0) return -1
+
+                // Gap inside the buffered view (prefix/range boundary). Ask for
+                // the range at the exact gap offset, then continue online from
+                // the same byte if the fetch is not instantly available.
+                requestMissingRange(bufferView, position, remaining)
+                if (canServe(bufferView, position)) continue
+                deactivateLocal(req.payload)
+                val upstream = try {
+                    openUpstream(req, position)
+                } catch (e: Throwable) {
+                    if (canServe(bufferView, position)) {
+                        activateLocal(req, position, remaining)
+                        continue
+                    }
+                    throw IOException("no buffered bytes at $position and upstream open failed", e)
+                }
+                activeChannel = upstream
+                nextHandoverAt = bytesRead + HANDOVER_CHECK_EVERY_BYTES
+                continue
+            }
+
+            // Not reading locally: either upstream is active or we are about
+            // to open it. Prefer local whenever it can serve this exact offset.
+            var localNow = local
+            if (activeChannel == null) {
+                if (localNow == null) {
+                    localNow = runCatching { acquirePlayback(req.playbackUri) }
+                        .getOrNull()
+                        ?.also { local = it }
+                }
+                if (localNow != null && canServe(localNow, position)) {
+                    activateLocal(req, position, bound - position)
+                    continue
+                }
+                if (localNow != null) requestMissingRange(localNow, position, remaining)
+                activeChannel = try {
+                    openUpstream(req, position)
+                } catch (e: Throwable) {
+                    if (localNow != null && canServe(localNow, position)) {
+                        activateLocal(req, position, bound - position)
+                        continue
+                    }
+                    throw e
+                }
+                nextHandoverAt = bytesRead + HANDOVER_CHECK_EVERY_BYTES
+            }
+
+            if (bytesRead >= nextHandoverAt) {
+                // Probe the buffer only at handover checkpoints, never on
+                // every read: a missing or unopenable copy must not put a lock
+                // and file-open attempt on the streaming path.
+                if (localNow == null) {
+                    localNow = runCatching { acquirePlayback(req.playbackUri) }
+                        .getOrNull()
+                        ?.also { local = it }
+                }
+                if (localNow != null && canServe(localNow, position)) {
+                    val previous = activeChannel
+                    activeChannel = null
+                    runCatching { previous?.close() }
+                    activateLocal(req, position, bound - position)
+                    onEvent(
+                        "reading ${req.playbackUri} from local buffer at byte $position",
+                        mediaIdFrom(req.playbackUri),
+                    )
+                    continue
+                }
+                nextHandoverAt = bytesRead + HANDOVER_CHECK_EVERY_BYTES
+            }
+
+            val upstream = activeChannel ?: continue
+            val read = try {
+                upstream.read(buffer, offset, want)
+            } catch (e: Throwable) {
+                if (e is IOException) {
+                    if (localNow != null && canServe(localNow, position)) {
+                        activeChannel = null
+                        runCatching { upstream.close() }
+                        activateLocal(req, position, bound - position)
+                        continue
+                    }
+                }
+                throw e
+            }
+            if (read > 0) {
+                position += read
+                bytesRead += read
+                return read
+            }
+            // Upstream EOF. A copy that became complete meanwhile can supply
+            // the remaining bytes without another network request.
+            if (read < 0) {
+                if (localNow != null && canTransferToLocal(localNow, position)) {
+                    activeChannel = null
+                    runCatching { upstream.close() }
+                    activateLocal(req, position, bound - position)
+                    continue
+                }
+                return -1
+            }
         }
-        val local = runCatching { createLocal(req.payload, copy.file) }
-        val position = req.position + read
-        val remainingLength = if (req.length >= 0) (req.length - read).coerceAtLeast(0) else -1L
-        val opened = local.mapCatching { channel ->
-            channel.open(req.payload, position, remainingLength)
-        }
-        if (opened.isFailure) {
-            runCatching { local.getOrNull()?.close() }
-            releaseCopy(copy)
-            onEvent("handover could not open the copy: ${opened.exceptionOrNull()?.message}", copy.mediaId)
-            nextCheck = read + HANDOVER_CHECK_EVERY_BYTES
-            return
-        }
-        val previous = activeChannel
-        activeChannel = local.getOrThrow()
-        activeCopy = copy
-        handedOver = true
-        nextCheck = Long.MAX_VALUE
-        runCatching { previous?.close() }
-        onEvent("reading ${copy.mediaId} from its buffered copy at byte $position", copy.mediaId)
+        throw IOException("could not make progress at byte $position")
     }
 
     fun close() {
         closeActive()
         request = null
-        read = 0
-        handedOver = false
-        nextCheck = 0
+        position = 0
+        bytesRead = 0
+        nextHandoverAt = 0
+    }
+
+    private fun openUpstream(req: HandoverRequest<T>, at: Long): HandoverChannel<T> {
+        val remaining = if (req.length >= 0) {
+            (req.position + req.length - at).coerceAtLeast(0L)
+        } else {
+            -1L
+        }
+        val source = createUpstream(req.payload)
+        return try {
+            source.open(req.payload, at, remaining)
+            source
+        } catch (e: Throwable) {
+            runCatching { source.close() }
+            throw e
+        }
+    }
+
+    private fun canServe(view: BufferedPlayback, at: Long): Boolean {
+        if (at < 0) return false
+        val total = view.totalBytes
+        // A known track length is authoritative even while the file is still
+        // partial: the exact end of the track is EOF, not a gap to fetch.
+        if (total > 0 && at >= total) return true
+        if (view.complete) {
+            return total <= 0 || at <= total || view.availableFrom(at) > 0
+        }
+        return view.availableFrom(at) > 0
+    }
+
+    /** Like [canServe], but only when there are bytes left to read (not EOF). */
+    private fun canTransferToLocal(view: BufferedPlayback, at: Long): Boolean {
+        if (view.availableFrom(at) > 0) return true
+        return view.complete && view.totalBytes > 0 && at < view.totalBytes
+    }
+
+    private fun localOpenLength(req: HandoverRequest<T>, view: BufferedPlayback, at: Long): Long {
+        val total = view.totalBytes
+        if (total > 0 && at >= total) return 0
+        if (view.complete) {
+            val remaining = if (total > 0) (total - at).coerceAtLeast(0) else -1L
+            return when {
+                req.length >= 0 && remaining >= 0 -> minOf(req.length, remaining)
+                req.length >= 0 -> req.length
+                else -> remaining
+            }
+        }
+        // The eventual track end is still unknown; only advertise a bounded
+        // length when the contiguous local bytes can actually satisfy it.
+        if (req.length >= 0 && view.availableFrom(at) >= req.length) return req.length
+        return -1L
+    }
+
+    private fun requestMissingRange(view: BufferedPlayback, at: Long, length: Long) {
+        if (view.complete) return
+        val prefix = view.availablePrefix
+        // At the sequential frontier the copy job is already fetching this
+        // byte; only a position beyond that frontier is a seek-ahead range.
+        if (at <= prefix) return
+        if (view.availableFrom(at) > 0) return
+        view.requestRange(at, if (length > 0) length else DEFAULT_RANGE_REQUEST_BYTES)
+    }
+
+    private fun activateLocal(req: HandoverRequest<T>, at: Long, length: Long) {
+        if (readingLocal) return
+        readingLocal = true
+        // Report the part of the caller's bounded request still open at this
+        // offset (or -1 for an unbounded one), matching the source that is
+        // being serviced locally.
+        val reported = if (req.length >= 0) {
+            (req.position + req.length - at).coerceAtLeast(0L)
+        } else {
+            -1L
+        }
+        onLocalOpen(req.payload, at, reported)
+    }
+
+    private fun deactivateLocal(payload: T) {
+        if (!readingLocal) return
+        readingLocal = false
+        onLocalClose(payload)
+    }
+
+    private fun closeLocalHandle() {
+        val view = local
+        local = null
+        if (view != null) runCatching { view.close() }
     }
 
     private fun closeActive() {
-        val previous = activeChannel
+        val req = request
+        val wasLocal = readingLocal
+        readingLocal = false
+        val upstream = activeChannel
         activeChannel = null
-        if (previous != null) runCatching { previous.close() }
-        val copy = activeCopy
-        activeCopy = null
-        if (copy != null) releaseCopy(copy)
+        if (upstream != null) runCatching { upstream.close() }
+        if (wasLocal && req != null) runCatching { onLocalClose(req.payload) }
+        closeLocalHandle()
     }
+
+    private fun mediaIdFrom(playbackUri: String): String? =
+        playbackUri.substringAfter("v=", "").substringBefore('&').takeIf { it.isNotEmpty() }
 
     companion object {
         const val HANDOVER_CHECK_EVERY_BYTES = 256L * 1024
+        private const val MAX_READ_TRANSITIONS = 16
+        private const val DEFAULT_RANGE_REQUEST_BYTES = 2L * 1024 * 1024
     }
 }

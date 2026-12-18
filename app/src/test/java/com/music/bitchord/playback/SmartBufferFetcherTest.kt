@@ -408,6 +408,134 @@ class SmartBufferFetcherTest {
         assertTrue(result.exceptionOrNull() is IOException)
     }
 
+    @Test
+    fun `a seek range fetch returns exactly the requested slice`() = runBlocking {
+        server.dispatcher = rangeAware()
+        val start = 70_000L
+        val length = 12_345L
+
+        val result = fetcher().fetchRange(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            start = start,
+            length = length,
+            expectedTotal = payload.size.toLong(),
+        )
+
+        assertEquals(start, result.start)
+        assertEquals(payload.size.toLong(), result.total)
+        assertArrayEquals(
+            payload.copyOfRange(start.toInt(), (start + length).toInt()),
+            result.bytes,
+        )
+        val request = server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS)!!
+        assertEquals("bytes=$start-${start + length - 1}", request.getHeader("Range"))
+    }
+
+    @Test
+    fun `a seek range fetch follows a short ranged reply`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                rangeResponse(request, factor = 2)
+        }
+        val start = 20_000L
+        val length = 20_000L
+
+        val result = fetcher().fetchRange(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            start = start,
+            length = length,
+            expectedTotal = payload.size.toLong(),
+        )
+
+        assertEquals(start, result.start)
+        assertArrayEquals(
+            payload.copyOfRange(start.toInt(), (start + length).toInt()),
+            result.bytes,
+        )
+        assertTrue("short slices must be continued until complete", server.requestCount > 1)
+    }
+
+    @Test
+    fun `a seek range fetch rejects a provider that ignores Range`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(200).setBody(Buffer().write(payload))
+        }
+
+        val result = runCatching {
+            fetcher().fetchRange(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                start = 10_000,
+                length = 4_096,
+                expectedTotal = payload.size.toLong(),
+            )
+        }
+
+        assertTrue(result.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun `a seek range fetch rejects a mismatched start or total`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-4095/${payload.size}")
+                    .setBody(Buffer().write(payload, 0, 4_096))
+        }
+        val wrongStart = runCatching {
+            fetcher().fetchRange(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                start = 10_000,
+                length = 4_096,
+                expectedTotal = payload.size.toLong(),
+            )
+        }
+        assertTrue(wrongStart.exceptionOrNull() is IOException)
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 10000-14095/${payload.size + 1}")
+                    .setBody(Buffer().write(payload, 10_000, 4_096))
+        }
+        val wrongTotal = runCatching {
+            fetcher().fetchRange(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                start = 10_000,
+                length = 4_096,
+                expectedTotal = payload.size.toLong(),
+            )
+        }
+        assertTrue(wrongTotal.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun `a refused seek range reports the code and throws`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(403)
+        }
+        var refused = 0
+        val result = runCatching {
+            fetcher().fetchRange(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                start = 10_000,
+                length = 4_096,
+                expectedTotal = payload.size.toLong(),
+                onRefusal = { refused = it },
+            )
+        }
+
+        assertEquals(403, refused)
+        assertTrue(result.exceptionOrNull() is IOException)
+    }
+
     private fun fetcher() = SmartBufferFetcher(OkHttpClient(), chunkBytes = CHUNK_BYTES)
 
     private fun file(name: String) = File(directory, name)

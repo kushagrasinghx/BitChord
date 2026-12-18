@@ -472,8 +472,9 @@ class SmartTrackBufferRegressionTest {
             engine.open(HandoverRequest(playbackUri, 0L, -1L, FakePayload(bytes, tracker)))
             val out = engine.readToEnd()
             assertArrayEquals(bytes, out)
-            assertEquals(1, tracker.localOpened)
-            assertEquals(1, tracker.localClosed)
+            assertEquals(1, tracker.localCreated)
+            assertEquals(0, tracker.localOpened)
+            assertEquals(0, tracker.localClosed)
             assertEquals(1, tracker.upstreamCreated)
             assertEquals(1, tracker.upstreamOpened)
             // The failed local open must not retain its reader pin.
@@ -768,12 +769,21 @@ class SmartTrackBufferRegressionTest {
                 tracker.upstreamCreated++
                 NetworkChannel(payload, tracker)
             },
-            createLocal = { _, file ->
+            acquirePlayback = { uri ->
                 tracker.localCreated++
-                LocalChannel(file, tracker)
+                if (tracker.failLocalOpen) null else SmartTrackBuffer.acquirePlaybackBuffer(uri)
             },
-            acquireCopy = { uri -> SmartTrackBuffer.acquireCopyForPlayback(uri) },
-            releaseCopy = { copy -> SmartTrackBuffer.releaseCopy(copy) },
+            onLocalOpen = { _, position, length ->
+                tracker.localOpened++
+                tracker.lastLocalPosition = position
+                tracker.lastLocalLength = length
+            },
+            onLocalRead = { _, count ->
+                tracker.localBytes += count
+            },
+            onLocalClose = {
+                tracker.localClosed++
+            },
         )
 
     private fun HandoverEngine<FakePayload>.readToEnd(): ByteArray {
@@ -816,6 +826,7 @@ class SmartTrackBufferRegressionTest {
         var localClosed = 0
         var lastLocalPosition = -1L
         var lastLocalLength = -1L
+        var localBytes = 0L
     }
 
     private class NetworkChannel(

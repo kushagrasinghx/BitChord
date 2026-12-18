@@ -55,6 +55,111 @@ internal open class SmartBufferFetcher(
     private val holdLimitMs: Long = DEFAULT_HOLD_LIMIT_MS,
 ) {
 
+    /** A verified, bounded slice fetched on demand for a seek ahead. */
+    internal data class RangeResult(
+        val start: Long,
+        val bytes: ByteArray,
+        val total: Long,
+    )
+
+    /**
+     * Fetches just `bytes=[start]-(start+length-1)` without touching the
+     * sequential copy file.
+     *
+     * Used when playback seeks to a byte the sequential job has not reached
+     * yet. A provider that ignores `Range` answers `200`; that cannot be
+     * stored as a slice, so it is refused and the caller keeps streaming
+     * upstream. Every `206` has its start, bounds and total checked against
+     * the request before a single byte is returned.
+     */
+    open suspend fun fetchRange(
+        url: String,
+        headers: Map<String, String>,
+        start: Long,
+        length: Long,
+        expectedTotal: Long? = null,
+        onRefusal: (Int) -> Unit = {},
+    ): RangeResult = withContext(Dispatchers.IO) {
+        if (start < 0 || length <= 0) throw IOException("invalid range $start+$length")
+        if (length > MAX_RANGE_FETCH_BYTES) {
+            throw IOException("range length $length is too large for a seek fetch")
+        }
+        val out = java.io.ByteArrayOutputStream(minOf(length, Int.MAX_VALUE.toLong()).toInt())
+        var position = start
+        var knownTotal = expectedTotal?.takeIf { it > 0 }
+        val requestedEndExclusive = start + length
+        var requests = 0
+        while (position < requestedEndExclusive && requests < MAX_RANGE_REQUESTS) {
+            requests++
+            coroutineContext.ensureActive()
+            if (knownTotal != null && position >= knownTotal) break
+            val remaining = requestedEndExclusive - position
+            val requestedEnd = if (knownTotal != null) {
+                minOf(position + remaining - 1, knownTotal - 1)
+            } else {
+                position + remaining - 1
+            }
+            callFactory.newCall(request(url, headers, "bytes=$position-$requestedEnd"))
+                .execute().use { response ->
+                    when {
+                        response.code == 416 -> throw IOException("range refused at $position (HTTP 416)")
+                        response.code in REFUSAL_CODES -> {
+                            onRefusal(response.code)
+                            throw IOException("range refused at $position (HTTP ${response.code})")
+                        }
+                        response.code == 200 ->
+                            throw IOException("provider ignored Range at $position; cannot cache slice")
+                        response.code !in 200..299 ->
+                            throw IOException("HTTP ${response.code} at $position")
+                    }
+                    val range = SmartBufferProtocol.parseContentRange(response.header("Content-Range"))
+                        ?: throw IOException("invalid Content-Range at $position")
+                    if (range.start != position) {
+                        throw IOException("server sent ${range.start}, wanted $position")
+                    }
+                    if (range.end > requestedEnd) {
+                        throw IOException("server sent through ${range.end}, past requested $requestedEnd")
+                    }
+                    if (knownTotal == null) knownTotal = range.total
+                    if (range.total != knownTotal) {
+                        throw IOException("server stated total ${range.total}, expected $knownTotal")
+                    }
+                    val span = range.end - range.start + 1
+                    val declared = declaredContentLength(response)
+                    if (declared != null && declared > span) {
+                        throw IOException("response body $declared longer than its range $span at $position")
+                    }
+                    val part = ByteArray(span.toInt())
+                    var filled = 0
+                    bodyOf(response).use { body ->
+                        while (filled < part.size) {
+                            coroutineContext.ensureActive()
+                            val read = body.read(part, filled, part.size - filled)
+                            if (read == -1) break
+                            if (read <= 0) continue
+                            filled += read
+                        }
+                    }
+                    if (filled != part.size) {
+                        throw IOException("incomplete range at $position: $filled of ${part.size} bytes")
+                    }
+                    out.write(part)
+                    position += span
+                }
+        }
+        val effectiveEnd = if (knownTotal != null) {
+            minOf(requestedEndExclusive, knownTotal)
+        } else {
+            requestedEndExclusive
+        }
+        if (position < effectiveEnd) {
+            throw IOException("incomplete range at $start: stopped at $position of $effectiveEnd")
+        }
+        val bytes = out.toByteArray()
+        if (bytes.isEmpty()) throw IOException("empty range at $start")
+        RangeResult(start, bytes, knownTotal ?: (start + bytes.size))
+    }
+
     /**
      * Writes [url] to [destination], appending to whatever is already there
      * when the provider supports ranges.
@@ -93,6 +198,7 @@ internal open class SmartBufferFetcher(
         if (position > total) {
             truncate(destination)
             position = 0
+            onProgress(0, total)
         }
 
         // The first range runs on its own, exactly as before: it is where a
@@ -345,6 +451,9 @@ internal open class SmartBufferFetcher(
         var written = 0L
         bodyOf(response).use { body ->
             FileOutputStream(destination, false).use { sink ->
+                // The file was just truncated: readers must stop seeing the old
+                // length as available before any replacement bytes land.
+                onProgress(0L, expected ?: hinted ?: 0L)
                 val buffer = ByteArray(BUFFER_BYTES)
                 while (true) {
                     coroutineContext.ensureActive()
@@ -473,6 +582,8 @@ internal open class SmartBufferFetcher(
          * four ranges of googlevideo's usual 1 MB.
          */
         const val MAX_PARALLEL_RANGES = 4
+        private const val MAX_RANGE_FETCH_BYTES = 2L * 1024 * 1024
+        private const val MAX_RANGE_REQUESTS = 64
         val REFUSAL_CODES = setOf(403, 404, 410)
     }
 }

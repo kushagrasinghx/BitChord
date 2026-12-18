@@ -205,6 +205,8 @@ fun SongActionsMenu(
     val palette = neutralMenuPalette()
     val liked = likeStatus == LikeStatus.LIKE
     val disliked = likeStatus == LikeStatus.DISLIKE
+    // A local copy can still be an in-app YouTube download with a catalogue identity.
+    val isExternalLocalFile = song.usesDeviceLikes()
     // This is about the rating identity, not whether local bytes exist.
     val isOffline = song.usesDeviceLikes(signedIn)
 
@@ -367,7 +369,10 @@ fun SongActionsMenu(
         }
         WebDavUploadRow(song, palette, song.localUri != null, onUploadToWebDav)
 
-        if (startsGroup()) IosMenuSeparator()
+        val creditedArtists = song.openableArtists()
+        if (song.albumId?.isNotBlank() == true || creditedArtists.isNotEmpty() || resolvingLinks || !isExternalLocalFile) {
+            if (startsGroup()) IosMenuSeparator()
+        }
         // Names where each one leads under it, as a menu's "Go to" does.
         when (val id = song.albumId) {
             null -> if (resolvingLinks) {
@@ -380,7 +385,6 @@ fun SongActionsMenu(
                 description = song.albumName,
             ) { onOpenAlbum(id) }
         }
-        val creditedArtists = song.openableArtists()
         if (creditedArtists.isEmpty()) {
             if (resolvingLinks) {
                 LoadingActionRow(SfIcons.Artist, stringResource(R.string.open_artist), palette)
@@ -393,8 +397,10 @@ fun SongActionsMenu(
                 description = song.artist.takeIf { it.isNotBlank() },
             ) { onOpenArtist(creditedArtists) }
         }
-        ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
-            showingSongInfo = true
+        if (!isExternalLocalFile) {
+            ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
+                showingSongInfo = true
+            }
         }
 
         // The player's own: about the track playing right now rather than

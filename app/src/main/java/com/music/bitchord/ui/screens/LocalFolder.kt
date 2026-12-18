@@ -357,6 +357,8 @@ internal fun LazyListScope.localFolderItems(
                     downloadedTint = null,
                     onClick = { songClick(index) },
                     onLongPress = { songHold(song) },
+                    // Holding a row here starts a multi-selection.
+                    previewOnHold = false,
                     onMore = { onSongLongPress(song) },
                     onSwipeToQueue = { onSongSwipe(song) },
                     trailing = folder.onDownload?.let { download ->

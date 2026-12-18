@@ -1323,6 +1323,8 @@
     <string name="prefer_music_only_subtitle">Spela ljudspåret i stället för videon. Installerade tillägg provas först, sedan YouTube Musics ljudversion; nästa spår i kön förbereds i förväg.</string>
     <string name="show_best_part">Knappen Bästa delen</string>
     <string name="show_best_part_subtitle">En knapp på omslaget som hoppar till den del av låten som folk spelar om mest</string>
+    <string name="hold_to_preview">Håll in för att förhandslyssna</string>
+    <string name="hold_to_preview_subtitle">Håll in en låt i en lista för att höra dess bästa del, dra för att höra andra. Låtmenyn flyttas till knappen Mer</string>
     <string name="disable_blend_effects">Inaktivera blandningseffekter</string>
     <string name="disable_blend_effects_subtitle">Visar spelarens ikoner, text och mörka menyer i vanlig vit färg i stället för att färga dem efter omslaget</string>
     <string name="glass_performance">Bättre prestanda för glas</string>

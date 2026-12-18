@@ -344,6 +344,8 @@
     <string name="eq_preset_custom">سفارشی</string>
     <string name="show_best_part">دکمهٔ بهترین بخش</string>
     <string name="show_best_part_subtitle">دکمه‌ای روی جلد که به بخشی از آهنگ می‌پرد که کاربران بیش از همه دوباره پخش می‌کنند</string>
+    <string name="hold_to_preview">برای پیش‌نمایش نگه دارید</string>
+    <string name="hold_to_preview_subtitle">یک آهنگ را در فهرست نگه دارید تا بهترین بخشش را بشنوید و بکشید تا بقیه را بشنوید. منوی آهنگ به دکمهٔ «بیشتر» منتقل می‌شود</string>
     <string name="show_nerd_stats">نمایش آمار فنی</string>
     <string name="show_nerd_stats_subtitle">کدک، نرخ بیت و نرخ نمونه‌برداری در پخش‌کننده</string>
     <string name="show_listen_together_button">نمایش دکمهٔ گوش دادن هم‌زمان</string>

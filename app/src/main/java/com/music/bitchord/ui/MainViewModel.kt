@@ -49,6 +49,7 @@ import com.music.bitchord.auth.BrowserSession
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.AccountChannel
 import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.DetailLoadId
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeChip
 import com.music.bitchord.data.model.HomeShelf
@@ -676,7 +677,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     /** UI-side continuation fetches that can be handed to the playback service. */
-    private val fillInJobs = mutableMapOf<String, Job>()
+    private val fillInJobs = mutableMapOf<DetailLoadId, Job>()
+    private var serviceFillInLoadId: DetailLoadId? = null
 
     private val _releaseLibrary = MutableStateFlow<Map<String, LibraryState>>(emptyMap())
 
@@ -1638,8 +1640,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
         }
         viewModelScope.launch {
-            BoundedContextRequests.snapshot.collect { snapshot ->
-                snapshot?.let(::applyBoundedContextSnapshot)
+            BoundedContextRequests.snapshot.collect {
+                refreshBoundedContextSnapshot()
             }
         }
         viewModelScope.launch {
@@ -3037,6 +3039,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val resolved = browseTypeOf(browseId, type)
+        val detailLoadId = DetailLoadId()
         _detailStack.value += DetailPage(
             browseId = browseId,
             title = title,
@@ -3044,6 +3047,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = resolved,
+            detailLoadId = detailLoadId,
         )
         viewModelScope.launch {
             var sections = emptyList<HomeShelf>()
@@ -3090,7 +3094,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (onDevice.isNotEmpty()) {
                 _detailStack.value = _detailStack.value.map {
-                    if (it.browseId == browseId && it.songs is UiState.Loading) it.copy(songs = UiState.Success(onDevice)) else it
+                    if (it.detailLoadId == detailLoadId && it.songs is UiState.Loading) it.copy(songs = UiState.Success(onDevice)) else it
                 }
             }
             if (localPlaylist != null) {
@@ -3172,11 +3176,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
-            // Update by id — the user may have pushed another page meanwhile.
+            // Update only the entry that started this load, even if the same
+            // playlist was reopened while the first request was in flight.
             // A page showing its downloaded copy takes only a real listing: a
             // failed or empty fetch leaves the downloaded tracks up.
             _detailStack.value = _detailStack.value.map {
-                if (it.browseId == browseId &&
+                if (it.detailLoadId == detailLoadId &&
                     (it.songs is UiState.Loading || (onDevice.isNotEmpty() && state is UiState.Success))
                 ) {
                     it.copy(
@@ -3199,7 +3204,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Only once the first page is on screen: [fillIn] appends to it,
             // and has nothing to append to before this.
-            more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
+            more?.let { fillIn(detailLoadId, it, thumbnailUrl ?: artwork) }
 
             // A playlist the user can add to gets suggestions even where
             // YouTube offered none. YouTube's own arrive after the last page
@@ -3210,30 +3215,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     (resolved == BrowseType.PLAYLIST && (owned ?: _playlistOwned.value[browseId]) == true)
                 )
             if (editable) {
-                fillInJobs[browseId]?.join()
-                suggestFor(browseId)
+                fillInJobs[detailLoadId]?.join()
+                suggestFor(detailLoadId)
             }
         }
     }
 
     /**
-     * Fills in [DetailPage.suggestedSongs] for the open page at [browseId]
+     * Fills in [DetailPage.suggestedSongs] for the matching open detail load
      * from YouTube Music's radio for its own tracks — see
      * [com.music.bitchord.data.PlaylistSuggestions]. Leaves a page that has
      * suggestions already, YouTube's own included, as it is.
      */
-    private fun suggestFor(browseId: String) {
-        val page = _detailStack.value.lastOrNull { it.browseId == browseId } ?: return
+    private suspend fun suggestFor(detailLoadId: DetailLoadId) {
+        val page = _detailStack.value.lastOrNull { it.detailLoadId === detailLoadId } ?: return
         if (page.suggestedSongs.isNotEmpty()) return
         val songs = (page.songs as? UiState.Success)?.data ?: return
-        viewModelScope.launch {
-            val picks = com.music.bitchord.data.PlaylistSuggestions.pick(songs) { videoId ->
-                YtMusicRepository.radio(videoId).getOrNull()
-            }
-            if (picks.isEmpty()) return@launch
-            _detailStack.value = _detailStack.value.map {
-                if (it.browseId == browseId && it.suggestedSongs.isEmpty()) it.copy(suggestedSongs = picks) else it
-            }
+        val picks = com.music.bitchord.data.PlaylistSuggestions.pick(songs) { videoId ->
+            YtMusicRepository.radio(videoId).getOrNull()
+        }
+        if (picks.isEmpty()) return
+        _detailStack.value = _detailStack.value.map {
+            if (it.detailLoadId === detailLoadId && it.suggestedSongs.isEmpty()) it.copy(suggestedSongs = picks) else it
         }
     }
 
@@ -3456,9 +3459,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * for. A page that adds nothing new (below) is the other exit, for a feed
      * that loops back on itself instead of running dry.
      */
-    private fun fillIn(browseId: String, token: String, artworkFallback: String?) {
-        fillInJobs[browseId]?.cancel()
-        fillInJobs[browseId] = viewModelScope.launch {
+    private fun fillIn(detailLoadId: DetailLoadId, token: String, artworkFallback: String?) {
+        fillInJobs[detailLoadId]?.cancel()
+        fillInJobs[detailLoadId] = viewModelScope.launch {
             // Publish and draw the first response before spending the shared
             // connection on page two. On a long playlist the continuation can
             // otherwise start in the same main-loop turn as the state update,
@@ -3466,6 +3469,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             delay(150)
             var next: String? = token
             while (next != null) {
+                if (_detailStack.value.none { it.detailLoadId == detailLoadId }) return@launch
                 val token = next
                 // One dropped request used to end the walk for good, leaving a
                 // long playlist cut short on screen and in its menu (#1178).
@@ -3476,15 +3480,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // an in-flight UI page append after the playback service has
                 // taken the continuation over.
                 currentCoroutineContext().ensureActive()
-                // The same page can be on the stack twice (opened again from
-                // inside itself). One walk per browseId grows every copy; a
-                // second walk replaces the first, so each copy merges by key
-                // and only takes a token from a page that taught it something.
+                // A different visit to the same playlist owns its own rows and
+                // token. A late result cannot attach to that visit.
                 val stack = _detailStack.value
-                if (stack.none { it.browseId == browseId }) return@launch
                 var progressed = false
                 val updated = stack.map { current ->
-                    if (current.browseId != browseId) return@map current
+                    if (current.detailLoadId != detailLoadId) return@map current
                     val existing = (current.songs as? UiState.Success)?.data ?: return@map current
                     val known = existing.mapTo(HashSet()) { it.contextEntryKey() }
                     val added = fetched.songs
@@ -3499,7 +3500,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val addedSuggested = fetched.suggested
                         .filter { it.videoId !in knownVideoIds && knownSuggested.add(it.videoId) }
                         .withArtwork(artworkFallback)
-                    if (added.isEmpty() && addedSuggested.isEmpty()) return@map current
+                    if (added.isEmpty() && addedSuggested.isEmpty() && fetched.continuation != null) return@map current
                     progressed = true
                     current.copy(
                         songs = UiState.Success(existing + added),
@@ -3507,7 +3508,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         continuation = fetched.continuation,
                     )
                 }
-                // A page with nothing new for any copy means the feed has looped
+                // A page with nothing new means the feed has looped
                 // back rather than run dry with a token still attached.
                 if (!progressed) return@launch
                 _detailStack.value = updated
@@ -3515,7 +3516,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.also { job ->
             job.invokeOnCompletion {
-                if (fillInJobs[browseId] === job) fillInJobs.remove(browseId)
+                if (fillInJobs[detailLoadId] === job) fillInJobs.remove(detailLoadId)
             }
         }
     }
@@ -3527,32 +3528,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * keeps the complete canonical list. Mirroring that registry here avoids a
      * page that appears to stop growing as soon as playback starts.
      */
-    private fun applyBoundedContextSnapshot(snapshot: BoundedContextRequests.Snapshot) {
-        val browseId = snapshot.request.source.id ?: return
+    private fun refreshBoundedContextSnapshot() {
+        val snapshot = BoundedContextRequests.snapshot.value
         val stack = _detailStack.value
-        val index = stack.indexOfLast { it.browseId == browseId }
-        if (index < 0) return
-        val page = stack[index]
-        if (page.type != BrowseType.ALBUM && page.type != BrowseType.PLAYLIST) return
-        // Exactly one loader walks the continuation. While the service owns
-        // it the page's own fill-in stops; when the service gives up (or never
-        // took it — a party, a Cast race) the page resumes from the newest token.
-        if (snapshot.serviceOwned) {
-            if (snapshot.continuationToken != null) fillInJobs.remove(browseId)?.cancel()
-        } else if (snapshot.released && snapshot.continuationToken != null &&
-            fillInJobs[browseId]?.isActive != true
-        ) {
-            fillIn(browseId, snapshot.continuationToken, page.thumbnailUrl)
+        val index = snapshot?.let { stack.indexOfLast(it::canUpdateDetail) } ?: -1
+        val page = stack.getOrNull(index)
+        val previousOwner = serviceFillInLoadId
+        if (snapshot != null && page != null) {
+            mergeBoundedContextSnapshot(snapshot, stack, index, page)
         }
+
+        serviceFillInLoadId = if (snapshot?.serviceOwned == true && snapshot.continuationToken != null) {
+            page?.detailLoadId
+        } else {
+            null
+        }
+        serviceFillInLoadId?.let { fillInJobs.remove(it)?.cancel() }
+
+        // Replacement or clearing can be conflated with a release by StateFlow.
+        // Resume the old load from its own last displayed token, not the new
+        // queue's (or a released snapshot that is behind the detail list).
+        previousOwner?.takeIf { it !== serviceFillInLoadId }?.let(::resumeFillIn)
+        if (snapshot?.released == true) page?.detailLoadId?.let(::resumeFillIn)
+    }
+
+    private fun resumeFillIn(detailLoadId: DetailLoadId) {
+        if (fillInJobs[detailLoadId]?.isActive == true) return
+        val page = _detailStack.value.lastOrNull { it.detailLoadId === detailLoadId } ?: return
+        val token = page.continuation ?: return
+        fillIn(detailLoadId, token, page.thumbnailUrl)
+    }
+
+    private fun mergeBoundedContextSnapshot(
+        snapshot: BoundedContextRequests.Snapshot,
+        stack: List<DetailPage>,
+        index: Int,
+        page: DetailPage,
+    ) {
         val existing = (page.songs as? UiState.Success)?.data ?: return
         val known = existing.mapTo(HashSet()) { it.contextEntryKey() }
-        val added = snapshot.songs
-            .filter { known.add(it.contextEntryKey()) }
-            .withArtwork(page.thumbnailUrl)
-        // Never move the page's token backwards: a page whose own fill-in is
-        // ahead of the service would otherwise hand a later tap a token for
-        // songs it already has, which the registry rejects as a duplicate page.
-        val continuation = if (snapshot.songs.size >= existing.size) snapshot.continuationToken else page.continuation
+        // The tap can be one render behind. Don't reinsert rows removed from
+        // the listing since the handoff; only mirror rows fetched by playback.
+        val seedKeys = snapshot.request.songs.mapTo(HashSet()) { it.contextEntryKey() }
+        val added = snapshot.songs.filter {
+            val key = it.contextEntryKey()
+            key !in seedKeys && known.add(key)
+        }.withArtwork(page.thumbnailUrl)
+        // canUpdateDetail checked that this token is on the service's path.
+        // Matching by row count would rewind an independently advanced UI or
+        // fail to advance from a filtered/sorted queue with fewer seed rows.
+        val continuation = snapshot.continuationToken
         if (added.isEmpty() && page.continuation == continuation) return
         _detailStack.value = stack.toMutableList().also {
             it[index] = page.copy(
@@ -3565,21 +3590,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Returns the newest page snapshot for a bounded playback handoff. The
      * page's own fill-in keeps running until the service reports that it has
-     * taken the continuation over (see [applyBoundedContextSnapshot]); the
+     * taken the continuation over (see [refreshBoundedContextSnapshot]); the
      * tap may yet go down another path, and cancelling here left the page
      * permanently cut short whenever it did.
      */
-    fun takePlaybackContext(browseId: String): DetailPage? {
-        val stack = _detailStack.value
-        val index = stack.indexOfLast { it.browseId == browseId }
-        if (index < 0) return null
-        val mirrored = BoundedContextRequests.snapshot.value
-            ?.takeIf { it.request.source.id == browseId }
-        if (mirrored != null) {
-            applyBoundedContextSnapshot(mirrored)
-            return _detailStack.value.getOrNull(index)
+    fun takePlaybackContext(page: DetailPage): DetailPage? {
+        val detailLoadId = page.detailLoadId ?: return null
+        refreshBoundedContextSnapshot()
+        return _detailStack.value.lastOrNull {
+            it.browseId == page.browseId && it.detailLoadId === detailLoadId
         }
-        return stack[index]
     }
 
     /**

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,34 @@ import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.player.PlayerSettings
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
+
+/**
+ * Draws the whole segmented control in the platform's own way, in place of the
+ * flat one in this file.
+ *
+ * The flat control is deliberate — no backdrop is sampled, so it costs the same
+ * everywhere, including on a desktop that has no glass at all. The Android app
+ * draws Liquid Glass on its bars, though, and a row of tabs under a glass bar
+ * in flat grey reads as unfinished. This is the seam that lets the app swap in
+ * a glass control without this shared file learning how glass is made. The
+ * renderer is handed exactly what [PillSegmentedControl] was, so every caller —
+ * a folder's tabs, Search's sources and filters, Settings' choices — changes
+ * together and none has to know.
+ */
+interface PillSegmentedControlRenderer {
+    @Composable
+    fun Render(
+        options: List<String>,
+        selectedIndex: Int,
+        onSelect: (Int) -> Unit,
+        modifier: Modifier,
+        enabled: Boolean,
+        disabled: Set<Int>,
+    )
+}
+
+/** Null — the default — keeps the flat control below. */
+val LocalPillSegmentedControlRenderer = staticCompositionLocalOf<PillSegmentedControlRenderer?> { null }
 
 /**
  * Apple's segmented control: a squircle track in the tertiary fill, and the
@@ -67,6 +96,11 @@ fun PillSegmentedControl(
     /** Segments shown but not offered: their labels dimmed, taps ignored. */
     disabled: Set<Int> = emptySet(),
 ) {
+    val renderer = LocalPillSegmentedControlRenderer.current
+    if (renderer != null) {
+        renderer.Render(options, selectedIndex, onSelect, modifier, enabled, disabled)
+        return
+    }
     if (options.isEmpty()) return
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current

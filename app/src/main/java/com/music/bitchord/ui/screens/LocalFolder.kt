@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -661,7 +662,49 @@ private fun LocalGroup.albumSubtitle(): String {
 @Composable
 private fun LocalGroup.coverArt(): String? {
     val fetched = rememberRemoteArtworkUrl(songs.firstOrNull())
-    return thumbnailUrl ?: fetched
+    return thumbnailUrl ?: fetched ?: songs.firstNotNullOfOrNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }
+}
+
+/**
+ * The first four different covers among this group's tracks, for a group that
+ * has no single cover of its own — a folder, an artist, a playlist with no
+ * picture — to be drawn from them instead of a stock glyph. One entry when
+ * every track shares a cover (drawn once, as itself), two to four when they
+ * differ (drawn as a 2x2), empty when there is nothing to show or the group
+ * has a cover of its own.
+ */
+internal fun LocalGroup.derivedCovers(): List<String> {
+    val ownCover = thumbnailUrl != null && !LocalGroups.isDirectory(browseId) && type != BrowseType.OTHER
+    if (ownCover) return emptyList()
+    return songs.mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }.distinct().take(4)
+}
+
+/**
+ * Two to four covers in a square, two by two, filling whatever frame it is
+ * given. With fewer than four the square is still filled: two alternate
+ * across the diagonal, three wrap round to the first.
+ */
+@Composable
+internal fun CoverCollage(urls: List<String>, modifier: Modifier = Modifier) {
+    val cells = when (urls.size) {
+        2 -> listOf(urls[0], urls[1], urls[1], urls[0])
+        3 -> listOf(urls[0], urls[1], urls[2], urls[0])
+        else -> urls.take(4)
+    }
+    Column(modifier) {
+        for (row in 0..1) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                for (column in 0..1) {
+                    AsyncImage(
+                        model = cells[row * 2 + column].artworkAt(CARD_ART_PX),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun LocalGroup.placeholderIcon(): ImageVector = when {
@@ -669,6 +712,20 @@ private fun LocalGroup.placeholderIcon(): ImageVector = when {
     LocalGroups.isDirectory(browseId) -> Icons.Rounded.Folder
     type == BrowseType.PLAYLIST -> Icons.AutoMirrored.Rounded.QueueMusic
     else -> Icons.Rounded.Album
+}
+
+/** The cover a group draws: its derived ones when it has any, else the single [art] it found. */
+@Composable
+private fun GroupCover(covers: List<String>, art: String?, artPx: Int, modifier: Modifier) {
+    when {
+        covers.size >= 2 -> CoverCollage(covers, modifier)
+        covers.size == 1 || art != null -> AsyncImage(
+            model = (covers.firstOrNull() ?: art)!!.artworkAt(artPx),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -697,14 +754,7 @@ private fun AlbumGridCard(
                 .thumbnailBorder(CARD_SHAPE),
         ) {
             CoverPlaceholder(group.placeholderIcon(), Modifier.fillMaxSize())
-            if (art != null) {
-                AsyncImage(
-                    model = art.artworkAt(CARD_ART_PX),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            GroupCover(remember(group) { group.derivedCovers() }, art, CARD_ART_PX, Modifier.fillMaxSize())
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -749,14 +799,7 @@ private fun AlbumRow(
     ) {
         Box(Modifier.size(52.dp).clip(shape).thumbnailBorder(shape)) {
             CoverPlaceholder(group.placeholderIcon(), Modifier.fillMaxSize(), iconFraction = 0.46f)
-            if (art != null) {
-                AsyncImage(
-                    model = art.artworkAt(ROW_ART_PX),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            GroupCover(remember(group) { group.derivedCovers() }, art, ROW_ART_PX, Modifier.fillMaxSize())
         }
         Spacer(Modifier.width(16.dp))
         GroupLabels(

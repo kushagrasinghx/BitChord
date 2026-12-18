@@ -264,6 +264,8 @@
     <string name="blocking">در حال مسدودسازی</string>
     <string name="crossfade">محو تدریجی (Crossfade)</string>
     <string name="crossfade_subtitle">یک قطعه را نرم به قطعهٔ بعدی پیوند می‌دهد</string>
+    <string name="crossfade_shorter">%1$s کوتاه‌تر</string>
+    <string name="crossfade_longer">%1$s طولانی‌تر</string>
     <string name="automix">اتومیکس [آزمایشی]</string>
     <string name="automix_art_transition">گذار تصویر جلد</string>
     <string name="automix_art_transition_subtitle">در طول اتومیکس تصویر جلد بین قطعات را به‌نرمی محو و جایگزین می‌کند.</string>

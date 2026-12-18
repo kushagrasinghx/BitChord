@@ -257,6 +257,8 @@
     <string name="blocking">Blockerar</string>
     <string name="crossfade">Övertoning</string>
     <string name="crossfade_subtitle">Blandar ett spår in i nästa</string>
+    <string name="crossfade_shorter">%1$s kortare</string>
+    <string name="crossfade_longer">%1$s längre</string>
     <string name="automix">Automix [BETA]</string>
     <string name="automix_performance">Automix-prestanda</string>
     <string name="automix_performance_subtitle">Ställer in hur mycket CPU bakgrundsanalys får använda</string>

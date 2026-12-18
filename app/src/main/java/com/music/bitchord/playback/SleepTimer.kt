@@ -2,6 +2,7 @@ package com.music.bitchord.playback
 
 import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -48,6 +49,30 @@ object SleepTimer {
     /** Where [minutes] sits along the custom slider, the inverse of [minutesAt]. */
     fun fractionOf(minutes: Int): Float =
         (minutes - STEP_MINUTES).toFloat() / (MAX_MINUTES - STEP_MINUTES)
+
+    /**
+     * [minutes] moved by [deltaMinutes], kept between one step and [MAX_MINUTES]:
+     * what the custom picker's buttons do, so a press at either end does nothing
+     * rather than wrapping or arming a zero-length timer.
+     */
+    fun step(minutes: Int, deltaMinutes: Int): Int =
+        (minutes + deltaMinutes).coerceIn(STEP_MINUTES, MAX_MINUTES)
+
+    /**
+     * [remainingMs] as a countdown: "m:ss" under an hour, "h:mm:ss" from one up,
+     * so a long custom timer reads "2:15:00" rather than "135:00".
+     */
+    fun formatRemaining(remainingMs: Long): String {
+        val total = remainingMs.coerceAtLeast(0L) / 1000
+        val hours = total / 3600
+        val minutes = total % 3600 / 60
+        val seconds = total % 60
+        return if (hours > 0) {
+            "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, seconds)
+        } else {
+            "%d:%02d".format(Locale.ROOT, minutes, seconds)
+        }
+    }
 
     /** Whether any kind of timer is currently armed. */
     val isRunning: Boolean get() = deadline.value != null || afterTrack.value

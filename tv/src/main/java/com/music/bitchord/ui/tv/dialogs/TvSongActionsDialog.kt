@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,18 +32,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.session.MediaController
+import com.music.bitchord.R
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.BrowseType
@@ -56,7 +66,10 @@ import com.music.bitchord.playback.commitRadioQueue
 import com.music.bitchord.playback.playSongs
 import com.music.bitchord.playback.toMediaItem
 import com.music.bitchord.ui.MainViewModel
+import com.music.bitchord.ui.components.sleepDuration
+import com.music.bitchord.ui.components.sleepTimerCountdown
 import com.music.bitchord.ui.tv.components.TvActivityIndicator
+import com.music.bitchord.ui.tv.components.TvButton
 import com.music.bitchord.ui.tv.components.TvArtwork
 import com.music.bitchord.ui.tv.components.TvDialog
 import com.music.bitchord.ui.tv.components.TvDialogButton
@@ -116,7 +129,7 @@ fun TvSongActionMenuDialog(
 ) {
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf(SongSheet.Actions) }
-    val sleepDeadline by SleepTimer.deadline.collectAsState()
+    val sleepCountdown = sleepTimerCountdown()
     val sleepAfterTrack by SleepTimer.afterTrack.collectAsState()
     val nerdStats by AppSettings.showNerdStats.collectAsState()
 
@@ -234,7 +247,9 @@ fun TvSongActionMenuDialog(
             item {
                 TvListRow(
                     title = "Sleep Timer",
-                    value = if (sleepDeadline != null || sleepAfterTrack) "On" else "Off",
+                    value = sleepCountdown
+                        ?: stringResource(R.string.after_this_song).takeIf { sleepAfterTrack }
+                        ?: "Off",
                     trailingIcon = Icons.Rounded.Timer,
                     onClick = { sheet = SongSheet.Sleep },
                 )
@@ -360,18 +375,50 @@ fun TvAddToPlaylistDialog(
     }
 }
 
-/** Stop playback after a while, or at the end of this song. */
+/**
+ * Stop playback after a preset, after any length up to twelve hours, or at the
+ * end of this song. While one runs, the message counts down to it and a row
+ * turns it off.
+ */
 @Composable
 fun TvSleepTimerDialog(onDismiss: () -> Unit) {
-    val deadline by SleepTimer.deadline.collectAsState()
+    val chosen by SleepTimer.minutes.collectAsState()
     val afterTrack by SleepTimer.afterTrack.collectAsState()
-    val active = deadline != null || afterTrack
+    val countdown = sleepTimerCountdown()
+    // A running timer no preset matches is a custom one: its row ticks and names it.
+    val custom = chosen?.takeIf { it !in SleepTimer.PRESETS }
+    var pickingCustom by remember { mutableStateOf(false) }
 
-    TvDialog(title = "Sleep Timer", message = "Stop playing music after", onDismissRequest = onDismiss) {
+    if (pickingCustom) {
+        TvCustomSleepTimerDialog(
+            initialMinutes = custom ?: 90,
+            onBack = { pickingCustom = false },
+            onStart = { minutes ->
+                SleepTimer.start(minutes)
+                onDismiss()
+            },
+        )
+        return
+    }
+
+    TvDialog(
+        title = stringResource(R.string.sleep_timer),
+        message = when {
+            countdown != null -> stringResource(R.string.pause_countdown, countdown)
+            afterTrack -> stringResource(R.string.pause_after_song)
+            else -> stringResource(R.string.pause_after_a_while)
+        },
+        onDismissRequest = onDismiss,
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf(15, 30, 45, 60).forEachIndexed { index, minutes ->
+            SleepTimer.PRESETS.forEachIndexed { index, minutes ->
                 TvListRow(
-                    title = "$minutes Minutes",
+                    title = if (minutes == 60) {
+                        stringResource(R.string.one_hour)
+                    } else {
+                        pluralStringResource(R.plurals.minute_count, minutes, minutes)
+                    },
+                    trailingIcon = if (minutes == chosen) Icons.Rounded.Check else null,
                     modifier = if (index == 0) Modifier.tvInitialFocus() else Modifier,
                     onClick = {
                         SleepTimer.start(minutes)
@@ -380,16 +427,22 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
                 )
             }
             TvListRow(
-                title = "End of Current Song",
+                title = stringResource(R.string.sleep_timer_custom),
+                value = custom?.let { sleepDuration(it) },
+                trailingIcon = if (custom != null) Icons.Rounded.Check else null,
+                onClick = { pickingCustom = true },
+            )
+            TvListRow(
+                title = stringResource(R.string.after_this_song),
                 trailingIcon = if (afterTrack) Icons.Rounded.Check else null,
                 onClick = {
                     SleepTimer.startAfterTrack()
                     onDismiss()
                 },
             )
-            if (active) {
+            if (chosen != null || afterTrack) {
                 TvListRow(
-                    title = "Turn Off Timer",
+                    title = stringResource(R.string.turn_off_timer),
                     destructive = true,
                     onClick = {
                         SleepTimer.cancel()
@@ -398,5 +451,66 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Any length from five minutes to twelve hours, set from a remote: a large
+ * readout over buttons that move it an hour or five minutes either way. The
+ * buttons stay focusable at the limits and simply stop there, so focus never
+ * jumps away mid-press. Back returns to the presets.
+ */
+@Composable
+private fun TvCustomSleepTimerDialog(
+    initialMinutes: Int,
+    onBack: () -> Unit,
+    onStart: (Int) -> Unit,
+) {
+    var minutes by remember { mutableIntStateOf(initialMinutes) }
+    val fiveMinutes = sleepDuration(SleepTimer.STEP_MINUTES)
+    val oneHour = stringResource(R.string.one_hour)
+
+    TvDialog(
+        title = stringResource(R.string.sleep_timer_custom),
+        message = stringResource(R.string.pause_after_a_while),
+        onDismissRequest = onBack,
+        width = 560.dp,
+    ) {
+        Text(
+            text = sleepDuration(minutes),
+            style = TvType.Title.copy(fontSize = 40.sp, lineHeight = 48.sp),
+            color = TvGlass.TextPrimary,
+            textAlign = TextAlign.Center,
+            // TalkBack reads the new length after each press.
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                Triple("− $oneHour", stringResource(R.string.sleep_timer_shorter, oneHour), -60),
+                Triple("− $fiveMinutes", stringResource(R.string.sleep_timer_shorter, fiveMinutes), -SleepTimer.STEP_MINUTES),
+                Triple("+ $fiveMinutes", stringResource(R.string.sleep_timer_longer, fiveMinutes), SleepTimer.STEP_MINUTES),
+                Triple("+ $oneHour", stringResource(R.string.sleep_timer_longer, oneHour), 60),
+            ).forEach { (label, description, delta) ->
+                TvButton(
+                    text = label,
+                    onClick = { minutes = SleepTimer.step(minutes, delta) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .tvInitialFocus(delta == SleepTimer.STEP_MINUTES)
+                        .semantics { contentDescription = description },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        TvDialogButton(
+            text = stringResource(R.string.start_sleep_timer),
+            onClick = { onStart(minutes) },
+        )
     }
 }

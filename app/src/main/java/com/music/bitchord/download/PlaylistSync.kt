@@ -273,7 +273,9 @@ object PlaylistSync {
      * @return whether the list was read to its end.
      */
     private suspend fun checkLiked(context: Context, approved: Boolean, newestOnly: Boolean): Boolean {
-        val existing = Downloads.collections.value[YtMusicRepository.LIKED_MUSIC]
+        val collections = Downloads.collections.value
+        val id = Downloads.collectionIdFor(YtMusicRepository.LIKED_MUSIC, collections)
+        val existing = id?.let(collections::get)
         val listing = if (newestOnly && existing != null) {
             val page = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC).getOrNull()
                 ?: return false
@@ -317,6 +319,8 @@ object PlaylistSync {
         create: Boolean = false,
         announce: Boolean = true,
     ) {
+        // A successful read is useful even when this check has nothing to fetch.
+        Downloads.observePlaylistSongs(record.id, listing.songs)
         val fresh = newTracks(listing.songs, record)
         val notification = record.id.hashCode()
         if (fresh.isEmpty()) {
@@ -350,6 +354,7 @@ object PlaylistSync {
                 playlist = true,
             ),
             order,
+            playlistOrder = listing.songs,
         )
         val arrived = missing.count { it.videoId in handled && it.videoId in Downloads.saved.value }
         if (announce && arrived > 0) post(context, notification, doneNotification(context, record.title, arrived))

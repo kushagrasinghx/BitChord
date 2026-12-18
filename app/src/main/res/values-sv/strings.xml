@@ -453,6 +453,10 @@
     <string name="discord_button_variables">{song_name}, {artist_name} och {album_name} ersätts med aktuellt spår.</string>
     <string name="discord_buttons_footer">{song_name}, {artist_name} och {album_name} ersätts med spåret. Första knappen öppnar låten på YouTube Music och den andra öppnar det här projektet.</string>
     <string name="discord_presence_footer">Kortet uppdateras när spåret, positionen eller uppspelningsstatusen ändras. Det rensas när uppspelningen stoppas.</string>
+    <string name="discord_social_sdk_header">Utan inloggning</string>
+    <string name="discord_social_sdk_title">Använd Discord-appen</string>
+    <string name="discord_social_sdk_subtitle">Ingen inloggning eller token behövs</string>
+    <string name="discord_social_sdk_footer">Visar vad som spelas via Discord-appen på den här telefonen, som den som är inloggad där. När detta är på används inte kontot ovan och din status ställs in i Discord.</string>
     <string name="discord_show_audio_quality">Visa ljudkvalitet</string>
     <string name="discord_show_audio_quality_subtitle">Hi-Res, förlustfritt och Dolby-specifikationer på närvarokortet</string>
     <string name="discord_sign_in_footer">Inloggning öppnar Discords inloggningssida. Inget skrivs in i BitChord.</string>

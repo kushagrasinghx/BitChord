@@ -27,6 +27,9 @@ import java.util.concurrent.atomic.AtomicInteger
 data class SpotifyImportTrack(
     val title: String,
     val artist: String,
+    /** Runtime in milliseconds; 0 when the source did not state one. */
+    val durationMs: Int = 0,
+    val album: String? = null,
 )
 
 /** The result of fetching and resolving a Spotify playlist's tracks. */
@@ -129,7 +132,14 @@ object SpotifyImporter {
                     }
                     ?: ""
                 if (title.isNotBlank()) {
-                    tracks.add(SpotifyImportTrack(title = title.trim(), artist = subtitle.trim()))
+                    val durationMs = obj["duration"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                    tracks.add(
+                        SpotifyImportTrack(
+                            title = title.trim(),
+                            artist = subtitle.trim(),
+                            durationMs = durationMs,
+                        ),
+                    )
                 }
             }
 
@@ -157,25 +167,43 @@ object SpotifyImporter {
 
     /**
      * The YouTube Music song that is [track], or null if there is none: the
-     * best candidate by title, artist, length and album, and failing that the
-     * search's first hit.
+     * best candidate by title, artist, length and album.
+     *
+     * No first-hit fallback. When nothing in the results is genuinely this
+     * recording — the official "One Dance" is not in YouTube Music's Indian
+     * catalogue, so its search answers with other Drake songs and same-title
+     * covers — the first hit is some other song, and importing it under this
+     * track's place in the playlist is worse than reporting no match.
      */
     suspend fun matchTrack(track: SpotifyTrack): Song? {
         val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
-        val candidates = YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-            ?.filterIsInstance<SearchResult.Track>()
-            ?.map { it.song }
-            .orEmpty()
         return TrackMatcher.best(
-            candidates,
+            searchCandidates(query),
             TrackMatcher.Target(
                 title = track.title,
                 artist = track.artist,
                 durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
                 album = track.album,
             ),
-        ) ?: candidates.firstOrNull()
+        )
     }
+
+    /**
+     * The songs a search answered with, top-result card included: for a very
+     * popular track YouTube Music promotes the real recording onto that card
+     * and may not repeat it in the ordinary rows, so reading only the rows
+     * can leave the correct song out of the candidates entirely.
+     */
+    private suspend fun searchCandidates(query: String): List<Song> =
+        YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
+            ?.mapNotNull { result ->
+                when (result) {
+                    is SearchResult.Track -> result.song
+                    is SearchResult.TopTrack -> result.song
+                    is SearchResult.Browse -> null
+                }
+            }
+            .orEmpty()
 
     /** Tracks the embed page lists before it cuts off. */
     private const val EMBED_TRACK_LIMIT = 100
@@ -222,7 +250,18 @@ object SpotifyImporter {
                     ?.mapNotNull { it.jsonObject["profile"]?.jsonObject?.get("name")?.jsonPrimitive?.content }
                     ?.joinToString(", ")
                     .orEmpty()
-                out.add(SpotifyImportTrack(title = title, artist = artist))
+                val durationMs = data["duration"]?.jsonObject
+                    ?.get("totalMilliseconds")?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                val album = data["albumOfTrack"]?.jsonObject
+                    ?.get("name")?.jsonPrimitive?.content
+                out.add(
+                    SpotifyImportTrack(
+                        title = title,
+                        artist = artist,
+                        durationMs = durationMs,
+                        album = album,
+                    ),
+                )
             }
             val total = content["totalCount"]?.jsonPrimitive?.content?.toIntOrNull() ?: break
             offset += items.size
@@ -259,23 +298,37 @@ object SpotifyImporter {
         val deferredResults = tracks.map { track ->
             async(Dispatchers.IO) {
                 semaphore.withPermit {
-                    val query = if (cleanLang != null) {
-                        "${track.title} ${track.artist} $cleanLang".trim()
-                    } else {
-                        "${track.title} ${track.artist}".trim()
-                    }
-
-                    val searchResult = YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-                    val candidates = searchResult?.filterIsInstance<SearchResult.Track>()?.map { it.song }.orEmpty()
-
+                    // Runtime and album ride along so the matcher can tell the
+                    // recording from a same-title impostor; without them a
+                    // 3:22 "Espresso" by an artist credited "Sabrina" scored
+                    // exactly like Sabrina Carpenter's 2:55 original.
                     val target = TrackMatcher.Target(
                         title = track.title,
                         artist = track.artist,
+                        durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
+                        album = track.album,
                     )
-                    val bestMatch = TrackMatcher.best(candidates, target) ?: candidates.firstOrNull()
 
-                    val matchedSong = if (cleanLang != null && candidates.isNotEmpty()) {
-                        val conflictingLangs = knownLanguages.filter { !it.equals(cleanLang, ignoreCase = true) }
+                    // The plain query first. Appending the language preference
+                    // to every search actively hurt tracks that are not in
+                    // that language: "Espresso Sabrina Carpenter Malayalam"
+                    // drops the original from the results altogether and
+                    // answers with version variants and same-title songs by
+                    // other artists, one of which then imported as the track.
+                    // The language query is a second attempt for tracks the
+                    // plain query could not place, not the only attempt.
+                    var matchedSong = TrackMatcher.best(
+                        searchCandidates("${track.title} ${track.artist}".trim()),
+                        target,
+                    )
+
+                    if (matchedSong == null && cleanLang != null) {
+                        val candidates = searchCandidates(
+                            "${track.title} ${track.artist} $cleanLang".trim(),
+                        )
+                        val conflictingLangs = knownLanguages.filter {
+                            !it.equals(cleanLang, ignoreCase = true)
+                        }
                         val nonConflictingCandidates = candidates.filter { candidate ->
                             val meta = "${candidate.title} ${candidate.artist} ${candidate.albumName.orEmpty()}".lowercase()
                             !conflictingLangs.any {
@@ -284,11 +337,10 @@ object SpotifyImporter {
                                 meta.contains("${it.lowercase()} song")
                             }
                         }
-                        TrackMatcher.best(nonConflictingCandidates, target)
-                            ?: nonConflictingCandidates.firstOrNull()
-                            ?: bestMatch
-                    } else {
-                        bestMatch
+                        // No first-hit fallback here either (see matchTrack):
+                        // a track nothing genuinely matches is reported as
+                        // unmatched, not imported as whatever ranked first.
+                        matchedSong = TrackMatcher.best(nonConflictingCandidates, target)
                     }
 
                     val done = completedCount.incrementAndGet()

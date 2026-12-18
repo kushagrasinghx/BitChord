@@ -1995,6 +1995,16 @@ class SourcesTest {
         assertTrue(matches(song("Let Me Live", "Queen", "4:45"), "Let Me Live", "Queen", 285))
     }
 
+    /** A lone first name is not the artist: "Sabrina" is not Sabrina Carpenter. */
+    @Test
+    fun `a first-name-only credit does not share the artist`() {
+        assertFalse(TrackMatcher.sharesArtist("Sabrina Carpenter", "Sabrina"))
+        assertFalse(matches(song("Espresso", "Sabrina", "3:22"), "Espresso", "Sabrina Carpenter", 175))
+        assertTrue(TrackMatcher.sharesArtist("Sabrina Carpenter", "Sabrina Carpenter"))
+        assertTrue(TrackMatcher.sharesArtist("Drake, Wizkid, Kyla", "Drake"))
+        assertTrue(TrackMatcher.sharesArtist("Atif Aslam", "Atif Aslam, Tulsi Kumar"))
+    }
+
     /** The katakana middle dot joins a transliterated name; it doesn't separate artists. */
     @Test
     fun `a katakana full name is one artist`() {

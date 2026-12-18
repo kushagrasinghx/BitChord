@@ -730,7 +730,16 @@ object TrackMatcher {
         .filter { it.isNotEmpty() }
         .toSet()
 
-    private fun sameArtist(a: List<String>, b: List<String>) = runOf(a, b) || runOf(b, a)
+    /**
+     * Containment only counts for a full name: "Atif Aslam" inside a longer
+     * credit is the same singer, but a lone first name is not — a search for
+     * Sabrina Carpenter's "Espresso" answers with an unrelated "Espresso" by
+     * an artist credited simply "Sabrina", and treating that as a shared
+     * credit let it stand in for the real track when the real one was not
+     * in the results. A one-word artist still matches itself exactly.
+     */
+    private fun sameArtist(a: List<String>, b: List<String>) =
+        a == b || (minOf(a.size, b.size) >= 2 && (runOf(a, b) || runOf(b, a)))
 
     /** Whether [outer] contains [inner] as a run of whole words. */
     private fun runOf(outer: List<String>, inner: List<String>): Boolean {

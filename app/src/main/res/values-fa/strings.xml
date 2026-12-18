@@ -476,6 +476,10 @@
     <string name="discord_button_variables">{song_name}، {artist_name} و {album_name} با اطلاعات قطعهٔ فعلی جایگزین می‌شوند.</string>
     <string name="discord_buttons_footer">{song_name}، {artist_name} و {album_name} با اطلاعات قطعه جایگزین می‌شوند. دکمهٔ اول آهنگ را در یوتیوب موزیک و دکمهٔ دوم این پروژه را باز می‌کند.</string>
     <string name="discord_presence_footer">کارت با تغییر قطعه، موقعیت یا وضعیت پخش به‌روزرسانی می‌شود و با توقف پخش پاک می‌شود.</string>
+    <string name="discord_social_sdk_header">بدون ورود</string>
+    <string name="discord_social_sdk_title">استفاده از برنامهٔ دیسکورد</string>
+    <string name="discord_social_sdk_subtitle">نیازی به ورود یا توکن نیست</string>
+    <string name="discord_social_sdk_footer">آنچه در حال پخش است را از طریق برنامهٔ دیسکورد روی این گوشی و با حسابی که در آن وارد شده نشان می‌دهد. وقتی این گزینه روشن است، حساب بالا استفاده نمی‌شود و وضعیت شما در دیسکورد تنظیم می‌شود.</string>
     <string name="discord_show_audio_quality">نمایش کیفیت صدا</string>
     <string name="discord_show_audio_quality_subtitle">نمایش مشخصات های‌رز، بدون افت کیفیت و دالبی روی کارت وضعیت</string>
     <string name="discord_sign_in_footer">ورود به صفحهٔ لاگین دیسکورد منتقل می‌شود. هیچ اطلاعاتی در بیت‌کورد تایپ نمی‌شود.</string>

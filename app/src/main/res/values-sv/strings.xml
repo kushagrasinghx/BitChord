@@ -674,6 +674,8 @@
     <string name="sleep_timer">Sömntimer</string>
     <string name="sleep_timer_custom">Anpassad</string>
     <string name="start_sleep_timer">Starta timer</string>
+    <string name="sleep_timer_shorter">%1$s kortare</string>
+    <string name="sleep_timer_longer">%1$s längre</string>
     <string name="sources_no_lossless">Ingen aktiverad källa kan tillhandahålla förlustfritt ljud. Lägg till ett tillägg för att spela förlustfria filer utan omkodning.</string>
     <string name="sources_order_footer">Om en källa saknar ett spår eller inte kan nås försöker BitChord med nästa. Källor ovanför YouTube kan ersätta dess inspelning när de returnerar en bättre version.</string>
     <string name="sources_order_header">Källor, testade i den här ordningen</string>

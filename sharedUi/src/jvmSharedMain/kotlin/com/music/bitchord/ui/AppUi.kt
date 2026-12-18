@@ -20,6 +20,9 @@ interface AppUiHost {
     /** Playlist browse ids pinned to the front of the Library's Playlists shelf, in pin order. */
     val pinnedPlaylists: StateFlow<List<String>>
 
+    /** Library Playlists entries excluded from the preview but not the full collection. */
+    val hiddenLibraryPlaylistEntries: StateFlow<Set<String>>
+
     /** How a Library "Show all" grid is ordered. */
     val librarySort: StateFlow<LibrarySort>
 

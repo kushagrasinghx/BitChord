@@ -1,0 +1,996 @@
+package com.music.bitchord.playback
+
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
+import com.music.bitchord.data.Http
+import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.settings.AppSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.coroutineContext
+
+/**
+ * Smart Track Buffering's storage, lifecycle and seekable handover.
+ *
+ * The playing track is copied into a private, disposable file while it streams.
+ * Playback reads that file through [BufferedPlayback], a random-access view at
+ * absolute byte offsets: seeking is simply another open at the target offset,
+ * whether the copy is still filling or already whole. When the target byte has
+ * not been downloaded, the active copy job is asked for that exact range and
+ * upstream is opened at the same offset meanwhile; once the range or the full
+ * file is ready, reads move to the local file without rebuilding the player's
+ * source.
+ *
+ * ## Why a file of its own
+ *
+ * [AudioCache]'s whole-track fetch cannot be pointed at the track that is
+ * playing: Media3 locks a cache entry to one writer, and the player holds that
+ * lock for as long as it is streaming the entry (see `AudioCache.fetchWhole`).
+ * A second writer is either refused or silently uncached. A separate file is
+ * also the only way to keep the copy of a *long* track whole: the player's own
+ * read-ahead stops at `FAR_BUFFER_BYTES`, so a hi-res or unusually long track
+ * never fills its cache entry by streaming alone.
+ *
+ * ## What makes a copy safe to read
+ *
+ * A byte is served only up to the contiguous prefix the fetcher has committed
+ * (or a verified seek range fetched separately), and a copy is whole only when
+ * its exact length, audio header and authoritative stream all check out. The
+ * authoritative stream comes from the resolver seam, with [StreamChoice] as the
+ * fallback for direct callers. Files are never deleted under a reader: a
+ * [BufferedPlayback] pins its record (including the file across the part→final
+ * rename), and deletion is deferred until the last pin closes. Unique per-run
+ * filenames plus run-generation guards keep a cancelled job from writing to a
+ * newer run's file or publishing a stale track.
+ *
+ * If the process dies, nothing here survives: [init] wipes the directory on the
+ * next start, and an open that finds no copy simply streams as usual.
+ */
+object SmartTrackBuffer {
+
+    enum class State { IDLE, BUFFERING, PARTIALLY_BUFFERED, FULLY_BUFFERED, BUFFERING_FAILED }
+
+    data class Status(
+        val mediaId: String?,
+        val state: State,
+        val writtenBytes: Long,
+        val totalBytes: Long,
+    ) {
+        val fraction: Float
+            get() = if (totalBytes > 0) (writtenBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
+    }
+
+    /** The stream to copy, as playback resolved it. */
+    data class Stream(val url: String, val headers: Map<String, String> = emptyMap())
+
+    /** A whole copy on disk, and the playback URI it belongs to. */
+    data class BufferedCopy(
+        val mediaId: String,
+        val playbackUri: String,
+        val streamUrl: String,
+        val file: File,
+        val totalBytes: Long,
+    ) {
+        internal var pin: TrackRecord? = null
+    }
+
+    internal class TrackRecord(
+        val mediaId: String,
+        val playbackUri: String,
+        val streamUrl: String,
+        val run: Long,
+        @Volatile var file: File,
+        @Volatile var totalBytes: Long,
+        @Volatile var availablePrefix: Long,
+        @Volatile var complete: Boolean,
+        @Volatile var failed: Boolean = false,
+    ) {
+        /** All paths belonging to this run (part, then final). Guarded by [lock]. */
+        val files = LinkedHashSet<File>()
+
+        /** Reader pins: a record with pins > 0 is never deleted or truncated. */
+        var pins = 0
+
+        /** Removed from the live maps; files are deleted once pins reaches zero. */
+        var retired = false
+
+        var scope: CoroutineScope? = null
+        var fetchPriority: (suspend (start: Long, length: Long) -> SmartBufferFetcher.RangeResult?)? = null
+
+        /** Verified seek-ahead ranges, bounded in count and bytes. */
+        val segments = LinkedHashMap<Long, ByteArray>()
+        var segmentBytes = 0L
+
+        /** Starts of priority range fetches currently in flight -> requested end. */
+        val inFlight = HashMap<Long, Long>()
+    }
+
+    private const val DIR_NAME = "smart_buffer"
+    private const val MAX_ATTEMPTS = 3
+    private const val RETRY_DELAY_MS = 2_000L
+    private const val MIN_HEADROOM_BYTES = 32L * 1024 * 1024
+    internal const val MAX_TRACK_BYTES = 512L * 1024 * 1024
+    private const val HEAD_BYTES = 64
+    private const val TAG = "BitChord"
+    private const val MAX_RESOLVED_STREAMS = 128
+    private const val MAX_PRIORITY_SEGMENTS = 4
+    private const val MAX_PRIORITY_SEGMENT_BYTES = 8L * 1024 * 1024
+    private const val MIN_PRIORITY_FETCH_BYTES = 256L * 1024
+    private const val MAX_PRIORITY_FETCH_BYTES = 2L * 1024 * 1024
+
+    private val _status = MutableStateFlow(Status(null, State.IDLE, 0, 0))
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    /** Guards records, pins and run publication. */
+    private val lock = Any()
+
+    /** Live copies (partial or complete), keyed by exact playback URI. */
+    private val recordsByUri = HashMap<String, TrackRecord>()
+
+    /** Which URI each track's record is filed under, so a track can be forgotten by id. */
+    private val uriByMediaId = HashMap<String, String>()
+
+    /** Authoritative resolved stream per exact playback URI, from the resolver seam. */
+    private val resolvedStreams = LinkedHashMap<String, Stream>(16, 0.75f, true)
+
+    private val runCounter = AtomicLong()
+
+    @Volatile
+    private var activeRun = 0L
+
+    @Volatile
+    private var activeRunMediaId: String? = null
+
+    /**
+     * Set while playback itself is starving.
+     *
+     * The fetcher reads it between ranges and starts nothing new (or at most
+     * one bounded range after its hold limit) while it is set: the copy is the
+     * optional work, the song is not.
+     */
+    @Volatile
+    private var holding = false
+
+    @Volatile
+    private var root: File? = null
+
+    fun setHolding(value: Boolean) {
+        holding = value
+    }
+
+    /** Wipes anything a previous process left and claims a fresh directory. */
+    fun init(context: Context) = prepare(File(context.cacheDir, DIR_NAME))
+
+    internal fun prepare(directory: File) {
+        runCatching {
+            directory.mkdirs()
+            directory.listFiles()?.forEach { it.deleteRecursively() }
+        }
+        synchronized(lock) {
+            recordsByUri.values.forEach { record ->
+                record.retired = true
+                runCatching { record.scope?.cancel() }
+                record.scope = null
+                record.fetchPriority = null
+                record.segments.clear()
+                record.segmentBytes = 0
+                record.inFlight.clear()
+                record.files.clear()
+            }
+            recordsByUri.clear()
+            uriByMediaId.clear()
+            resolvedStreams.clear()
+            activeRun = runCounter.incrementAndGet()
+            activeRunMediaId = null
+            holding = false
+            root = directory
+            _status.value = Status(null, State.IDLE, 0, 0)
+        }
+    }
+
+    fun isEnabled(): Boolean = AppSettings.smartTrackBuffering.value
+
+    /**
+     * Whether the current track's buffer should have the connection to itself.
+     */
+    fun holdsBandwidthForCurrentTrack(): Boolean {
+        if (!isEnabled()) return false
+        val state = _status.value.state
+        return state == State.BUFFERING || state == State.PARTIALLY_BUFFERED
+    }
+
+    /**
+     * Records the URL the resolver really handed to the player for [playbackUri].
+     */
+    fun recordResolvedStream(playbackUri: String, url: String, headers: Map<String, String>) {
+        if (playbackUri.isEmpty() || url.isEmpty()) return
+        synchronized(lock) {
+            while (resolvedStreams.size >= MAX_RESOLVED_STREAMS) {
+                val it = resolvedStreams.entries.iterator()
+                if (it.hasNext()) {
+                    it.next()
+                    it.remove()
+                } else {
+                    break
+                }
+            }
+            resolvedStreams[playbackUri] = Stream(url, headers)
+        }
+    }
+
+    /** The stream the resolver served for [playbackUri], if it has been seen. */
+    fun resolvedStreamOf(playbackUri: String): Stream? =
+        synchronized(lock) { resolvedStreams[playbackUri] }
+
+    private fun authoritativeStreamUrlLocked(playbackUri: String, mediaId: String): String? =
+        resolvedStreams[playbackUri]?.url ?: StreamChoice.of(mediaId)?.url
+
+    /**
+     * A whole, authoritative copy of the track [uri] is playing, if ready.
+     */
+    fun copyForPlayback(uri: String): BufferedCopy? = synchronized(lock) {
+        val record = recordsByUri[uri] ?: return@synchronized null
+        if (!recordUsableLocked(record) || !isCompleteLocked(record)) return@synchronized null
+        record.toCopyLocked()
+    }
+
+    private fun TrackRecord.toCopyLocked(): BufferedCopy = BufferedCopy(
+        mediaId = mediaId,
+        playbackUri = playbackUri,
+        streamUrl = streamUrl,
+        file = file,
+        totalBytes = totalBytes,
+    )
+
+    /**
+     * Pins the whole copy for [uri] for one legacy/local handover reader.
+     * Partial buffers are exposed through [acquirePlaybackBuffer].
+     */
+    internal fun acquireCopyForPlayback(uri: String): BufferedCopy? = synchronized(lock) {
+        val record = recordsByUri[uri] ?: return@synchronized null
+        if (!recordUsableLocked(record) || !isCompleteLocked(record)) return@synchronized null
+        record.pins++
+        record.toCopyLocked().also { it.pin = record }
+    }
+
+    /** Releases one pin taken by [acquireCopyForPlayback]. */
+    internal fun releaseCopy(copy: BufferedCopy) {
+        val record = copy.pin ?: return
+        copy.pin = null
+        synchronized(lock) { unpinLocked(record) }
+    }
+
+    /**
+     * Pins the active buffer for [uri] and opens a random-access view over it.
+     *
+     * Works while the copy is still partial as well as once it is complete:
+     * bytes already on disk are seekable immediately. A copy belonging to a
+     * different resolved stream than playback is now using is refused.
+     */
+    internal fun acquirePlaybackBuffer(uri: String): BufferedPlayback? = synchronized(lock) {
+        val record = recordsByUri[uri] ?: return@synchronized null
+        if (!recordUsableLocked(record)) return@synchronized null
+        val handle = try {
+            RandomAccessFile(record.file, "r")
+        } catch (e: Exception) {
+            return@synchronized null
+        }
+        record.pins++
+        BufferedPlaybackImpl(record, handle)
+    }
+
+    private fun recordUsableLocked(record: TrackRecord): Boolean {
+        if (record.retired || record.failed) return false
+        val expected = authoritativeStreamUrlLocked(record.playbackUri, record.mediaId) ?: return false
+        if (expected != record.streamUrl) return false
+        if (!record.file.isFile) return false
+        if (record.complete) {
+            if (record.totalBytes <= 0) return false
+            if (record.file.length() != record.totalBytes) return false
+            if (record.availablePrefix < record.totalBytes) return false
+        } else {
+            val actual = runCatching { record.file.length() }.getOrDefault(0L)
+            if (record.availablePrefix > actual) record.availablePrefix = actual
+        }
+        return true
+    }
+
+    private fun isCompleteLocked(record: TrackRecord): Boolean =
+        record.complete &&
+            record.totalBytes > 0 &&
+            record.availablePrefix >= record.totalBytes &&
+            record.file.isFile &&
+            record.file.length() == record.totalBytes
+
+    private fun currentAvailablePrefixLocked(record: TrackRecord): Long {
+        if (record.complete) return record.totalBytes.coerceAtLeast(0)
+        val declared = record.availablePrefix.coerceAtLeast(0)
+        val actual = runCatching { record.file.length() }.getOrDefault(0L)
+        if (declared > actual) {
+            record.availablePrefix = actual
+            return actual
+        }
+        return declared
+    }
+
+    /** Whether a whole, still-authoritative copy of [mediaId] is on disk. */
+    fun hasCopy(mediaId: String): Boolean = synchronized(lock) {
+        val uri = uriByMediaId[mediaId] ?: return@synchronized false
+        val record = recordsByUri[uri] ?: return@synchronized false
+        recordUsableLocked(record) && isCompleteLocked(record)
+    }
+
+    /**
+     * Copies [stream] into the buffer directory, publishing progress and the
+     * partial file as soon as bytes are verified on disk.
+     *
+     * A failure is a state, not an exception: playback is already streaming and
+     * is not interrupted by a buffer that could not be built. An interruption
+     * on a provider that supports ranges keeps the bytes already on disk, and
+     * the next attempt resumes from them.
+     */
+    internal suspend fun download(
+        mediaId: String,
+        playbackUri: String,
+        stream: Stream,
+        fetcher: SmartBufferFetcher = SmartBufferFetcher(Http.client),
+        retryDelayMs: Long = RETRY_DELAY_MS,
+    ): File? {
+        coroutineContext.ensureActive()
+        val directory = root ?: return null
+        val token = tokenFor(mediaId)
+        val runCounterBefore = runCounter.incrementAndGet()
+        val run = runCounterBefore
+        synchronized(lock) {
+            activeRun = run
+            activeRunMediaId = mediaId
+        }
+        val startedAt = System.nanoTime()
+        val part = File(directory, "$token-$startedAt-$run.part")
+        val hint = SmartBufferProtocol.contentLengthFromQuery(stream.url)
+        var record: TrackRecord? = null
+        var readyCandidate: File? = null
+
+        try {
+            if (hint != null && hint > MAX_TRACK_BYTES) {
+                return failed(mediaId, run, null, part, "track is $hint bytes, over the buffer's ceiling")
+            }
+            if (hint != null && directory.usableSpace < hint + MIN_HEADROOM_BYTES) {
+                return failed(mediaId, run, null, part, "not enough temporary storage for $hint bytes")
+            }
+            coroutineContext.ensureActive()
+            runCatching {
+                directory.mkdirs()
+                part.createNewFile()
+            }
+            val newRecord = TrackRecord(
+                mediaId = mediaId,
+                playbackUri = playbackUri,
+                streamUrl = stream.url,
+                run = run,
+                file = part,
+                totalBytes = hint ?: 0L,
+                availablePrefix = 0L,
+                complete = false,
+            )
+            newRecord.files += part
+            val priorityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            newRecord.scope = priorityScope
+            newRecord.fetchPriority = { start, length ->
+                fetcher.fetchRange(
+                    url = stream.url,
+                    headers = stream.headers,
+                    start = start,
+                    length = length,
+                    expectedTotal = hint,
+                    onRefusal = { code ->
+                        com.music.bitchord.data.innertube.StreamResolver
+                            .onPlaybackRefused(stream.url, code)
+                    },
+                )
+            }
+            record = newRecord
+            synchronized(lock) {
+                if (activeRun != run) throw CancellationException("smart buffer run superseded")
+                val replaced = recordsByUri.values.filter {
+                    it.mediaId == mediaId || it.playbackUri == playbackUri
+                }
+                replaced.forEach { old ->
+                    if (recordsByUri[old.playbackUri] === old) recordsByUri.remove(old.playbackUri)
+                    if (old.playbackUri != playbackUri) {
+                        resolvedStreams.remove(old.playbackUri)
+                        if (uriByMediaId[old.mediaId] == old.playbackUri) uriByMediaId.remove(old.mediaId)
+                    }
+                    retireRecordLocked(old)
+                }
+                recordsByUri[playbackUri] = newRecord
+                uriByMediaId[mediaId] = playbackUri
+            }
+
+            publishIfCurrent(run, Status(mediaId, State.BUFFERING, 0, hint ?: 0))
+            var lastWritten = 0L
+
+            repeat(MAX_ATTEMPTS) { attempt ->
+                if (attempt > 0) delay(retryDelayMs * attempt)
+                try {
+                    val total = fetcher.fetch(
+                        url = stream.url,
+                        headers = stream.headers,
+                        destination = part,
+                        totalHint = hint,
+                        onRefusal = { code ->
+                            com.music.bitchord.data.innertube.StreamResolver
+                                .onPlaybackRefused(stream.url, code)
+                        },
+                        onProgress = { written, declaredTotal ->
+                            if (written > MAX_TRACK_BYTES) {
+                                throw IOException("track is over the buffer's ceiling")
+                            }
+                            if (directory.usableSpace < MIN_HEADROOM_BYTES) {
+                                throw IOException("temporary storage is nearly full")
+                            }
+                            lastWritten = maxOf(lastWritten, written)
+                            val total = declaredTotal.takeIf { it > 0 } ?: hint ?: 0
+                            val progressState = SmartBufferProtocol.stateOf(written, total).let {
+                                if (it == State.FULLY_BUFFERED) State.PARTIALLY_BUFFERED else it
+                            }
+                            synchronized(lock) {
+                                if (activeRun == run && !newRecord.retired && !newRecord.failed &&
+                                    recordsByUri[playbackUri] === newRecord
+                                ) {
+                                    newRecord.availablePrefix = written.coerceAtLeast(0)
+                                    if (total > 0) newRecord.totalBytes = total
+                                    _status.value = Status(mediaId, progressState, written, total)
+                                }
+                            }
+                        },
+                        isHolding = { holding },
+                    )
+                    lastWritten = maxOf(lastWritten, part.length())
+                    if (total <= 0) throw IOException("provider stated no length and sent no bytes")
+                    if (part.length() != total) {
+                        throw IOException("incomplete copy: ${part.length()} of $total bytes")
+                    }
+                    val ready = withContext(Dispatchers.IO) {
+                        coroutineContext.ensureActive()
+                        val candidate = prepareReady(part, directory, total)
+                        synchronized(lock) {
+                            newRecord.files += candidate
+                            readyCandidate = candidate
+                            if (activeRun != run || newRecord.retired || newRecord.failed ||
+                                recordsByUri[playbackUri] !== newRecord
+                            ) {
+                                throw CancellationException("smart buffer run superseded")
+                            }
+                            // The part was renamed to the candidate. Point
+                            // readers at the committed path now so the brief
+                            // interval before the final lock cannot look like
+                            // a truncated/missing partial file.
+                            newRecord.file = candidate
+                            candidate
+                        }
+                    }
+                    val scopeToCancel: CoroutineScope?
+                    synchronized(lock) {
+                        if (activeRun != run || newRecord.retired || newRecord.failed ||
+                            recordsByUri[playbackUri] !== newRecord
+                        ) {
+                            throw CancellationException("smart buffer run superseded")
+                        }
+                        newRecord.file = ready
+                        newRecord.totalBytes = total
+                        newRecord.availablePrefix = total
+                        newRecord.complete = true
+                        scopeToCancel = newRecord.scope
+                        newRecord.scope = null
+                        newRecord.fetchPriority = null
+                        newRecord.segments.clear()
+                        newRecord.segmentBytes = 0
+                        newRecord.inFlight.clear()
+                    }
+                    runCatching { scopeToCancel?.cancel() }
+                    readyCandidate = null
+                    publishIfCurrent(run, Status(mediaId, State.FULLY_BUFFERED, ready.length(), ready.length()))
+                    TrackLog.d(
+                        TAG,
+                        "buffered $mediaId in full (${ready.length() / 1024}kB in " +
+                            "${(System.nanoTime() - startedAt) / 1_000_000}ms)",
+                        about = mediaId,
+                    )
+                    return ready
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: NotAudioException) {
+                    return failed(mediaId, run, newRecord, part, e.message ?: "not audio")
+                } catch (e: Exception) {
+                    TrackLog.w(
+                        TAG,
+                        "buffer attempt ${attempt + 1} for $mediaId failed: ${e.message}",
+                        about = mediaId,
+                    )
+                }
+            }
+            return failed(mediaId, run, newRecord, part, "stopped after $MAX_ATTEMPTS attempts at $lastWritten bytes")
+        } catch (e: CancellationException) {
+            readyCandidate?.let { candidate ->
+                // If a record exists its retirement below owns the candidate
+                // path (including deferring deletion behind a reader pin).
+                if (record == null) runCatching { candidate.delete() }
+            }
+            val rec = record
+            if (rec != null) {
+                synchronized(lock) {
+                    if (recordsByUri[playbackUri] === rec) {
+                        recordsByUri.remove(playbackUri)
+                        if (uriByMediaId[mediaId] == playbackUri) uriByMediaId.remove(mediaId)
+                    }
+                    retireRecordLocked(rec)
+                    if (activeRun == run) {
+                        activeRun = runCounter.incrementAndGet()
+                        activeRunMediaId = null
+                        _status.value = Status(null, State.IDLE, 0, 0)
+                    }
+                }
+            } else {
+                runCatching { part.delete() }
+                synchronized(lock) {
+                    if (activeRun == run) {
+                        activeRun = runCounter.incrementAndGet()
+                        activeRunMediaId = null
+                        _status.value = Status(null, State.IDLE, 0, 0)
+                    }
+                }
+            }
+            throw e
+        } finally {
+            // On success the record stays published; on early returns (failed)
+            // failed() owns cleanup. A prepared-but-uncommitted final file is
+            // already in the record's file set and is removed when retired.
+        }
+    }
+
+    private fun unpinLocked(record: TrackRecord) {
+        if (record.pins > 0) record.pins--
+        releaseFilesIfUnpinnedLocked(record)
+    }
+
+    private fun retireRecordLocked(record: TrackRecord) {
+        if (record.retired) {
+            releaseFilesIfUnpinnedLocked(record)
+            return
+        }
+        record.retired = true
+        val scope = record.scope
+        record.scope = null
+        record.fetchPriority = null
+        runCatching { scope?.cancel() }
+        record.inFlight.clear()
+        releaseFilesIfUnpinnedLocked(record)
+    }
+
+    private fun releaseFilesIfUnpinnedLocked(record: TrackRecord) {
+        if (record.pins > 0) return
+        if (!record.retired && !record.failed) return
+        record.segments.clear()
+        record.segmentBytes = 0
+        record.inFlight.clear()
+        record.files.forEach { file -> runCatching { if (file.exists()) file.delete() } }
+        record.files.clear()
+    }
+
+    /** Drops [mediaId]'s copy, if one was published, and forgets it. */
+    fun forget(mediaId: String?) {
+        if (mediaId == null) return
+        synchronized(lock) {
+            if (activeRunMediaId == mediaId) {
+                activeRun = runCounter.incrementAndGet()
+                activeRunMediaId = null
+            }
+            val toRemove = recordsByUri.entries.filter { (uri, record) ->
+                record.mediaId == mediaId || uri == uriByMediaId[mediaId]
+            }
+            toRemove.forEach { (uri, record) ->
+                if (recordsByUri[uri] === record) recordsByUri.remove(uri)
+                resolvedStreams.remove(uri)
+                retireRecordLocked(record)
+            }
+            val mapped = uriByMediaId.remove(mediaId)
+            if (mapped != null && recordsByUri[mapped] == null) resolvedStreams.remove(mapped)
+        }
+        if (_status.value.mediaId == mediaId) idle()
+    }
+
+    /**
+     * Says nothing is being buffered, without touching any file.
+     */
+    fun idle() {
+        synchronized(lock) {
+            activeRun = runCounter.incrementAndGet()
+            activeRunMediaId = null
+            _status.value = Status(null, State.IDLE, 0, 0)
+        }
+    }
+
+    /** Cancels nothing itself; callers own the job. Retires every copy safely. */
+    fun release() {
+        synchronized(lock) {
+            activeRun = runCounter.incrementAndGet()
+            activeRunMediaId = null
+            val all = recordsByUri.values.toList()
+            recordsByUri.clear()
+            uriByMediaId.clear()
+            resolvedStreams.clear()
+            all.forEach { retireRecordLocked(it) }
+            val keep = all.filter { it.pins > 0 }.flatMap { it.files }.toSet()
+            val dir = root
+            root = null
+            holding = false
+            _status.value = Status(null, State.IDLE, 0, 0)
+            dir?.listFiles()?.forEach { file ->
+                if (file !in keep) runCatching { file.deleteRecursively() }
+            }
+        }
+    }
+
+    private fun prepareReady(part: File, directory: File, expectedTotal: Long): File {
+        val length = part.length()
+        if (length != expectedTotal) {
+            part.delete()
+            throw IOException("incomplete copy: $length of $expectedTotal bytes")
+        }
+        val head = headOf(part)
+        if (!SmartBufferProtocol.looksLikeAudio(head)) {
+            part.delete()
+            throw NotAudioException("served bytes are not a recognised audio container")
+        }
+        val extension = SmartBufferProtocol.containerExtension(head) ?: "audio"
+        val base = part.name.removeSuffix(".part")
+        val ready = File(directory, "$base.$extension")
+        runCatching { ready.delete() }
+        if (!part.renameTo(ready)) {
+            runCatching { part.copyTo(ready, overwrite = true) }
+            part.delete()
+        }
+        if (!ready.isFile || ready.length() != expectedTotal) {
+            runCatching { ready.delete() }
+            throw IOException("could not commit copy of $expectedTotal bytes")
+        }
+        return ready
+    }
+
+    private fun failed(
+        mediaId: String,
+        run: Long,
+        record: TrackRecord?,
+        part: File,
+        why: String,
+    ): File? {
+        TrackLog.d(TAG, "smart buffering gave up on $mediaId: $why", about = mediaId)
+        synchronized(lock) {
+            if (record != null) {
+                if (recordsByUri[record.playbackUri] === record) {
+                    recordsByUri.remove(record.playbackUri)
+                    if (uriByMediaId[mediaId] == record.playbackUri) uriByMediaId.remove(mediaId)
+                }
+                record.failed = true
+                retireRecordLocked(record)
+            } else {
+                runCatching { part.delete() }
+            }
+            if (activeRun == run) {
+                _status.value = Status(mediaId, State.BUFFERING_FAILED, 0, 0)
+            }
+        }
+        return null
+    }
+
+    private fun publishIfCurrent(run: Long, status: Status) {
+        synchronized(lock) {
+            if (activeRun == run) _status.value = status
+        }
+    }
+
+    private fun requestPriorityRangeLocked(record: TrackRecord, position: Long, length: Long) {
+        if (record.retired || record.failed || record.complete) return
+        if (position < 0) return
+        val scope = record.scope ?: return
+        val fetcher = record.fetchPriority ?: return
+        val total = record.totalBytes
+        if (total > 0 && position >= total) return
+        val prefix = currentAvailablePrefixLocked(record)
+        // Sequential frontier is already being fetched by the main job.
+        if (position <= prefix) return
+        if (findSegmentLocked(record, position) != null) return
+        val desired = if (length > 0) {
+            length.coerceIn(MIN_PRIORITY_FETCH_BYTES, MAX_PRIORITY_FETCH_BYTES)
+        } else {
+            MAX_PRIORITY_FETCH_BYTES
+        }
+        val span = if (total > 0) minOf(desired, total - position) else desired
+        if (span <= 0) return
+        val end = position + span
+        if (record.inFlight.values.any { position < it && end > position } ||
+            record.inFlight.keys.any { it in position until end }
+        ) {
+            return
+        }
+        record.inFlight[position] = end
+        scope.launch {
+            var result: SmartBufferFetcher.RangeResult? = null
+            try {
+                result = fetcher(position, span)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                TrackLog.d(TAG, "seek range $position+$span failed: ${e.message}", about = record.mediaId)
+            }
+            finishPriorityFetch(record, position, result)
+        }
+    }
+
+    private fun finishPriorityFetch(
+        record: TrackRecord,
+        start: Long,
+        result: SmartBufferFetcher.RangeResult?,
+    ) {
+        synchronized(lock) {
+            record.inFlight.remove(start)
+            if (result == null) return
+            if (record.retired || record.failed || record.complete) return
+            if (recordsByUri[record.playbackUri] !== record) return
+            addSegmentLocked(record, result.start, result.bytes, result.total)
+        }
+    }
+
+    private fun addSegmentLocked(
+        record: TrackRecord,
+        start: Long,
+        bytes: ByteArray,
+        reportedTotal: Long,
+    ) {
+        if (start < 0 || bytes.isEmpty()) return
+        if (record.totalBytes <= 0 && reportedTotal > 0) record.totalBytes = reportedTotal
+        var data = bytes
+        val total = record.totalBytes
+        if (total > 0) {
+            if (start >= total) return
+            if (start + data.size > total) data = data.copyOf((total - start).toInt())
+        }
+        if (data.isEmpty()) return
+        record.segments.remove(start)?.let { record.segmentBytes -= it.size }
+        record.segments[start] = data
+        record.segmentBytes += data.size
+        while (record.segments.size > MAX_PRIORITY_SEGMENTS ||
+            record.segmentBytes > MAX_PRIORITY_SEGMENT_BYTES
+        ) {
+            val it = record.segments.entries.iterator()
+            if (!it.hasNext()) break
+            val first = it.next()
+            it.remove()
+            record.segmentBytes -= first.value.size
+        }
+    }
+
+    private fun findSegmentLocked(record: TrackRecord, position: Long): Segment? {
+        for ((start, bytes) in record.segments) {
+            if (position >= start && position < start + bytes.size) {
+                return Segment(start, bytes)
+            }
+        }
+        return null
+    }
+
+    private data class Segment(val start: Long, val bytes: ByteArray)
+
+    private class BufferedPlaybackImpl(
+        private val record: TrackRecord,
+        private val reader: RandomAccessFile,
+    ) : BufferedPlayback {
+        private val readLock = Any()
+        private var closed = false
+
+        override val totalBytes: Long
+            get() = record.totalBytes
+
+        override val availablePrefix: Long
+            get() = synchronized(lock) { currentAvailablePrefixLocked(record) }
+
+        override val complete: Boolean
+            get() = record.complete
+
+        override fun availableFrom(position: Long): Long = synchronized(lock) {
+            if (position < 0) return@synchronized 0L
+            val total = record.totalBytes
+            if (total > 0 && position >= total) return@synchronized 0L
+            if (record.complete) {
+                if (total <= 0) return@synchronized 0L
+                return@synchronized total - position
+            }
+            val prefix = currentAvailablePrefixLocked(record)
+            if (position < prefix) return@synchronized prefix - position
+            val segment = findSegmentLocked(record, position) ?: return@synchronized 0L
+            return@synchronized (segment.start + segment.bytes.size - position).coerceAtLeast(0)
+        }
+
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length <= 0) return 0
+            if (position < 0) return 0
+            synchronized(readLock) {
+                if (closed) return -1
+                val prefixEnd: Long
+                val isComplete: Boolean
+                val knownTotal: Long
+                synchronized(lock) {
+                    isComplete = record.complete
+                    knownTotal = record.totalBytes
+                    prefixEnd = if (isComplete) knownTotal.coerceAtLeast(0) else currentAvailablePrefixLocked(record)
+                }
+                if (knownTotal > 0 && position >= knownTotal) return -1
+                if (position < prefixEnd) {
+                    val want = minOf(length.toLong(), prefixEnd - position).toInt()
+                    if (want <= 0) return 0
+                    reader.seek(position)
+                    val read = reader.read(buffer, offset, want)
+                    return when {
+                        read > 0 -> read
+                        isComplete && position >= prefixEnd -> -1
+                        read < 0 -> if (isComplete) -1 else 0
+                        else -> 0
+                    }
+                }
+                if (isComplete) return -1
+                val segment = synchronized(lock) { findSegmentLocked(record, position) } ?: return 0
+                val from = (position - segment.start).toInt()
+                val want = minOf(length, segment.bytes.size - from)
+                if (want <= 0) return 0
+                System.arraycopy(segment.bytes, from, buffer, offset, want)
+                return want
+            }
+        }
+
+        override fun requestRange(position: Long, length: Long) {
+            synchronized(lock) { requestPriorityRangeLocked(record, position, length) }
+        }
+
+        override fun close() {
+            synchronized(readLock) {
+                if (closed) return
+                closed = true
+                runCatching { reader.close() }
+            }
+            synchronized(lock) { unpinLocked(record) }
+        }
+    }
+
+    private fun headOf(file: File): ByteArray = RandomAccessFile(file, "r").use { handle ->
+        val size = minOf(handle.length(), HEAD_BYTES.toLong()).toInt()
+        ByteArray(size).also { if (size > 0) handle.readFully(it) }
+    }
+
+    fun tokenFor(mediaId: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(mediaId.toByteArray())
+        return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    private class NotAudioException(message: String) : IOException(message)
+
+    /**
+     * Hands an open stream's reads over to the buffered copy once it can serve
+     * the current absolute offset, without rebuilding the player's source.
+     */
+    @OptIn(UnstableApi::class)
+    class DataSourceFactory(private val upstream: DataSource.Factory) : DataSource.Factory {
+        override fun createDataSource(): DataSource = HandoverDataSource(upstream)
+    }
+
+    @OptIn(UnstableApi::class)
+    private class MediaChannel(
+        val source: DataSource,
+        listeners: List<TransferListener>,
+    ) : HandoverChannel<DataSpec> {
+        init {
+            listeners.forEach { runCatching { source.addTransferListener(it) } }
+        }
+
+        override fun open(payload: DataSpec, position: Long, length: Long): Long =
+            source.open(
+                payload.buildUpon()
+                    .setPosition(position)
+                    .setLength(length)
+                    .build(),
+            )
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            source.read(buffer, offset, length)
+
+        override fun close() = source.close()
+    }
+
+    @OptIn(UnstableApi::class)
+    private class HandoverDataSource(
+        upstreamFactory: DataSource.Factory,
+    ) : DataSource {
+        private val listeners = java.util.concurrent.CopyOnWriteArrayList<TransferListener>()
+        private var openedSpec: DataSpec? = null
+        private val engine = HandoverEngine<DataSpec>(
+            createUpstream = { payload ->
+                MediaChannel(
+                    source = upstreamFactory.createDataSource(),
+                    listeners = listeners.toList(),
+                )
+            },
+            acquirePlayback = { playbackUri -> acquirePlaybackBuffer(playbackUri) },
+            onEvent = { message, mediaId -> TrackLog.d(TAG, message, about = mediaId) },
+            onLocalOpen = { payload, _, _ ->
+                openedSpec = payload
+                listeners.forEach { listener ->
+                    runCatching {
+                        listener.onTransferInitializing(this, payload, false)
+                        listener.onTransferStart(this, payload, false)
+                    }
+                }
+            },
+            onLocalRead = { payload, count ->
+                listeners.forEach { listener ->
+                    runCatching { listener.onBytesTransferred(this, payload, false, count) }
+                }
+            },
+            onLocalClose = { payload ->
+                listeners.forEach { listener ->
+                    runCatching { listener.onTransferEnd(this, payload, false) }
+                }
+            },
+        )
+
+        override fun addTransferListener(transferListener: TransferListener) {
+            listeners += transferListener
+            (engine.activeChannel as? MediaChannel)?.source?.addTransferListener(transferListener)
+        }
+
+        override fun open(dataSpec: DataSpec): Long {
+            val scheme = dataSpec.uri.scheme
+            val playbackUri = if (scheme == "file" || scheme == "content") "" else dataSpec.uri.toString()
+            openedSpec = dataSpec
+            return engine.open(
+                HandoverRequest(
+                    playbackUri = playbackUri,
+                    position = dataSpec.position,
+                    length = dataSpec.length,
+                    payload = dataSpec,
+                ),
+            )
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            engine.read(buffer, offset, length)
+
+        override fun getUri(): android.net.Uri? =
+            (engine.activeChannel as? MediaChannel)?.source?.uri
+                ?: engine.activeChannel?.let { openedSpec?.uri }
+                ?: openedSpec?.uri
+
+        override fun getResponseHeaders(): Map<String, List<String>> =
+            (engine.activeChannel as? MediaChannel)?.source?.responseHeaders ?: emptyMap()
+
+        override fun close() = engine.close()
+    }
+}

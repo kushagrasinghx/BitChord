@@ -48,7 +48,10 @@ internal object SmartBufferProtocol {
         val total = rangeAndTotal.substringAfter('/', "").toLongOrNull() ?: return null
         val start = range.substringBefore('-').toLongOrNull() ?: return null
         val end = range.substringAfter('-', "").toLongOrNull() ?: return null
-        if (start < 0 || end < start || total <= 0) return null
+        // The last byte of a valid range is inside the track. A range that
+        // ends at or past the stated total is a malformed or mismatched
+        // response, not bytes that can be appended to a copy.
+        if (start < 0 || end < start || total <= 0 || end >= total) return null
         return ContentRange(start, end, total)
     }
 

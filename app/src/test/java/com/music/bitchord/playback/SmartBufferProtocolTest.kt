@@ -42,6 +42,15 @@ class SmartBufferProtocolTest {
         assertNull(SmartBufferProtocol.parseContentRange("items 0-1/2"))
         assertNull(SmartBufferProtocol.parseContentRange("bytes 5-2/10"))
         assertNull(SmartBufferProtocol.parseContentRange("bytes 0-1/*"))
+        // The last byte is total - 1; a range ending at or past the total
+        // cannot be appended.
+        assertEquals(
+            SmartBufferProtocol.ContentRange(0, 9, 10),
+            SmartBufferProtocol.parseContentRange("bytes 0-9/10"),
+        )
+        assertNull(SmartBufferProtocol.parseContentRange("bytes 0-10/10"))
+        assertNull(SmartBufferProtocol.parseContentRange("bytes 0-99/10"))
+        assertNull(SmartBufferProtocol.parseContentRange("bytes -1-1/10"))
     }
 
     @Test

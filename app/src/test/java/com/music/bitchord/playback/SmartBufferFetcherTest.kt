@@ -236,6 +236,178 @@ class SmartBufferFetcherTest {
         assertArrayEquals(payload, destination.readBytes())
     }
 
+    @Test
+    fun `a chunked body with no stated length is complete once its framing ends`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(200).setChunkedBody(Buffer().write(payload), 1024)
+        }
+        val destination = file("track.part")
+
+        val total = fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = null,
+        )
+
+        assertEquals(payload.size.toLong(), total)
+        assertArrayEquals(payload, destination.readBytes())
+    }
+
+    @Test
+    fun `a truncated chunked body is refused rather than called complete`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(200)
+                    .setChunkedBody(Buffer().write(payload), 1024)
+                    .setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+        }
+        val result = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("track.part"),
+                totalHint = null,
+            )
+        }
+        assertTrue(result.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun `a range beyond the stated total or with another total is refused`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-${payload.size - 1}/${payload.size + 1}")
+                    .setBody(Buffer().write(payload))
+        }
+        val beyond = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("beyond.part"),
+                totalHint = payload.size.toLong(),
+            )
+        }
+        assertTrue(beyond.exceptionOrNull() is IOException)
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-${payload.size - 1}/${payload.size + 50}")
+                    .setBody(Buffer().write(payload))
+        }
+        val otherTotal = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("total.part"),
+                totalHint = payload.size.toLong(),
+            )
+        }
+        assertTrue(otherTotal.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun `a response longer than its content range is refused`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-${CHUNK_BYTES - 1}/${payload.size}")
+                    .setBody(Buffer().write(payload, 0, CHUNK_BYTES.toInt() + 10))
+        }
+        val result = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("track.part"),
+                totalHint = payload.size.toLong(),
+            )
+        }
+        assertTrue(result.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun `a 206 without a valid content range is refused`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206).setBody(Buffer().write(payload))
+        }
+        val result = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("track.part"),
+                totalHint = payload.size.toLong(),
+            )
+        }
+        assertTrue(result.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun `a server ignoring range replaces an existing partial file from zero`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(200).setBody(Buffer().write(payload))
+        }
+        val destination = file("track.part")
+        // Bytes from an earlier partial pass must not survive under a whole body.
+        destination.writeBytes(payload.copyOfRange(50_000, 70_000))
+
+        val total = fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+        )
+
+        assertEquals(payload.size.toLong(), total)
+        assertArrayEquals(payload, destination.readBytes())
+    }
+
+    @Test
+    fun `holding yields to playback but still lets bounded progress through`() = runBlocking {
+        server.dispatcher = rangeAware()
+        val destination = file("held.part")
+        val fetcher = SmartBufferFetcher(
+            OkHttpClient(),
+            chunkBytes = 100_000L,
+            holdLimitMs = 50L,
+        )
+        val started = System.nanoTime()
+        val total = fetcher.fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+            isHolding = { true },
+        )
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+        assertEquals(payload.size.toLong(), total)
+        assertArrayEquals(payload, destination.readBytes())
+        assertTrue("held downloads must keep making progress", elapsedMs < 2_000L)
+    }
+
+    @Test
+    fun `a refused range reports the code once and throws`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse().setResponseCode(410)
+        }
+        var refused = 0
+        val result = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("gone.part"),
+                totalHint = payload.size.toLong(),
+                onRefusal = { refused = it },
+            )
+        }
+        assertEquals(410, refused)
+        assertTrue(result.exceptionOrNull() is IOException)
+    }
+
     private fun fetcher() = SmartBufferFetcher(OkHttpClient(), chunkBytes = CHUNK_BYTES)
 
     private fun file(name: String) = File(directory, name)

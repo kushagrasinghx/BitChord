@@ -1493,6 +1493,15 @@ class PlaybackService : MediaLibraryService() {
             updateSmartBufferHold(exoPlayer)
             if (state == Player.STATE_ENDED) {
                 SleepTimer.cancel()
+                // The queue ran dry: this track's smart-buffered copy is done.
+                // Cancel any in-flight copy and retire the current one; a
+                // reader still closing keeps its pin until it does so.
+                val endedId = smartBufferFor ?: exoPlayer.currentMediaItem?.mediaId
+                smartBufferJob?.cancel()
+                smartBufferJob = null
+                smartBufferFor = null
+                SmartTrackBuffer.setHolding(false)
+                SmartTrackBuffer.forget(endedId)
                 // The queue ran dry, so no transition will ever close the last
                 // track out. Without this its history entry keeps whatever
                 // watchtime the 30-second sampler happened to have reported and
@@ -2193,6 +2202,17 @@ class PlaybackService : MediaLibraryService() {
             // hand. See [StreamContainer].
             streamResolver.resolveDataSpec(dataSpec).also { resolved ->
                 val resolvedUrl = resolved.uri.toString()
+                // The resolver seam is the one place where the virtual
+                // playback URI and the stream the player actually opens are
+                // both in hand. Smart Track Buffering copies exactly this
+                // stream for this URI (including forced/automatic upgrades,
+                // source-backed rows and plain URLs), and refuses to hand over
+                // a copy made from any other rendition.
+                SmartTrackBuffer.recordResolvedStream(
+                    playbackUri = dataSpec.uri.toString(),
+                    url = resolvedUrl,
+                    headers = resolved.httpRequestHeaders,
+                )
                 mediaIdIn(dataSpec.uri)?.let { mediaId ->
                     StreamContainer.served(mediaId, resolvedUrl)
                     if (reopenManifests && DirectSourceGate.isActive() &&
@@ -5112,17 +5132,6 @@ class PlaybackService : MediaLibraryService() {
     private val smartBufferFailed = mutableSetOf<String>()
 
     /**
-     * The previous track's copy, kept for one more transition.
-     *
-     * A crossfade has both players reading at once, and the outgoing one can
-     * still be reading its buffered file after the incoming track has become
-     * current. Deleting on the transition would cut that tail off, so each copy
-     * is held until the transition after next; [SmartTrackBuffer.release] wipes
-     * whatever is left when the service goes away.
-     */
-    private var pendingSmartBufferForget: String? = null
-
-    /**
      * Starts copying the playing track, if Smart Track Buffering is on and the
      * track is not already local.
      *
@@ -5134,16 +5143,15 @@ class PlaybackService : MediaLibraryService() {
     private fun maybeStartSmartBuffer() {
         val currentId = player?.currentMediaItem?.mediaId
         if (smartBufferFor != null && smartBufferFor != currentId) {
-            // The previous track is gone; its copy is kept one transition more
-            // in case a crossfade is still reading it.
+            // The previous track is gone. Cancel its job and retire its copy
+            // at once; a crossfade still reading the old file keeps its reader
+            // pin, so the file is deleted when that reader closes rather than
+            // under it.
+            val previous = smartBufferFor
             smartBufferJob?.cancel()
             smartBufferJob = null
             SmartTrackBuffer.setHolding(false)
-            // The cancelled job's last published state would otherwise read as
-            // "still buffering" and keep read-ahead parked for good.
-            SmartTrackBuffer.idle()
-            pendingSmartBufferForget?.let(SmartTrackBuffer::forget)
-            pendingSmartBufferForget = smartBufferFor
+            SmartTrackBuffer.forget(previous)
             smartBufferFor = null
             // A new track is a new decision; last track's failures say nothing
             // about this one.
@@ -5201,6 +5209,11 @@ class PlaybackService : MediaLibraryService() {
      * rather than a second resolution that could land on another rendition.
      */
     private suspend fun smartBufferStream(mediaId: String, uri: Uri): SmartTrackBuffer.Stream? {
+        // The resolver seam recorded the exact stream the player is reading
+        // for this playback URI, including forced/automatic upgrades and
+        // source-backed rows. Copy that one rather than resolving a second
+        // time and possibly landing on another rendition.
+        SmartTrackBuffer.resolvedStreamOf(uri.toString())?.let { return it }
         // An upgrade or a revert carries its stream on the URI's marker, and
         // that is the one the player is reading.
         QualityUpgrade.forcedStream(uri)?.let { return SmartTrackBuffer.Stream(it.url, it.headers) }
@@ -5246,12 +5259,15 @@ class PlaybackService : MediaLibraryService() {
      * advances, like every other copy.
      */
     private fun stopSmartBuffer() {
+        val current = smartBufferFor ?: player?.currentMediaItem?.mediaId
         smartBufferJob?.cancel()
         smartBufferJob = null
+        smartBufferFor = null
         SmartTrackBuffer.setHolding(false)
-        // The copy and [smartBufferFor] are left alone on purpose: playback may
-        // already be reading the file, and a seek would reopen it. The next
-        // transition retires it after one more track.
+        // Retire the copy. If playback already handed over to it, the active
+        // handover source holds a reader pin and the file is deleted when that
+        // source closes; otherwise it is gone now. Playback is not cut off.
+        SmartTrackBuffer.forget(current)
     }
 
     /**
@@ -9557,7 +9573,7 @@ class PlaybackService : MediaLibraryService() {
         cancelPrefetch()
         smartBufferJob?.cancel()
         smartBufferJob = null
-        SmartTrackBuffer.release()
+        smartBufferFor = null
         trackAnalyzer.release()
         loudnessRetryJob?.cancel()
         // The YouTube Music history entry for whatever was playing, closed out
@@ -9655,6 +9671,10 @@ class PlaybackService : MediaLibraryService() {
         // is not a reason to leave either behind.
         spare?.release()
         spare = null
+        // Every player has now closed its data sources (and released any
+        // handover reader pins), so retiring the copy directory cannot unlink
+        // a file anything is reading.
+        SmartTrackBuffer.release()
         AudioOutputStatus.reset()
         NerdStats.forgetLastSession()
         localBitrateCache.clear()

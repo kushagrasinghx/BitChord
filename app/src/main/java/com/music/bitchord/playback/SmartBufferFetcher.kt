@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
@@ -39,15 +40,19 @@ import kotlin.coroutines.coroutineContext
  *    [com.music.bitchord.download.Downloader.fetchDirect] documents, and the
  *    reason it is one GET there too. If such a server does answer a range
  *    request with `200`, the file is truncated and the whole body accepted
- *    once.
+ *    once only when its length is actually known (declared, stated by `clen`,
+ *    or guaranteed by HTTP framing).
  *
- * Every response is checked against the offset it was asked for, so the file
- * can never grow past a missing segment: a `Content-Range` that starts
- * elsewhere restarts the file rather than being appended.
+ * Every response is checked against the offset it was asked for, and its
+ * `Content-Range` is checked against the requested bounds and the one total
+ * for this track. A response whose start is elsewhere restarts/rejects rather
+ * than being appended, and a track is only reported whole once the exact
+ * stated number of bytes is on disk.
  */
-internal class SmartBufferFetcher(
+internal open class SmartBufferFetcher(
     private val callFactory: Call.Factory,
     private val chunkBytes: Long = DEFAULT_CHUNK_BYTES,
+    private val holdLimitMs: Long = DEFAULT_HOLD_LIMIT_MS,
 ) {
 
     /**
@@ -55,9 +60,9 @@ internal class SmartBufferFetcher(
      * when the provider supports ranges.
      *
      * @return the whole track's size, as stated by the provider or measured
-     *   when it stated nothing.
+     *   from a framing-verified body when it stated nothing.
      */
-    suspend fun fetch(
+    open suspend fun fetch(
         url: String,
         headers: Map<String, String>,
         destination: File,
@@ -83,7 +88,7 @@ internal class SmartBufferFetcher(
         onProgress: (written: Long, total: Long) -> Unit,
         isHolding: () -> Boolean,
     ): Long = coroutineScope {
-        var total = hintedTotal
+        val total = hintedTotal
         var position = destination.length()
         if (position > total) {
             truncate(destination)
@@ -95,7 +100,8 @@ internal class SmartBufferFetcher(
         // to be accepted rather than appended.
         if (position < total) {
             val length = rangeLength(url, position, total)
-            callFactory.newCall(request(url, headers, "bytes=$position-${position + length - 1}"))
+            val requestedEnd = position + length - 1
+            callFactory.newCall(request(url, headers, "bytes=$position-$requestedEnd"))
                 .execute().use { response ->
                     when {
                         response.code == 416 -> {
@@ -108,16 +114,36 @@ internal class SmartBufferFetcher(
                         }
                         response.code !in 200..299 -> throw IOException("HTTP ${response.code} at $position")
                         response.code == 200 ->
-                            return@coroutineScope acceptWholeBody(destination, response, onProgress)
+                            return@coroutineScope acceptWholeBody(
+                                destination = destination,
+                                response = response,
+                                expectedTotal = total,
+                                onProgress = onProgress,
+                            )
                         else -> {
-                            val range = SmartBufferProtocol.parseContentRange(response.header("Content-Range"))
-                                ?: throw IOException("206 without Content-Range at $position")
-                            if (range.start != position) {
+                            val rawRange = SmartBufferProtocol.parseContentRange(response.header("Content-Range"))
+                            if (rawRange != null && rawRange.start != position) {
                                 truncate(destination)
-                                throw IOException("server sent ${range.start}, wanted $position")
+                                throw IOException("server sent ${rawRange.start}, wanted $position")
                             }
-                            total = range.total
-                            appendBody(destination, position, bodyOf(response))
+                            val range = validatedContentRange(
+                                header = response.header("Content-Range"),
+                                requestedStart = position,
+                                requestedEnd = requestedEnd,
+                                expectedTotal = total,
+                            )
+                            val span = range.end - range.start + 1
+                            val declared = declaredContentLength(response)
+                            if (declared != null && declared > span) {
+                                throw IOException("response body $declared longer than its range $span at $position")
+                            }
+                            val appended = appendRangeBody(
+                                destination = destination,
+                                position = position,
+                                body = bodyOf(response),
+                                maxBytes = span,
+                            )
+                            if (appended == 0L) throw IOException("empty range at $position")
                             onProgress(destination.length(), total)
                         }
                     }
@@ -131,32 +157,59 @@ internal class SmartBufferFetcher(
         var bestRate = 0.0
         var lastAt = System.nanoTime()
         var emptyPasses = 0
+        // While playback is starving the copy must yield to it, but never
+        // forever: a stuck STATE_BUFFERING (or a position that never moves
+        // past zero) must not leave the current track's copy permanently
+        // unfinished. After this much holding, one range is allowed through
+        // and the timer starts again.
+        var holdStartedAt = 0L
+        val holdLimitNanos = holdLimitMs.coerceAtLeast(0L) * 1_000_000L
 
         while (committed < total) {
             coroutineContext.ensureActive()
-            // Playback is starving: hold every request that has not left yet.
-            // The ones already in flight finish, then nothing new starts until
-            // the player is playing again. This is the whole of "buffering must
-            // never cost the listener their audio".
-            if (isHolding()) {
-                delay(HOLD_POLL_MS)
-                lastAt = System.nanoTime()
-                continue
+            val holding = isHolding()
+            if (holding) {
+                val now = System.nanoTime()
+                if (holdStartedAt == 0L) holdStartedAt = now
+                if (now - holdStartedAt < holdLimitNanos) {
+                    delay(minOf(HOLD_POLL_MS, (holdLimitNanos - (now - holdStartedAt)) / 1_000_000L + 1L))
+                    lastAt = System.nanoTime()
+                    continue
+                }
+            } else {
+                holdStartedAt = 0L
             }
-            while (inFlight.size < window && scheduled < total) {
+            // Playback is starving: hold every request that has not left yet.
+            // The ones already in flight finish, then at most one new request
+            // is let through each hold period so the copy still makes bounded
+            // progress. This is the whole of "buffering must never cost the
+            // listener their audio" while not parking the job indefinitely.
+            val allowedWindow = if (holding) 1 else window
+            while (inFlight.size < allowedWindow && scheduled < total) {
                 val start = scheduled
                 val length = rangeLength(url, start, total)
-                inFlight.addLast(start to async { fetchChunk(url, headers, start, length, onRefusal) })
+                inFlight.addLast(
+                    start to async {
+                        fetchChunk(url, headers, start, length, total, onRefusal)
+                    },
+                )
                 scheduled += length
             }
 
             val (start, chunk) = inFlight.removeFirst()
-            val bytes = chunk.await()
+            val bytes = try {
+                chunk.await()
+            } catch (e: Exception) {
+                // Let the coroutine's children finish/cancel before surfacing.
+                inFlight.forEach { runCatching { it.second.cancel() } }
+                throw e
+            }
             if (start != committed) throw IOException("$start arrived where $committed was expected")
             appendBytes(destination, committed, bytes)
             committed += bytes.size
             emptyPasses = if (bytes.isEmpty()) emptyPasses + 1 else 0
             if (emptyPasses >= MAX_EMPTY_PASSES) throw IOException("stalled at $committed")
+            if (holdStartedAt != 0L) holdStartedAt = 0L
 
             val now = System.nanoTime()
             val rate = bytes.size.toDouble() / (((now - lastAt) / 1_000_000L).coerceAtLeast(1))
@@ -177,24 +230,29 @@ internal class SmartBufferFetcher(
      * that is done".
      *
      * A server that answers with less than was asked for is asked again for
-     * the remainder, so the returned chunk is always its full length. That is
-     * also what makes the commit safe: nothing shorter than the span it was
-     * scheduled for can ever be written.
+     * the remainder, so the returned chunk is always its full length. Every
+     * response is checked against the same total and the requested range, so
+     * a partial or mismatched answer can never be committed beyond its span.
      */
     private suspend fun fetchChunk(
         url: String,
         headers: Map<String, String>,
         start: Long,
         length: Long,
+        total: Long,
         onRefusal: (Int) -> Unit,
     ): ByteArray = withContext(Dispatchers.IO) {
+        if (length <= 0 || length > Int.MAX_VALUE) {
+            throw IOException("range length $length cannot be buffered")
+        }
         val out = ByteArray(length.toInt())
         var filled = 0
         while (filled < length) {
             coroutineContext.ensureActive()
             val at = start + filled
             val want = length - filled
-            callFactory.newCall(request(url, headers, "bytes=$at-${at + want - 1}"))
+            val requestedEnd = at + want - 1
+            callFactory.newCall(request(url, headers, "bytes=$at-$requestedEnd"))
                 .execute().use { response ->
                     when {
                         response.code == 416 -> throw IOException("range refused at $at (HTTP 416)")
@@ -210,16 +268,25 @@ internal class SmartBufferFetcher(
                             throw IOException("range ignored at $at")
                         response.code !in 200..299 -> throw IOException("HTTP ${response.code} at $at")
                     }
-                    val range = SmartBufferProtocol.parseContentRange(response.header("Content-Range"))
-                        ?: throw IOException("206 without Content-Range at $at")
-                    if (range.start != at) throw IOException("server sent ${range.start}, wanted $at")
-
-                    val expected = minOf(want, range.end - range.start + 1).toInt()
+                    val range = validatedContentRange(
+                        header = response.header("Content-Range"),
+                        requestedStart = at,
+                        requestedEnd = requestedEnd,
+                        expectedTotal = total,
+                    )
+                    val span = range.end - range.start + 1
+                    val expected = minOf(want, span)
+                    val declared = declaredContentLength(response)
+                    if (declared != null && declared > expected) {
+                        throw IOException("response body $declared longer than its range $expected at $at")
+                    }
                     var read = 0
                     bodyOf(response).use { body ->
                         while (read < expected) {
-                            val n = body.read(out, filled + read, expected - read)
+                            coroutineContext.ensureActive()
+                            val n = body.read(out, filled + read, (expected - read).toInt())
                             if (n == -1) break
+                            if (n <= 0) continue
                             read += n
                         }
                     }
@@ -245,54 +312,115 @@ internal class SmartBufferFetcher(
             // A plain GET answered with a slice: there is no stated offset to
             // resume from, so the file would be a fragment passed off as whole.
             if (response.code == 206) throw IOException("partial response to a whole-track request")
-            return acceptWholeBody(destination, response, onProgress)
+            return acceptWholeBody(destination, response, expectedTotal = null, onProgress = onProgress)
         }
     }
 
-    /** Writes a body that starts at byte zero, replacing anything already there. */
-    private fun acceptWholeBody(
+    /**
+     * Writes a body that starts at byte zero, replacing anything already there.
+     *
+     * Its length is verified against `Content-Length`, a trusted total hint,
+     * or HTTP message framing (chunked, HTTP/2). A connection-close body that
+     * states no length cannot be distinguished from a truncated one, so it is
+     * refused rather than recorded as complete.
+     */
+    private suspend fun acceptWholeBody(
         destination: File,
         response: Response,
+        expectedTotal: Long?,
         onProgress: (written: Long, total: Long) -> Unit,
     ): Long {
-        val declared = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: 0L
+        val declared = declaredContentLength(response)
+        val hinted = expectedTotal?.takeIf { it > 0 }
+        if (declared != null && declared > 0 && hinted != null && declared != hinted) {
+            throw IOException("response declares $declared bytes, expected $hinted")
+        }
+        val framed = response.protocol == Protocol.HTTP_2 ||
+            response.header("Transfer-Encoding")?.split(',')
+                ?.any { it.trim().equals("chunked", ignoreCase = true) } == true
+        val expected = declared?.takeIf { it > 0 } ?: hinted
+        if (expected == null && !framed) {
+            throw IOException("response states no length and is not framed as complete")
+        }
         var written = 0L
         bodyOf(response).use { body ->
             FileOutputStream(destination, false).use { sink ->
                 val buffer = ByteArray(BUFFER_BYTES)
                 while (true) {
+                    coroutineContext.ensureActive()
                     val read = body.read(buffer)
                     if (read == -1) break
+                    if (read <= 0) continue
+                    if (expected != null && written + read > expected) {
+                        throw IOException("response sent more than its declared $expected bytes")
+                    }
                     sink.write(buffer, 0, read)
                     written += read
-                    onProgress(written, declared)
+                    onProgress(written, expected ?: 0L)
                 }
                 sink.flush()
             }
         }
         if (written <= 0) throw IOException("empty response")
-        if (declared > 0 && written != declared) {
-            throw IOException("incomplete response: $written of $declared bytes")
+        if (expected != null && written != expected) {
+            throw IOException("incomplete response: $written of $expected bytes")
         }
-        return if (declared > 0) declared else written
+        return written
     }
 
-    /** Appends [body] at [position], refusing to move the file if the offset disagrees. */
-    private fun appendBody(destination: File, position: Long, body: InputStream) {
+    private fun validatedContentRange(
+        header: String?,
+        requestedStart: Long,
+        requestedEnd: Long,
+        expectedTotal: Long,
+    ): SmartBufferProtocol.ContentRange {
+        val range = SmartBufferProtocol.parseContentRange(header)
+            ?: throw IOException("invalid Content-Range at $requestedStart")
+        if (range.start != requestedStart) {
+            throw IOException("server sent ${range.start}, wanted $requestedStart")
+        }
+        if (range.end > requestedEnd) {
+            throw IOException("server sent through ${range.end}, past requested $requestedEnd")
+        }
+        if (range.total != expectedTotal) {
+            throw IOException("server stated total ${range.total}, expected $expectedTotal")
+        }
+        return range
+    }
+
+    private fun declaredContentLength(response: Response): Long? {
+        val header = response.header("Content-Length") ?: return null
+        return header.trim().toLongOrNull()?.takeIf { it >= 0 }
+            ?: throw IOException("invalid Content-Length: $header")
+    }
+
+    /** Appends at most [maxBytes] of [body] at [position], refusing holes. */
+    private suspend fun appendRangeBody(
+        destination: File,
+        position: Long,
+        body: InputStream,
+        maxBytes: Long,
+    ): Long {
         if (destination.length() != position) {
             throw IOException("file moved from $position to ${destination.length()} during a response")
         }
+        var appended = 0L
         body.use { stream ->
             FileOutputStream(destination, true).use { sink ->
                 val buffer = ByteArray(BUFFER_BYTES)
-                while (true) {
-                    val read = stream.read(buffer)
+                while (appended < maxBytes) {
+                    coroutineContext.ensureActive()
+                    val want = minOf(buffer.size.toLong(), maxBytes - appended).toInt()
+                    val read = stream.read(buffer, 0, want)
                     if (read == -1) break
+                    if (read <= 0) continue
                     sink.write(buffer, 0, read)
+                    appended += read
                 }
                 sink.flush()
             }
         }
+        return appended
     }
 
     /** Appends a whole chunk at [position], which must be the end of the file. */
@@ -337,6 +465,7 @@ internal class SmartBufferFetcher(
         const val DEFAULT_CHUNK_BYTES = 2L * 1024 * 1024
         const val MAX_EMPTY_PASSES = 3
         const val HOLD_POLL_MS = 250L
+        const val DEFAULT_HOLD_LIMIT_MS = 8_000L
 
         /**
          * Ceiling on ranges in flight. Each holds its bytes in memory until it

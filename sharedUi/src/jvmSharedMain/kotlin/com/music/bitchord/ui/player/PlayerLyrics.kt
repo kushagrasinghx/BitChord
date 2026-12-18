@@ -380,8 +380,10 @@ private val GAP_ROW_SPACING = 16.dp
  * only past that does the panel let go. The last entry stands for everything
  * further out, which is most of the list.
  */
-private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
-private val LINE_FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
+// Apple Music's lyrics: the sung line at full white, everything else a dim
+// ghost of it that softens the further it sits from the line.
+private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.46f, 0.38f, 0.32f, 0.26f)
+private val LINE_FALLOFF_BLUR = arrayOf(0.dp, 0.6.dp, 1.4.dp, 2.2.dp, 3.dp)
 
 /**
  * The same falloff for a phone, where the sung line is read from the top and
@@ -391,7 +393,7 @@ private val LINE_FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
  * last entry is still a floor, not zero — the bottom of the screen stays
  * readable at a glance.
  */
-private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.74f, 0.6f, 0.48f, 0.4f, 0.34f)
+private val LINE_FALLOFF_ALPHA_PHONE = floatArrayOf(1f, 0.5f, 0.4f, 0.34f, 0.29f, 0.25f)
 
 /**
  * The shape of the page the lyrics are going to fill.
@@ -421,7 +423,7 @@ private val SKELETON_BLOCK_GAP = 35.dp
 private const val SKELETON_PERIOD_MS = 1_400
 
 /** What a line reads at while the list is being scrolled by hand. */
-private const val BROWSING_ALPHA = 0.8f
+private const val BROWSING_ALPHA = 0.7f
 
 /** The playing line sits at 1; the rest sit fractionally back from it. */
 private const val INACTIVE_SCALE = 0.98f

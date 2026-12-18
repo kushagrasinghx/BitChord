@@ -291,6 +291,8 @@ import com.music.bitchord.ui.components.FrostedTopBar
 import com.music.bitchord.ui.components.LastfmLoginAlert
 import com.music.bitchord.ui.components.LocalAppBackdrop
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+import com.music.bitchord.ui.components.GlassPillSegmentedControlRenderer
+import com.music.bitchord.ui.components.LocalPillSegmentedControlRenderer
 import com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
@@ -499,6 +501,10 @@ class MainActivity : AppCompatActivity() {
                     LocalOverscrollFactory provides iosOverscrollFactory,
                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
                     LocalAppBackdrop provides appBackdrop,
+                    // Tab rows (Local Music's, Search's, Settings') take the bar's glass
+                    // while it is on, rather than staying flat grey under a glass bar.
+                    LocalPillSegmentedControlRenderer provides
+                        (if (liquidGlassEnabled && isGlassSupported()) GlassPillSegmentedControlRenderer else null),
                 ) {
                 // The window's width, measured rather than asked for.
                 //
@@ -4471,13 +4477,21 @@ private fun BitChordApp(
                         }
                     }
 
+                    // The bars ride down with the player as it is pulled or opened over
+                    // them, and back up as it closes: the sheet's own travel, read where
+                    // the layer is drawn so a drag moves them without recomposing anything.
+                    val barsFollowPlayer = Modifier.graphicsLayer {
+                        val open = activeDock?.openFraction() ?: 0f
+                        translationY = open * (size.height + BARS_EXIT_EXTRA.toPx())
+                    }
                     val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                     if (glassActive) Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                             .fillMaxWidth()
-                            .onSizeChanged { floatingBarsHeight.intValue = it.height },
+                            .onSizeChanged { floatingBarsHeight.intValue = it.height }
+                            .then(barsFollowPlayer),
                     ) {
                         QueueActionNoticeHost(queueNotice)
                         // Liquid glass replaces the two stacked bars with the single
@@ -4522,7 +4536,8 @@ private fun BitChordApp(
                             // already been bounded by the time it is applied.
                             .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                             .fillMaxWidth()
-                            .onSizeChanged { floatingBarsHeight.intValue = it.height },
+                            .onSizeChanged { floatingBarsHeight.intValue = it.height }
+                            .then(barsFollowPlayer),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         QueueActionNoticeHost(queueNotice)
@@ -7045,3 +7060,6 @@ private fun homeSectionsFor(
         add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
     }
 }.distinctBy { it.key }
+
+/** How far past its own height the bar travels as the player covers it, so it is fully off the screen. */
+private val BARS_EXIT_EXTRA = 48.dp

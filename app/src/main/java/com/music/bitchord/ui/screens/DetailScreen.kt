@@ -1,6 +1,15 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.components.trackArtSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import com.music.bitchord.ui.components.TopBarContentGap
+import com.music.bitchord.ui.components.TopBarContentHeight
+import kotlin.math.exp
 import android.os.Build
 import com.music.bitchord.R
 
@@ -176,6 +185,7 @@ import com.music.bitchord.ui.components.lightweightLiquidGlass
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.detailSkeleton
 import com.music.bitchord.ui.components.topBarContentPadding
+import com.music.bitchord.ui.components.topBarHeight
 import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -203,6 +213,43 @@ private const val SLEEVE_MAX_HEIGHT = 0.5f
 
 private val SLEEVE_SHAPE = RoundedCornerShape(12.dp)
 private val SLEEVE_SHADOW = 18.dp
+
+/**
+ * What scrolling does to the sleeve, read off Apple Music's own album page.
+ *
+ * The sleeve goes up with the page, rigid, and three things happen to it on
+ * the way: the soft glow around it fades out over the scroll that brings its
+ * top up to the status bar; then it goes soft, gradually, over
+ * [SLEEVE_BLUR_RANGE] of further travel, to [SLEEVE_BLUR_RADIUS]; it thins out
+ * as its *bottom* edge climbs to the foot of the top bar, fully there while
+ * that edge is [SLEEVE_ALPHA_FULL] below it; and whatever is up near the top of
+ * the screen dissolves into the page over [SLEEVE_TOP_FADE].
+ */
+private val SLEEVE_BLUR_RANGE = 130.dp
+private val SLEEVE_BLUR_RADIUS = 28.dp
+private val SLEEVE_ALPHA_FULL = 145.dp
+private val SLEEVE_TOP_FADE = 100.dp
+
+/**
+ * The sleeve falls a little behind the page as it rises — up to this much by
+ * the moment its top reaches the status bar — so the title, which goes with
+ * the page, closes the gap under the picture: the parallax on Apple's page.
+ */
+private val SLEEVE_LAG_MAX = 16.dp
+
+/** After that it keeps falling behind at this share of the scroll, so the title rides up over it. */
+private const val SLEEVE_LAG_AFTER = 0.18f
+
+/**
+ * The glow around the sleeve at rest, measured off Apple Music's page: about
+ * 10% darker than the page right at the sleeve's edge, easing out over some
+ * 35dp every side, a little heavier below — and gone once the sleeve has
+ * reached the status bar. Drawn by hand, ring by ring.
+ */
+private val SLEEVE_GLOW_SIGMA = 15.dp
+private val SLEEVE_GLOW_REACH = 45.dp
+private val SLEEVE_GLOW_DROP = 4.dp
+private const val SLEEVE_GLOW_ALPHA = 0.22f
 
 /**
  * The tallest a full-bleed sleeve may be, as a fraction of the page's height.
@@ -584,6 +631,18 @@ fun DetailScreen(
                     )
                 }
 
+                // Pixels the page has gone up. The list's header is item zero, so
+                // once item zero has left, the answer is "all of it".
+                //
+                // A page with less in it than the screen holds has nowhere to scroll,
+                // and gets none of the cover's blur or fade either: it stays as it rests.
+                val pageScroll: () -> Float = {
+                    when {
+                        !listState.canScrollForward && !listState.canScrollBackward -> 0f
+                        listState.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
+                        else -> listState.firstVisibleItemScrollOffset.toFloat()
+                    }
+                }
                 if (reorder != null) {
                     reorder(palette)
                 } else LazyColumn(
@@ -610,6 +669,7 @@ fun DetailScreen(
                         onArtistClick = onArtistClick.takeIf { folder == null },
                         onToggleLibrary = onToggleLibrary,
                         onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } },
+                        scrollY = pageScroll,
                     )
                 }
             }
@@ -940,6 +1000,8 @@ private fun ReleaseHeader(
     onToggleLibrary: (() -> Unit)?,
     /** The Cached songs folder's: saves every track on it to Downloads. Null hides it. */
     onDownloadAll: (() -> Unit)? = null,
+    /** How far the page has scrolled, in pixels; read while drawing, never in composition. */
+    scrollY: () -> Float = { 0f },
 ) {
     val (credit, meta) = page.headerLines(songs.size, songs.playtime())
     // Every row on a release carries the same credit — see [pageCredit] — so
@@ -1018,46 +1080,163 @@ private fun ReleaseHeader(
                     )
                 }
             }
-        } else Box(
-            Modifier
-                .size(sleeveSize)
-                .shadow(SLEEVE_SHADOW, SLEEVE_SHAPE)
-                .background(palette.elevated)
-                .thumbnailBorder(SLEEVE_SHAPE),
-        ) {
-            // A cover that isn't there, or wouldn't load — a device folder, a
-            // playlist with nothing on it yet, files with no picture — gets a
-            // placeholder sleeve rather than an empty square. Not shown while a
-            // real one is still on its way, so a loading cover doesn't flash
-            // a glyph first.
-            if (page.thumbnailUrl == null || artFailed) {
-                CoverPlaceholder(
-                    icon = page.placeholderIcon(),
-                    base = palette.elevated,
-                    tint = palette.onBackgroundVariant,
-                    modifier = Modifier.matchParentSize(),
-                )
+        } else {
+            // Local Music, and a device folder, stand for a set of tracks rather
+            // than one release, so they wear four covers, two by two, as a
+            // collection with no cover of its own is drawn.
+            val folderCovers = remember(songs, page.browseId) {
+                if (page.browseId == "local:all" || LocalGroups.isDirectory(page.browseId)) {
+                    songs.mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }.distinct().take(4)
+                } else {
+                    emptyList()
+                }
             }
-            AsyncImage(
-                model = page.thumbnailUrl.artworkAt(HEADER_ART_PX),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                onState = { artFailed = it is AsyncImagePainter.State.Error },
-                modifier = Modifier.matchParentSize(),
-            )
-            // Animated cover art, inside the same frame. Always running:
-            // unlike the player's sleeve there is no transport here to follow,
-            // and the page is only up while it's being read.
-            canvas?.let { clip ->
-                CanvasArtworkPlayer(
-                    canvas = clip,
-                    isPlaying = true,
-                    modifier = Modifier.matchParentSize(),
-                )
+            val collage = folderCovers.takeIf { it.size >= 2 }
+            // Every track on the same picture: that picture, once, as itself.
+            val coverUrl = page.thumbnailUrl ?: folderCovers.singleOrNull()
+            val density = LocalDensity.current
+            val gapPx = with(density) { TopBarContentGap.toPx() }
+            // From the top of the screen to the foot of the bar, which is where
+            // the sleeve's resting place is measured from: the status bar and
+            // the bar's own row.
+            val barToTopPx = with(density) { topBarHeight().toPx() }
+            val blurStartPx = gapPx + with(density) { TopBarContentHeight.toPx() }
+            val blurRangePx = with(density) { SLEEVE_BLUR_RANGE.toPx() }
+            val blurRadiusPx = with(density) { SLEEVE_BLUR_RADIUS.toPx() }
+            val alphaFullPx = with(density) { SLEEVE_ALPHA_FULL.toPx() }
+            val topFadePx = with(density) { SLEEVE_TOP_FADE.toPx() }
+            // Room around the picture for the blur to spread into.
+            val blurBleed = SLEEVE_BLUR_RADIUS * 2f
+            val bleedPx = with(density) { blurBleed.toPx() }
+            val sleevePx = with(density) { sleeveSize.toPx() }
+            val lagMaxPx = with(density) { SLEEVE_LAG_MAX.toPx() }
+            fun scrolledPx(): Float = scrollY().coerceIn(0f, sleevePx * 3f)
+            /** How far behind the page the sleeve has fallen: the title's catching up with it. */
+            fun lagPx(scrolled: Float): Float {
+                val reach = (scrolled / blurStartPx).coerceIn(0f, 1f)
+                val eased = lagMaxPx * reach * reach * (3f - 2f * reach)
+                return eased + SLEEVE_LAG_AFTER * (scrolled - blurStartPx).coerceAtLeast(0f)
+            }
+            // Three layers, each for one job: the outer holds the sleeve's place
+            // as the page lags it and draws its glow outside the picture's edges;
+            // the middle is bigger than the picture by the blur's reach so the
+            // blur spreads past its edges instead of ending in a straight line;
+            // the inner is the picture itself.
+            Box(
+                Modifier
+                    .size(sleeveSize)
+                    .graphicsLayer { translationY = lagPx(scrolledPx()) }
+                    .drawBehind {
+                        // Whole while the sleeve rests, gone by the time its top has
+                        // come up to the status bar — the moment the blur starts.
+                        val level = (1f - scrolledPx() / blurStartPx).coerceIn(0f, 1f)
+                        if (level > 0.01f) {
+                            val step = 3.dp.toPx()
+                            val sigma = SLEEVE_GLOW_SIGMA.toPx()
+                            val corner = 12.dp.toPx()
+                            val drop = SLEEVE_GLOW_DROP.toPx()
+                            val layers = (SLEEVE_GLOW_REACH.toPx() / step).toInt()
+                            fun darkness(distance: Float): Float =
+                                SLEEVE_GLOW_ALPHA * level / (1f + exp(1.702f * distance / sigma))
+                            // Filled rings, each a step bigger, all running in under
+                            // the sleeve so there is no unlit gap along its edge.
+                            for (layer in layers downTo 1) {
+                                val reach = layer * step
+                                val here = darkness((layer - 0.5f) * step)
+                                val beyond = if (layer == layers) 0f else darkness((layer + 0.5f) * step)
+                                val alpha = (here - beyond).coerceAtLeast(0f)
+                                drawRoundRect(
+                                    color = Color.Black.copy(alpha = alpha),
+                                    topLeft = Offset(-reach, -reach + drop),
+                                    size = Size(size.width + 2f * reach, size.height + 2f * reach),
+                                    cornerRadius = CornerRadius(corner + reach, corner + reach),
+                                )
+                            }
+                        }
+                    },
+            ) {
+                Box(
+                    Modifier
+                        .requiredSize(sleeveSize + blurBleed * 2f)
+                        .align(Alignment.Center)
+                        .graphicsLayer {
+                            val scrolled = scrolledPx()
+                            val lag = lagPx(scrolled)
+                            // Thinner as the bottom edge climbs to the foot of the bar.
+                            val bottomBelowBar = gapPx + sleevePx - scrolled + lag
+                            alpha = (bottomBelowBar / alphaFullPx).coerceIn(0f, 1f)
+                            // Soft once the top is up at the status bar, and more so the
+                            // further it goes: an ease in and out, not a step.
+                            val progress = ((scrolled - blurStartPx) / blurRangePx).coerceIn(0f, 1f)
+                            val radius = blurRadiusPx * progress * progress * (3f - 2f * progress)
+                            renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Decal) else null
+                            // The dissolve below is a mask, which needs a layer of its own.
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            // Nothing at the top edge of the screen, whole again a
+                            // little way down: the screen's top is barToTopPx +
+                            // gapPx above the sleeve at rest, the page has since taken
+                            // it up by the scroll, and this layer starts bleedPx
+                            // above the sleeve.
+                            val scrolled = scrolledPx()
+                            val edge = -barToTopPx - gapPx + scrolled - lagPx(scrolled) + bleedPx
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black),
+                                    startY = edge,
+                                    endY = edge + topFadePx,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                ) {
+                    Box(
+                        Modifier
+                            .size(sleeveSize)
+                            .align(Alignment.Center)
+                            .clip(SLEEVE_SHAPE)
+                            .background(palette.elevated),
+                    ) {
+                        // A cover that isn't there, or wouldn't load — a device folder,
+                        // a playlist with nothing on it yet — gets a placeholder sleeve
+                        // rather than an empty square. Not shown while a real one is
+                        // still on its way, so a loading cover doesn't flash a glyph.
+                        if ((coverUrl == null && collage == null) || artFailed) {
+                            CoverPlaceholder(
+                                icon = page.placeholderIcon(),
+                                base = palette.elevated,
+                                tint = palette.onBackgroundVariant,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                        if (collage != null) {
+                            CoverCollage(urls = collage, modifier = Modifier.matchParentSize())
+                        } else AsyncImage(
+                            model = coverUrl.artworkAt(HEADER_ART_PX),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            onState = { artFailed = it is AsyncImagePainter.State.Error },
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        // Animated cover art, inside the same frame. Always running:
+                        // there is no transport here to follow, and the page is only
+                        // up while it's being read.
+                        canvas?.let { clip ->
+                            CanvasArtworkPlayer(
+                                canvas = clip,
+                                isPlaying = true,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        // A little room between the sleeve and the title at rest, for the scroll to close.
+        Spacer(Modifier.height(if (bleed) 20.dp else 14.dp))
         Text(
             text = page.title,
             style = MaterialTheme.typography.headlineMedium,

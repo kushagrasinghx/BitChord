@@ -2089,6 +2089,16 @@ fun NowPlayingScreen(
         }
     }
 
+    // The wide player's backdrop (landscape and tablet): the cover's colours as
+    // large fields that keep drifting, as on the Apple Music web player. The
+    // URL is read through a State so the one movable node survives a track change.
+    val currentFlowingUrl = rememberUpdatedState(ambientBlurUrl)
+    val flowingArtworkContent = remember {
+        movableContentOf<Modifier> { backdropModifier ->
+            FlowingArtworkBackdrop(currentFlowingUrl.value, backdropModifier)
+        }
+    }
+
     // Docking into the mini player — see [PlayerDock]. Both shapes of the
     // player take part: the portrait sleeve morphs into the cover (see the
     // sleeve), the landscape one is carried and scaled onto it (see
@@ -2452,7 +2462,7 @@ fun NowPlayingScreen(
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.
-                        fullArtworkBlurContent(
+                        flowingArtworkContent(
                             backgroundModifier
                                 .recordBackdrop(backdropLayer)
                                 .hazeSource(playerHaze)
@@ -2786,12 +2796,19 @@ fun NowPlayingScreen(
                 // Default: the artwork's own mesh under the main player, with the
                 // blurred cover fading in over it for the lyrics and queue, which
                 // have no sleeve for a mesh to carry on from.
-                val legacyMeshBackdrop = !tabletArtworkBackdrop && !spotifyCanvasPresentation &&
-                    playerTheme == PlayerTheme.LEGACY
-                val artworkMeshBackdrop = !tabletArtworkBackdrop && playerTheme == PlayerTheme.DEFAULT
+                // The Apple Music web look — drifting colour fields from the cover — on
+                // every still-cover player, whatever the theme. Only a banner, a clip
+                // or a full-screen Canvas, which the other backdrops are anchored to,
+                // keep their own.
+                val flowingBackdrop = tabletArtworkBackdrop ||
+                    (!spotifyCanvasPresentation && !heroMode && !clipPortrait)
+                val legacyMeshBackdrop = !flowingBackdrop && !tabletArtworkBackdrop &&
+                    !spotifyCanvasPresentation && playerTheme == PlayerTheme.LEGACY
+                val artworkMeshBackdrop = !flowingBackdrop && !tabletArtworkBackdrop &&
+                    playerTheme == PlayerTheme.DEFAULT
                 val fullArtworkBackdropAlpha by animateFloatAsState(
                     targetValue = if (
-                        !legacyMeshBackdrop &&
+                        !legacyMeshBackdrop && !flowingBackdrop &&
                         (tabletArtworkBackdrop || blurAvailable) &&
                         (!spotifyCanvasPresentation || lyricsOpen || queueOpen) &&
                         (!artworkMeshBackdrop || lyricsOpen || queueOpen)
@@ -2863,11 +2880,17 @@ fun NowPlayingScreen(
                             },
                         )
                     }
-                    fullArtworkBlurContent(
-                        Modifier
-                            .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
-                            .graphicsLayer { alpha = fullArtworkBackdropAlpha },
-                    )
+                    if (flowingBackdrop) {
+                        flowingArtworkContent(
+                            if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier,
+                        )
+                    } else {
+                        fullArtworkBlurContent(
+                            Modifier
+                                .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
+                                .graphicsLayer { alpha = fullArtworkBackdropAlpha },
+                        )
+                    }
                 }
 
                 // Mount once, behind the controls. A known portrait aspect changes the

@@ -550,13 +550,22 @@ abstract class BundleWearApk : DefaultTask() {
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
+    /** Debug builds carry on without a watch APK (none built, or more than one found); release stays strict. */
+    @get:Input
+    abstract val optional: org.gradle.api.provider.Property<Boolean>
+
     @TaskAction
     fun bundle() {
         val out = outputDir.get().asFile.resolve("wear")
         out.deleteRecursively()
         out.mkdirs()
-        val apk = apks.asFileTree.matching { include("*.apk") }.files.singleOrNull()
-            ?: throw GradleException("Expected exactly one watch APK in ${apks.files}")
+        val found = apks.asFileTree.matching { include("*.apk") }.files
+        val apk = found.singleOrNull() ?: if (optional.get()) {
+            logger.warn("Not bundling the watch app: expected exactly one watch APK in ${apks.files}, found ${found.size}.")
+            return
+        } else {
+            throw GradleException("Expected exactly one watch APK in ${apks.files}")
+        }
         val target = out.resolve("BitChordWear.apk")
         apk.copyTo(target, overwrite = true)
         val digest = MessageDigest.getInstance("SHA-256")
@@ -581,6 +590,7 @@ if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findPro
         val cap = variant.name.replaceFirstChar { it.uppercase() }
         val bundle = tasks.register<BundleWearApk>("bundleWearApk$cap") {
             dependsOn(":wearos:assemble$cap")
+            optional.set(type == "debug")
             apks.from(rootProject.layout.projectDirectory.dir("wearos/build/outputs/apk/$flavor/$type"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleWearApk::outputDir)

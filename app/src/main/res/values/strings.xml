@@ -1593,4 +1593,34 @@
     <string name="change_custom_cover">Change custom cover</string>
     <string name="remove_custom_cover">Remove custom cover</string>
     <string name="custom_cover_failed">Could not update cover artwork</string>
+    <!-- BitChord Connect: the desktop app on the same network -->
+    <string name="connect_track_not_portable">This track can\'t play on %1$s</string>
+    <string name="connect_now_playing_here">Playing here, from %1$s</string>
+    <string name="connect_pair_title">Pair with %1$s?</string>
+    <string name="connect_pair_body">Check that %1$s shows this code too. Paired devices on your network can control playback and copy addons.</string>
+    <string name="connect_pair_accept">Pair</string>
+    <string name="connect_pair_decline">Not now</string>
+    <string name="connect_playing_on">Playing on %1$s</string>
+    <string name="connect_to_pc">Connect to PC</string>
+    <string name="connect_subtitle">Play on BitChord for desktop over Wi-Fi, hotspot or USB</string>
+    <string name="connect_off">Off</string>
+    <string name="connect_connected_to">Connected to %1$s</string>
+    <string name="connect_paired_count">%1$d paired</string>
+    <string name="connect_visible">Visible to your PC</string>
+    <string name="connect_visible_subtitle">Lets BitChord on a PC on this network find this phone. Only PCs you pair can control it.</string>
+    <string name="connect_this_phone">Name</string>
+    <string name="connect_your_pcs">Your PCs</string>
+    <string name="connect_no_pcs">No PCs paired yet</string>
+    <string name="connect_how_to_pair">On your PC, open BitChord → Devices → Pair a phone, then accept the code here.</string>
+    <string name="connect_peer_connected">Connected</string>
+    <string name="connect_peer_playing">Playing %1$s</string>
+    <string name="connect_peer_away">Not on this network</string>
+    <string name="connect_forget">Forget</string>
+    <string name="connect_addons_on">Addons on %1$s</string>
+    <string name="connect_addon_add">Add</string>
+    <string name="connect_addon_added_short">Added</string>
+    <string name="connect_addon_added">Added %1$s</string>
+    <string name="connect_addon_already">%1$s is already here</string>
+    <string name="connect_addon_failed">Couldn\'t add %1$s</string>
+    <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
 </resources>

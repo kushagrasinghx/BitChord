@@ -194,6 +194,15 @@ export class AutoDJ {
     return { phase: x - Math.floor(x) };
   }
 
+  /** Normalized 0..1 progress through an active blend, or null between blends. */
+  mixProgress(): number | null {
+    if (this.state !== 'scheduled' || !this.plan) return null;
+    const now = this.host.ctx.currentTime;
+    const { t0, durationSec } = this.plan;
+    if (now < t0 || durationSec <= 0) return null;
+    return Math.min(1, Math.max(0, (now - t0) / durationSec));
+  }
+
   /** True while a loop mix runs: both elements are held paused and the decks carry the sound. */
   get loopMixing(): boolean {
     return this.state === 'scheduled' && this.loopTimes !== null;
@@ -243,6 +252,7 @@ export class AutoDJ {
       drop.cancel();
       keep.cancel();
       keep.audio.currentTime = at;
+      keep.audio.muted = false;
       void keep.audio.play().catch(() => {});
       this.loopTimes = null;
       this.blend = null;

@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const execFile = vi.fn();
 vi.mock('node:child_process', () => ({ execFile }));
-vi.mock('electron', () => ({ app: { getAppMetrics: () => [{ pid: 101 }, { pid: 202 }] } }));
+vi.mock('electron', () => ({
+  app: {
+    getAppMetrics: () => [{ pid: 101 }, { pid: 202 }, { pid: 303, name: 'Audio Service', serviceName: 'audio.mojom.AudioService' }],
+  },
+}));
 const { releaseMemoryWhileHidden } = await import('./memory');
 
 const realPlatform = process.platform;
@@ -44,6 +48,7 @@ describe('releaseMemoryWhileHidden', () => {
     const [program, args] = execFile.mock.calls[0]!;
     expect(program).toMatch(/[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i);
     expect(args.at(-1)).toContain('foreach ($id in 101,202)');
+    expect(args.at(-1)).not.toContain('303');
   });
 
   it('trims nothing elsewhere', () => {

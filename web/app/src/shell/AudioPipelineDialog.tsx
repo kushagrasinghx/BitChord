@@ -11,6 +11,7 @@ import { buildAudioPipeline, calculateStageActivation, type PipelineStageId } fr
 const CYCLE_MS = 2400;
 const NODE_RADIUS = 11.5;
 const ICON_CENTER_X = 28; // 16px left padding + 12px half of 24px icon slot
+const SCROLL_PROXIMITY_PX = 48;
 
 const STAGE_ICONS: Record<PipelineStageId, typeof FileText> = {
   track: FileText,
@@ -223,6 +224,7 @@ function AudioPipelineModal() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const mixing = usePlayer((s) => s.mixing);
+  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
 
   const [runtime, setRuntime] = useState(() => getAudioPipelineRuntime());
@@ -236,7 +238,7 @@ function AudioPipelineModal() {
     setRuntime(getAudioPipelineRuntime());
     const id = window.setInterval(() => setRuntime(getAudioPipelineRuntime()), 500);
     return () => window.clearInterval(id);
-  }, [nowPlaying?.videoId, status, mixing]);
+  }, [nowPlaying?.videoId, status, mixing, exclusiveActive]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -384,13 +386,11 @@ function AudioPipelineModal() {
     };
   }, []);
 
-  // Custom overlay pill-shaped vertical scroll thumb: hidden when idle/away, fades in near the right edge or while scrolling.
+  // Custom overlay vertical pill scroll thumb: hidden until pointer nears the scroll edge or while dragging.
   const scrollWrapRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startY: number; startTop: number } | null>(null);
-  const scrollTimerRef = useRef<number | null>(null);
   const [edgeActive, setEdgeActive] = useState(false);
-  const [scrollingActive, setScrollingActive] = useState(false);
   const [draggingScroll, setDraggingScroll] = useState(false);
   const [scrollBox, setScrollBox] = useState({ top: 0, height: 0, content: 0 });
 
@@ -400,23 +400,13 @@ function AudioPipelineModal() {
     const sync = () => {
       setScrollBox({ top: el.scrollTop, height: el.clientHeight, content: el.scrollHeight });
     };
-    const onScroll = () => {
-      sync();
-      setScrollingActive(true);
-      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
-      scrollTimerRef.current = window.setTimeout(() => {
-        scrollTimerRef.current = null;
-        setScrollingActive(false);
-      }, 900);
-    };
     sync();
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     if (hostRef.current) ro.observe(hostRef.current);
-    el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('scroll', sync, { passive: true });
     return () => {
-      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
-      el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('scroll', sync);
       ro.disconnect();
     };
   }, [model]);
@@ -429,7 +419,7 @@ function AudioPipelineModal() {
       ? Math.min(52, Math.max(28, Math.round((scrollBox.height / scrollBox.content) * trackHeight)))
       : 0;
   const thumbTop = maxScroll > 0 && trackHeight > thumbHeight ? Math.round((scrollBox.top / maxScroll) * (trackHeight - thumbHeight)) : 0;
-  const showPill = edgeActive || scrollingActive || draggingScroll;
+  const showPill = edgeActive || draggingScroll;
 
   return createPortal(
     <div className="fixed inset-0 z-(--z-modal) grid place-items-center p-4">
@@ -460,8 +450,10 @@ function AudioPipelineModal() {
           ref={scrollWrapRef}
           className="relative"
           onPointerMove={(e) => {
+            if (e.pointerType === 'touch') return;
             const rect = e.currentTarget.getBoundingClientRect();
-            setEdgeActive(rect.right - e.clientX <= 64);
+            const isNear = rect.right - e.clientX <= SCROLL_PROXIMITY_PX && e.clientY >= rect.top && e.clientY <= rect.bottom;
+            setEdgeActive((prev) => (prev === isNear ? prev : isNear));
           }}
           onPointerLeave={() => {
             if (!dragRef.current) setEdgeActive(false);
@@ -532,8 +524,11 @@ function AudioPipelineModal() {
 
           {maxScroll > 0 && thumbHeight > 0 && (
             <div
+              data-pipeline-scrollbar-track
+              data-visible={showPill || undefined}
+              data-dragging={draggingScroll || undefined}
               aria-hidden="true"
-              className={`absolute inset-y-2 right-1.5 z-20 flex w-2.5 justify-end transition-opacity duration-200 ${
+              className={`group/sb absolute inset-y-2 right-1.5 z-20 flex w-2.5 justify-end transition-opacity duration-180 ease-out ${
                 showPill ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
               }`}
               onPointerDown={(e) => {
@@ -546,7 +541,11 @@ function AudioPipelineModal() {
                   const targetRatio = Math.max(0, Math.min(1, (localY - thumbHeight / 2) / (trackHeight - thumbHeight)));
                   el.scrollTop = targetRatio * maxScroll;
                 }
-                e.currentTarget.setPointerCapture(e.pointerId);
+                try {
+                  e.currentTarget.setPointerCapture?.(e.pointerId);
+                } catch {
+                  // Ignore synthetic events without an active pointer.
+                }
                 dragRef.current = { startY: e.clientY, startTop: el.scrollTop };
                 setDraggingScroll(true);
               }}
@@ -560,13 +559,23 @@ function AudioPipelineModal() {
               onPointerUp={(e) => {
                 dragRef.current = null;
                 setDraggingScroll(false);
-                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                  e.currentTarget.releasePointerCapture(e.pointerId);
+                try {
+                  if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // Ignore if already released.
                 }
                 const wrap = scrollWrapRef.current;
                 if (wrap) {
                   const rect = wrap.getBoundingClientRect();
-                  setEdgeActive(e.clientX >= rect.left && e.clientX <= rect.right && rect.right - e.clientX <= 64);
+                  setEdgeActive(
+                    e.clientX >= rect.left &&
+                      e.clientX <= rect.right &&
+                      rect.right - e.clientX <= SCROLL_PROXIMITY_PX &&
+                      e.clientY >= rect.top &&
+                      e.clientY <= rect.bottom,
+                  );
                 }
               }}
               onPointerCancel={() => {
@@ -576,10 +585,11 @@ function AudioPipelineModal() {
               }}
             >
               <div
-                className={`self-start shrink-0 rounded-full shadow-[0_1px_4px_rgba(0,0,0,0.28)] transition-[width,background-color] duration-150 ${
-                  draggingScroll ? 'w-1.5 bg-white/55' : 'w-1.5 bg-white/32 hover:bg-white/48'
+                data-pipeline-scrollbar-thumb
+                className={`self-start shrink-0 rounded-pill will-change-transform transition-colors duration-150 ease-out ${
+                  draggingScroll ? 'w-1.5 bg-white/65' : 'w-1.5 bg-white/30 group-hover/sb:bg-white/55'
                 }`}
-                style={{ height: `${thumbHeight}px`, transform: `translateY(${thumbTop}px)` }}
+                style={{ height: `${thumbHeight}px`, transform: `translate3d(0, ${thumbTop}px, 0)` }}
               />
             </div>
           )}

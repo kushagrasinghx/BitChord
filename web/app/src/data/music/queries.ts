@@ -212,6 +212,34 @@ export function useLikeStatus(videoId: string | null) {
   });
 }
 
+type LikeListener = (videoId: string, liked: boolean) => void;
+const likeListeners = new Set<LikeListener>();
+
+/** Hears every like or unlike made here (and its rollback), for BitChord Connect to pass on. */
+export function onLocalLike(listener: LikeListener): () => void {
+  likeListeners.add(listener);
+  return () => likeListeners.delete(listener);
+}
+
+function announceLike(videoId: string, liked: boolean) {
+  for (const listener of likeListeners) listener(videoId, liked);
+}
+
+function refreshLikedLists() {
+  void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
+  void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
+  void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
+}
+
+/**
+ * A like made on another device that already told YouTube: repaint the star
+ * and the liked lists here without rating again.
+ */
+export function applyRemoteLike(videoId: string, liked: boolean) {
+  queryClient.setQueryData<LikeStatus>(likeKey(videoId), liked ? 'LIKE' : 'INDIFFERENT');
+  refreshLikedLists();
+}
+
 /** Like or unlike, shown at once and put back if YouTube refuses. */
 export function useSetLiked() {
   return useMutation({
@@ -219,14 +247,14 @@ export function useSetLiked() {
     onMutate: ({ videoId, liked }) => {
       const previous = queryClient.getQueryData<LikeStatus>(likeKey(videoId));
       queryClient.setQueryData<LikeStatus>(likeKey(videoId), liked ? 'LIKE' : 'INDIFFERENT');
+      announceLike(videoId, liked);
       return { previous };
     },
-    onError: (_error, { videoId }, context) => queryClient.setQueryData(likeKey(videoId), context?.previous),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['music', 'library', 'songs'] });
-      void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', LIKED_MUSIC_PLAYLIST] });
-      void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${LIKED_MUSIC_PLAYLIST}`] });
+    onError: (_error, { videoId }, context) => {
+      queryClient.setQueryData(likeKey(videoId), context?.previous);
+      announceLike(videoId, context?.previous === 'LIKE');
     },
+    onSettled: refreshLikedLists,
   });
 }
 
@@ -304,7 +332,8 @@ export function usePlaylistOptions(videoId: string, enabled: boolean) {
 
 export function useAddToPlaylist() {
   return useMutation({
-    mutationFn: ({ playlistId, videoId }: { playlistId: string; videoId: string }) => addToPlaylist(playlistId, videoId),
+    mutationFn: ({ playlistId, videoId }: { playlistId: string; videoId: string | string[] }) =>
+      addToPlaylist(playlistId, videoId),
     onSettled: (_data, _error, { playlistId }) => {
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', playlistId] });
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${playlistId.replace(/^VL/, '')}`] });

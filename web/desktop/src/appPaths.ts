@@ -11,7 +11,7 @@ export function appRoot(): string {
 }
 
 /** The subfolders created inside it on first run. */
-export const APP_SUBFOLDERS = ['cache', 'config', 'thumbnails', 'downloads', 'lyrics'] as const;
+export const APP_SUBFOLDERS = ['cache', 'config', 'thumbnails', 'songs', 'lyrics'] as const;
 
 /** Creates the app folder and its subfolders. Returns the root path. */
 export function ensureAppFolders(): string {

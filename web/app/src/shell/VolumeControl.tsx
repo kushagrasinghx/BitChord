@@ -77,9 +77,10 @@ function useVolumeWheel(onStep: () => void) {
 export function VolumeControl({ open, onOpen, className, iconSize = 20 }: VolumeControlProps) {
   const volume = usePlayer((s) => s.volume);
   const muted = usePlayer((s) => s.muted);
+  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
   const setVolume = usePlayer((s) => s.setVolume);
   const toggleMute = usePlayer((s) => s.toggleMute);
-  const level = muted ? 0 : volume;
+  const level = muted ? 0 : exclusiveActive ? 1 : volume;
   const wheelRef = useVolumeWheel(onOpen);
   const [dragging, setDragging] = useState(false);
 
@@ -107,16 +108,22 @@ export function VolumeControl({ open, onOpen, className, iconSize = 20 }: Volume
           />
         </div>
         <input
-          className="absolute inset-0 size-full cursor-pointer opacity-0"
+          className={`absolute inset-0 size-full opacity-0 ${exclusiveActive ? 'cursor-not-allowed' : 'cursor-pointer'}`}
           type="range"
           min={0}
           max={1}
           step={0.01}
           value={level}
+          disabled={exclusiveActive}
+          title={exclusiveActive ? 'WASAPI Exclusive pass-through: adjust volume on your external DAC or speaker' : undefined}
           aria-label="Volume"
           tabIndex={open ? 0 : -1}
-          onPointerDown={() => setDragging(true)}
-          onChange={(e) => setVolume(Number(e.currentTarget.value))}
+          onPointerDown={() => {
+            if (!exclusiveActive) setDragging(true);
+          }}
+          onChange={(e) => {
+            if (!exclusiveActive) setVolume(Number(e.currentTarget.value));
+          }}
         />
       </div>
       <button

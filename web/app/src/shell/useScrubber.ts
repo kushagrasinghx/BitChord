@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { getAudio, getMixBeat, getPlayhead, usePlayer } from '@/state/player';
+import { getAudio as localAudio, getMixBeat, getPlayhead, isRemote, usePlayer } from '@/state/player';
+
+/** This computer's audio, or none while a phone is the one playing (BitChord Connect): then the playhead and length are the phone's. */
+const getAudio = () => (isRemote() ? null : localAudio());
 
 export function clock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -77,6 +80,7 @@ export function useScrubber(pausedByHost = false) {
   const status = usePlayer((s) => s.status);
   const deck = usePlayer((s) => s.deck);
   const mixing = usePlayer((s) => s.mixing);
+  const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const seek = usePlayer((s) => s.seek);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -103,10 +107,12 @@ export function useScrubber(pausedByHost = false) {
       element.style.transform = `scaleX(${progress})`;
       if (mix.active || lastMixActive) {
         element.style.opacity = mix.active ? String(mix.alpha) : '';
-        for (const span of [elapsed.current, remaining.current]) {
-          if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
+        if (mixLabel.current) {
+          for (const span of [elapsed.current, remaining.current]) {
+            if (span) span.style.opacity = mix.active ? String(1 - mix.cover) : '';
+          }
+          mixLabel.current.style.opacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
         }
-        if (mixLabel.current) mixLabel.current.style.opacity = mix.active ? String(mix.cover * (0.35 + 0.65 * mix.alpha)) : '0';
         lastMixActive = mix.active;
       }
       const nextElapsed = clock(time);
@@ -119,12 +125,26 @@ export function useScrubber(pausedByHost = false) {
         lastRemaining = nextRemaining;
         remaining.current.textContent = nextRemaining;
       }
-      if (!pausedByHost && audio && (!paused || dragging !== null || mix.active || beat)) {
+      if (!pausedByHost && (audio || isRemote()) && (!paused || dragging !== null || mix.active || beat)) {
         frame = requestAnimationFrame(draw);
       }
     };
     draw();
-    if (pausedByHost || !audio) return () => cancelAnimationFrame(frame);
+    const resetMixStyles = () => {
+      element.style.opacity = '';
+      if (mixLabel.current) {
+        for (const span of [elapsed.current, remaining.current]) {
+          if (span) span.style.opacity = '';
+        }
+        mixLabel.current.style.opacity = '0';
+      }
+    };
+    if (pausedByHost || !audio) {
+      return () => {
+        cancelAnimationFrame(frame);
+        resetMixStyles();
+      };
+    }
     const onSeeked = () => {
       cancelAnimationFrame(frame);
       draw();
@@ -133,8 +153,9 @@ export function useScrubber(pausedByHost = false) {
     return () => {
       cancelAnimationFrame(frame);
       audio.removeEventListener('seeked', onSeeked);
+      resetMixStyles();
     };
-  }, [status, deck, dragging, mixing, pausedByHost, nowPlaying?.videoId, nowPlaying?.durationSec]);
+  }, [status, deck, dragging, mixing, exclusiveActive, pausedByHost, nowPlaying?.videoId, nowPlaying?.durationSec]);
 
   const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();

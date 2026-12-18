@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from 'react';
 import { useUpgrades } from '@/addons/upgrade';
+import { getCachedExclusiveCapabilities, useDesktopSettings } from '@/desktop';
 import { useParty } from '@/party/listenTogether';
 import type { AutoDJSnapshot } from '@/playback/automix';
 import type { analyzer as Analyzer } from '@/playback/automix/analysis/analyzer';
@@ -15,17 +16,33 @@ export function NerdStats() {
   const show = usePlayer((s) => s.showNerdStats);
   const nowPlaying = usePlayer((s) => s.nowPlaying);
   const automix = usePlayer((s) => s.automix);
+  const exclusive = usePlayer((s) => s.exclusiveState);
+  const desktopSettings = useDesktopSettings();
+  const bitPerfectPref = Boolean(desktopSettings.data?.bitPerfectAudio);
   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
   if (!show || !nowPlaying) return null;
   const stream = describeStream(nowPlaying);
+  const caps = getCachedExclusiveCapabilities();
+  const exclusiveLine = exclusive?.active
+    ? [
+        'Bit-Perfect WASAPI',
+        exclusive.outputBitDepth ? `${exclusive.outputBitDepth}-bit` : null,
+        exclusive.outputSampleRateHz ? `${+(exclusive.outputSampleRateHz / 1000).toFixed(1)} kHz` : null,
+        exclusive.latencyMs ? `${exclusive.latencyMs.toFixed(1)} ms` : null,
+        exclusive.deviceName || null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
   return (
     // The phone's shadow: free on the dark mesh, and what keeps it legible over a bright music video.
     <div className="mt-1 flex min-w-0 flex-col gap-px type-[500_11px/14px] tabular-nums [text-shadow:0_1px_4px_rgb(0_0_0/0.55)]">
       <span className="truncate text-secondary">
         {stream ?? 'Measuring the stream…'}
         {/* The phone's "Upgrading Quality": a second look is running on the addons. */}
-        {upgrading && ' · Upgrading quality…'}
+        {upgrading && (bitPerfectPref ? ' · Upgrading To Bit-Perfect…' : ' · Upgrading quality…')}
       </span>
+      {exclusiveLine && <span className="truncate text-emerald-300/85">{exclusiveLine}</span>}
       {automix && <AutomixLine videoId={nowPlaying.videoId} />}
     </div>
   );
@@ -42,8 +59,8 @@ export function describeStream(np: NowPlaying): string | null {
     s.bitrateKbps ? `${s.bitrateKbps} kbps` : null,
     s.channels ? ({ 1: 'Mono', 2: 'Stereo' } as Record<number, string>)[s.channels] ?? `${s.channels} channels` : null,
     s.itag ? `itag ${s.itag}` : null,
-    // An addon by name ("Unified addon"); YouTube by client and mode ("VISIONOS direct").
-    s.mode === 'addon' ? `${s.client} addon` : `${s.client} ${s.mode}`,
+    // Local Storage download, an addon by name ("Unified addon"), or YouTube by client and mode.
+    s.mode === 'local' ? 'Local Storage' : s.mode === 'addon' ? `${s.client} addon` : `${s.client} ${s.mode}`,
   ];
   return parts.filter(Boolean).join(' · ');
 }

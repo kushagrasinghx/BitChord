@@ -83,6 +83,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val audioQualityWifi get() = AppSettings.audioQualityWifi
         override val canvasOverCellular get() = AppSettings.canvasOverCellular
         override val fullBleedArtwork get() = AppSettings.fullBleedArtwork
+        override val extendAnimatedArtwork get() = AppSettings.extendAnimatedArtwork
         override val portraitCoverArt get() = AppSettings.portraitCoverArt
         override val showTotalDuration get() = AppSettings.showTotalDuration
         override val hideSongStatus get() = AppSettings.hideSongStatus

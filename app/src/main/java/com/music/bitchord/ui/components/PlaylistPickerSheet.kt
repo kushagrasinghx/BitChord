@@ -74,8 +74,11 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.ui.AppUi
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
 import java.util.Locale
@@ -256,6 +259,7 @@ fun PlaylistPickerSheet(
                                 PlaylistRow(
                                     playlist = playlist,
                                     selected = ticked,
+                                    offline = offline,
                                     onClick = {
                                         selected = if (ticked) selected - playlist.playlistId else selected + playlist.playlistId
                                     },
@@ -362,7 +366,9 @@ private fun SheetTopBar(
 }
 
 @Composable
-private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -> Unit) {
+private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, offline: Boolean, onClick: () -> Unit) {
+    val browseId = if (offline) OfflinePlaylists.PREFIX + playlist.playlistId else playlist.browseId
+    val cover = AppUi.collectionArtwork(browseId, BrowseType.PLAYLIST)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -371,8 +377,9 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
-            model = playlist.thumbnailUrl.artworkAt(ROW_ART_PX),
+            model = cover?.uri ?: playlist.thumbnailUrl.artworkAt(ROW_ART_PX),
             contentDescription = null,
+            onError = { cover?.onError?.invoke() },
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(7.dp))

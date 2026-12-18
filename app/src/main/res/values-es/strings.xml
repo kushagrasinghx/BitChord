@@ -205,6 +205,8 @@
     <string name="blocking">Bloqueando</string>
     <string name="crossfade">Fundido cruzado</string>
     <string name="crossfade_subtitle">Mezcla una pista con la siguiente</string>
+    <string name="crossfade_shorter">%1$s menos</string>
+    <string name="crossfade_longer">%1$s más</string>
     <string name="automix">Mezcla automática</string>
     <string name="automix_overview">Resumen de mezcla automática</string>
     <string name="automix_performance">Rendimiento de mezcla automática</string>

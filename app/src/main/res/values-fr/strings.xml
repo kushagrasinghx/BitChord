@@ -205,6 +205,8 @@
     <string name="blocking">Bloquant</string>
     <string name="crossfade">Fondu enchaîné</string>
     <string name="crossfade_subtitle">Fait fondre une piste dans la suivante</string>
+    <string name="crossfade_shorter">%1$s de moins</string>
+    <string name="crossfade_longer">%1$s de plus</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">Vue d\'ensemble d\'Automix</string>
     <string name="skip_silence">Ignorer les silences</string>

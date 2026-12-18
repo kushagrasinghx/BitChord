@@ -197,6 +197,8 @@
     <string name="blocking">正在阻止</string>
     <string name="crossfade">交叉淡入淡出</string>
     <string name="crossfade_subtitle">將一首曲目漸變過渡到下一首</string>
+    <string name="crossfade_shorter">縮短 %1$s</string>
+    <string name="crossfade_longer">延長 %1$s</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">Automix 概覽</string>
     <string name="skip_silence">跳過靜音</string>

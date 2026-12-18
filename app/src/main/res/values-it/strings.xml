@@ -231,6 +231,8 @@
     <string name="blocking">Bloccante</string>
     <string name="crossfade">Dissolvenza incrociata</string>
     <string name="crossfade_subtitle">Sfuma un brano nel successivo</string>
+    <string name="crossfade_shorter">%1$s in meno</string>
+    <string name="crossfade_longer">%1$s in più</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">Panoramica di Automix</string>
     <string name="automix_performance">Prestazioni Automix</string>

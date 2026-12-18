@@ -214,6 +214,8 @@
     <string name="blocking">Блокирует</string>
     <string name="crossfade">Кроссфейд</string>
     <string name="crossfade_subtitle">Плавно переходит от одного трека к другому</string>
+    <string name="crossfade_shorter">Короче на %1$s</string>
+    <string name="crossfade_longer">Дольше на %1$s</string>
     <string name="automix">Автомикс</string>
     <string name="automix_overview">Обзор автомикса</string>
     <string name="skip_silence">Пропускать тишину</string>

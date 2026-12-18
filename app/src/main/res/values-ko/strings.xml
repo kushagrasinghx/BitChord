@@ -253,6 +253,8 @@
     <string name="blocking">차단 중</string>
     <string name="crossfade">크로스페이드</string>
     <string name="crossfade_subtitle">현재 곡과 다음 곡을 부드럽게 연결합니다</string>
+    <string name="crossfade_shorter">%1$s 줄이기</string>
+    <string name="crossfade_longer">%1$s 늘리기</string>
     <string name="automix">Automix</string>
     <string name="automix_overview">Automix 개요</string>
     <string name="automix_performance">Automix 성능</string>

@@ -1662,6 +1662,10 @@
     <string name="source_proxy_test">Bu kaynağın proxy\'sini test et</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth bağlanınca otomatik oynat</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth kulaklık veya hoparlör bağlandığında çalmayı sürdürür; kendin duraklattıysan sürdürmez</string>
+    <string name="set_custom_cover">Özel kapak ayarla</string>
+    <string name="change_custom_cover">Özel kapağı değiştir</string>
+    <string name="remove_custom_cover">Özel kapağı kaldır</string>
+    <string name="custom_cover_failed">Kapak güncellenemedi</string>
     <string name="disable_artist_video">Sanatçının döngü videosunu kapat</string>
     <string name="disable_artist_video_subtitle">Sanatçı sayfalarında ve Ana sayfadaki en iyi seçimlerde döngü videosu yerine sabit fotoğraf gösterir</string>
     <string name="keep_screen_on">Ekranı açık tut</string>

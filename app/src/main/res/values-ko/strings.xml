@@ -1552,6 +1552,10 @@
     <string name="source_proxy_test">이 소스의 프록시 테스트</string>
     <string name="auto_play_on_bluetooth_connection">블루투스 연결 시 자동 재생</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">블루투스 헤드폰이나 스피커가 연결되면 재생을 다시 시작합니다. 직접 일시정지한 경우는 제외됩니다</string>
+    <string name="set_custom_cover">맞춤 커버 설정</string>
+    <string name="change_custom_cover">맞춤 커버 변경</string>
+    <string name="remove_custom_cover">맞춤 커버 제거</string>
+    <string name="custom_cover_failed">커버를 업데이트할 수 없습니다</string>
     <string name="disable_artist_video">아티스트 반복 동영상 끄기</string>
     <string name="disable_artist_video_subtitle">아티스트 페이지와 홈의 추천 항목에서 반복 동영상 대신 정지 사진을 표시합니다</string>
     <string name="keep_screen_on">화면 켜짐 유지</string>

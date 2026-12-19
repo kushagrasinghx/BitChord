@@ -12,8 +12,8 @@ import android.provider.Settings
  * plus BLUETOOTH_PRIVILEGED, which only platform-signed apps hold). The
  * Bluetooth service also lets through an app that is the headphones' paired
  * companion app (a CompanionDeviceManager association the person approves),
- * which is presumably how the "codec changer" apps manage it; this app has no
- * such association. Until it does, the switch lives in Developer options →
+ * which BitChord can request for reading the negotiated codec. BitChord
+ * leaves codec selection to the user in Developer options →
  * Bluetooth audio codec, and this opens it.
  */
 object CodecSettings {

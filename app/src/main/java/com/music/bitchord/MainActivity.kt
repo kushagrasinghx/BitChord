@@ -452,6 +452,12 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
 
 
 class MainActivity : AppCompatActivity() {
+    override fun onResume() {
+        super.onResume()
+        // Nearby devices or the active headset may have changed in Settings.
+        com.music.bitchord.playback.audio.LosslessOutput.refresh()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

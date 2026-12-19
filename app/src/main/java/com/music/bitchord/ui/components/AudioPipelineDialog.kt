@@ -565,6 +565,7 @@ fun AudioPipelineDialog(
                     } else {
                         PipelineRow("Codec", "System Managed")
                     }
+                    if (losslessOutput.bluetoothCodecUnknown) BluetoothCodecLink(offerNearbyPermission = true)
                 }
 
                 if (outputStatus.fallbackReason != com.music.bitchord.playback.audio.FallbackReason.NONE) {

@@ -140,6 +140,8 @@
     <string name="widget_pause">หยุดชั่วคราว</string>
     <string name="widget_next">ถัดไป</string>
     <string name="widget_previous">ก่อนหน้า</string>
+    <string name="podcast_skip_back">ย้อนกลับ 15 วินาที</string>
+    <string name="podcast_skip_forward">ข้ามไป 30 วินาที</string>
     <string name="widget_artwork">ปกอัลบั้ม</string>
     <string name="widget_nothing_played">ยังไม่มีการเล่นเพลง</string>
     <string name="widget_open_bitchord">เปิด BitChord</string>

@@ -106,6 +106,8 @@ fun GlassNavBar(
     /** @see com.music.bitchord.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
+    /** Back 15, shown before play/pause while an episode plays. */
+    onSkipBack: (() -> Unit)? = null,
     /** Where the player's artwork lands when it closes into this bar. */
     dock: PlayerDock? = null,
     /** Dragging the bar's player up into the full player. */
@@ -167,6 +169,7 @@ fun GlassNavBar(
                     onExpand = onExpand,
                     controlsLocked = controlsLocked,
                     onBlockedControl = onBlockedControl,
+                    onSkipBack = onSkipBack,
                     dock = dock,
                     pull = pull,
                     modifier = accessoryModifier.then(glassSurface()),
@@ -189,6 +192,7 @@ fun GlassNavBar(
                     onExpand = onExpand,
                     controlsLocked = controlsLocked,
                     onBlockedControl = onBlockedControl,
+                    onSkipBack = onSkipBack,
                     dock = dock,
                     pull = pull,
                     modifier = accessoryModifier.fillMaxWidth().then(glassSurface()),
@@ -311,6 +315,7 @@ private fun GlassNowPlaying(
     onExpand: () -> Unit,
     controlsLocked: Boolean,
     onBlockedControl: () -> Unit,
+    onSkipBack: (() -> Unit)?,
     dock: PlayerDock?,
     pull: MiniPlayerPull?,
     modifier: Modifier = Modifier,
@@ -444,6 +449,9 @@ private fun GlassNowPlaying(
                     style = artistStyle,
                     color = secondary,
                 )
+            }
+            if (onSkipBack != null && song.isPodcast) {
+                MiniEpisodeSkipBack(contentColor, glyphSlot, !controlsLocked, onSkipBack)
             }
             if (isLoading) {
                 Box(Modifier.size(glyphSlot), contentAlignment = Alignment.Center) {

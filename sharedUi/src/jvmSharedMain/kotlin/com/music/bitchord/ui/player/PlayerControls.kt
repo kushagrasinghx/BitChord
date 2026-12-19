@@ -664,6 +664,11 @@ internal fun TransportRow(
     onNext: () -> Unit,
     compact: Boolean = false,
     animationsActive: Boolean = true,
+    /** Back 15 / forward 30 between the skips and play: set while an episode plays. */
+    onSkipBack: (() -> Unit)? = null,
+    onSkipForward: (() -> Unit)? = null,
+    /** False while a party host holds the controls, like previous/next. */
+    skipsEnabled: Boolean = true,
 ) {
     val playSize = if (compact) 58.dp else 74.dp
     val playTouch = if (compact) 76.dp else 92.dp
@@ -697,6 +702,9 @@ internal fun TransportRow(
             skipMotion = previousMotion,
             skipPrevious = true,
         )
+        if (onSkipBack != null) {
+            EpisodeSkipButton(SKIP_BACK_SECONDS, forward = false, compact, enabled = skipsEnabled, onSkipBack)
+        }
         if (isLoading) {
             // Same footprint as the play/pause target — a smaller box here
             // would shunt everything below it on every load.
@@ -718,6 +726,9 @@ internal fun TransportRow(
                 playPauseMotion = playPauseMotion,
             )
         }
+        if (onSkipForward != null) {
+            EpisodeSkipButton(SKIP_FORWARD_SECONDS, forward = true, compact, enabled = skipsEnabled, onSkipForward)
+        }
         TransportGlyph(
             icon = Res.drawable.ic_player_next,
             contentDescription = stringResource(Res.string.widget_next),
@@ -729,6 +740,29 @@ internal fun TransportRow(
             haptic = Haptic.SkipNext,
             skipMotion = nextMotion,
         )
+    }
+}
+
+private const val SKIP_BACK_SECONDS = 15
+private const val SKIP_FORWARD_SECONDS = 30
+
+/** A podcast skip in the transport row: smaller than previous/next, a full 48dp to hit. */
+@Composable
+private fun EpisodeSkipButton(seconds: Int, forward: Boolean, compact: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
+    val label = stringResource(if (forward) Res.string.podcast_skip_forward else Res.string.podcast_skip_back)
+    val alpha by animateFloatAsState(targetValue = if (enabled) 1f else 0.3f, label = "episodeSkipAlpha")
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button) {
+                haptics.play(if (forward) Haptic.SkipNext else Haptic.SkipPrevious)
+                onClick()
+            }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        EpisodeSkipGlyph(seconds, forward, tint = Color.White.copy(alpha = alpha), size = if (compact) 28.dp else 34.dp)
     }
 }
 

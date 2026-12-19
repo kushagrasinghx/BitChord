@@ -190,6 +190,8 @@
     <string name="widget_pause">Pause</string>
     <string name="widget_next">Next</string>
     <string name="widget_previous">Previous</string>
+    <string name="podcast_skip_back">Back 15 seconds</string>
+    <string name="podcast_skip_forward">Forward 30 seconds</string>
     <string name="widget_artwork">Album art</string>
     <string name="widget_nothing_played">Nothing played yet</string>
     <string name="widget_open_bitchord">Open BitChord</string>

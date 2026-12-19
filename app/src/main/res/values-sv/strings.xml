@@ -182,6 +182,8 @@
     <string name="widget_pause">Pausa</string>
     <string name="widget_next">Nästa</string>
     <string name="widget_previous">Föregående</string>
+    <string name="podcast_skip_back">15 sekunder bakåt</string>
+    <string name="podcast_skip_forward">30 sekunder framåt</string>
     <string name="widget_artwork">Albumomslag</string>
     <string name="widget_nothing_played">Inget spelat ännu</string>
     <string name="widget_open_bitchord">Öppna BitChord</string>

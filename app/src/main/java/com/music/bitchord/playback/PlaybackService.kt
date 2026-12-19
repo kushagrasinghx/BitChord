@@ -80,6 +80,9 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.guava.future
+import com.music.bitchord.playback.podcast.SKIP_BACK_MS
+import com.music.bitchord.playback.podcast.SKIP_FORWARD_MS
+import com.music.bitchord.playback.podcast.skipTargetMs
 import com.music.bitchord.playback.audio.DspChain
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.playback.cast.CastPlayback
@@ -2671,9 +2674,25 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Favorite and Shuffle: the only actions shown on the phone notification. */
+    /**
+     * Favorite and Shuffle on the phone notification, led by back 15 / forward 30
+     * while an episode plays. The skips come first so they take the slots a panel
+     * shows beside the transport; Favorite and Shuffle move to the expanded panel.
+     */
     private fun notificationButtons(forCar: Boolean = false): List<CommandButton> {
         val liked = isLiked(player?.currentMediaItem)
+        val skips = if (player?.currentMediaItem?.toSong()?.isPodcast != true) emptyList() else listOf(
+            CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15)
+                .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(R.string.podcast_skip_back))
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
+                .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(R.string.podcast_skip_forward))
+                .build(),
+        )
         // The icon constant tells controllers like Android Auto what the button
         // means; the custom drawable swaps Material's sharp star for the
         // player's rounded one on the notification itself.
@@ -2708,7 +2727,7 @@ class PlaybackService : MediaLibraryService() {
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .setDisplayName(getString(if (shuffleEnabled) R.string.shuffle_off else R.string.shuffle_on))
             .build()
-        return listOfNotNull(favorite, shuffle)
+        return skips + listOfNotNull(favorite, shuffle)
     }
 
     /**
@@ -10060,6 +10079,7 @@ class PlaybackService : MediaLibraryService() {
         override fun seekBack() {
             if (refused()) return
             onAutoMixInterruptingIntent()
+            if (episodeSkip(-SKIP_BACK_MS)) return
             if (cast.active) {
                 cast.seekTo(cast.positionMs - seekBackIncrement)
                 return
@@ -10070,11 +10090,27 @@ class PlaybackService : MediaLibraryService() {
         override fun seekForward() {
             if (refused()) return
             onAutoMixInterruptingIntent()
+            if (episodeSkip(SKIP_FORWARD_MS)) return
             if (cast.active) {
                 cast.seekTo(cast.positionMs + seekForwardIncrement)
                 return
             }
             super.seekForward()
+        }
+
+        /**
+         * Talk skips further than music's 5 s / 15 s nudge, so an episode moves by
+         * [deltaMs] instead, held inside the episode by [skipTargetMs]. Music keeps
+         * Media3's increments, headset keys included. False when it isn't an episode.
+         */
+        private fun episodeSkip(deltaMs: Long): Boolean {
+            if (currentMediaItem?.toSong()?.isPodcast != true) return false
+            if (cast.active) {
+                cast.seekTo(skipTargetMs(cast.positionMs, cast.durationMs, deltaMs))
+            } else {
+                super.seekTo(skipTargetMs(currentPosition, duration, deltaMs))
+            }
+            return true
         }
 
         override fun seekToPrevious() {

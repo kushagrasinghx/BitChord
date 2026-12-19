@@ -138,6 +138,8 @@
     <string name="waiting">wartet</string>
     <string name="widget_next">Weiter</string>
     <string name="widget_previous">Zurück</string>
+    <string name="podcast_skip_back">15 Sekunden zurück</string>
+    <string name="podcast_skip_forward">30 Sekunden vor</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

@@ -146,6 +146,8 @@
     <string name="widget_pause">Duraklat</string>
     <string name="widget_next">Sonraki</string>
     <string name="widget_previous">Önceki</string>
+    <string name="podcast_skip_back">15 saniye geri</string>
+    <string name="podcast_skip_forward">30 saniye ileri</string>
     <string name="widget_artwork">Albüm kapağı</string>
     <string name="widget_nothing_played">Henüz bir şey çalınmadı</string>
     <string name="widget_open_bitchord">BitChord\'u Aç</string>

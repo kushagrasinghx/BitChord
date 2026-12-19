@@ -132,6 +132,8 @@
     <string name="widget_pause">一時停止</string>
     <string name="widget_next">次へ</string>
     <string name="widget_previous">前へ</string>
+    <string name="podcast_skip_back">15秒戻る</string>
+    <string name="podcast_skip_forward">30秒進む</string>
     <string name="widget_artwork">アルバムアート</string>
     <string name="widget_nothing_played">まだ何も再生されていません</string>
     <string name="widget_open_bitchord">BitChordを開く</string>

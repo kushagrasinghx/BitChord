@@ -2,6 +2,7 @@ package com.music.bitchord.data.innertube
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.services.youtube.InnertubeClientRequestInfo
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import java.util.Locale
 
@@ -136,10 +137,10 @@ data class PlayerClient(
             }
         }
 
-        /** NewPipe's extraction mints with this; its agent is read from NewPipe so the two can't drift. */
+        /** NewPipe's extraction mints with this; its version and agent are read from NewPipe so they can't drift. */
         private fun visionOs(version: String?) = PlayerClient(
             clientName = "VISIONOS",
-            clientVersion = version ?: "1.02",
+            clientVersion = version ?: InnertubeClientRequestInfo.ofVisionOsClient().clientInfo.clientVersion,
             userAgent = YoutubeParsingHelper.getVisionOsUserAgent(NewPipe.getPreferredLocalization()),
         )
 

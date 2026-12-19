@@ -166,6 +166,7 @@ internal fun TvNowPlayingStage(
     controlsVisible: Boolean,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    artworkUrl: String? = song.thumbnailUrl,
 ) {
     // While the transport is up the lyrics fade out above it rather than run under it.
     val underControls by animateFloatAsState(if (controlsVisible) 1f else 0f, tween(320), label = "lyricsFade")
@@ -204,7 +205,7 @@ internal fun TvNowPlayingStage(
                     clip = true
                 },
         ) {
-            TvArtwork(url = song.thumbnailUrl, px = 720, shape = RectangleShape, modifier = Modifier.fillMaxSize())
+            TvArtwork(url = artworkUrl, px = 720, shape = RectangleShape, modifier = Modifier.fillMaxSize())
             canvas?.takeIf { !disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY }?.let {
                 CanvasArtworkPlayer(canvas = it, isPlaying = isPlaying, modifier = Modifier.fillMaxSize())
             }
@@ -750,7 +751,7 @@ internal fun TvUpNext(
                 TvLockup(
                     title = entry.value.title,
                     subtitle = entry.value.artist,
-                    artworkUrl = entry.value.thumbnailUrl,
+                    artworkUrl = com.music.bitchord.data.rememberTvSongArtwork(entry.value),
                     width = 99.dp,
                     onClick = { onJump(currentIndex + 1 + i) },
                     modifier = if (i == 0) Modifier.focusRequester(firstCardFocus) else Modifier,

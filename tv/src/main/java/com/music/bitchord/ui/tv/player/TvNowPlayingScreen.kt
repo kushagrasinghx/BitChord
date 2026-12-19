@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.type
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.music.bitchord.data.LikeState
+import com.music.bitchord.data.rememberTvSongArtwork
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.TvSettings
@@ -86,6 +87,7 @@ fun TvNowPlayingScreen(
     }
 
     val scope = rememberCoroutineScope()
+    val artworkUrl = rememberTvSongArtwork(song)
     val isPlaying = playerState.isPlaying
 
     // Keep the TV awake (no screensaver) while a song plays on this screen.
@@ -213,15 +215,17 @@ fun TvNowPlayingScreen(
                     }
                     KeyEvent.KEYCODE_MEDIA_PLAY -> { mediaController?.play(); true }
                     KeyEvent.KEYCODE_MEDIA_PAUSE -> { mediaController?.pause(); true }
-                    KeyEvent.KEYCODE_MEDIA_NEXT -> { skipNext(); true }
-                    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { skipPrevious(); true }
+                    KeyEvent.KEYCODE_MEDIA_NEXT,
+                    KeyEvent.KEYCODE_CHANNEL_UP -> { skipNext(); true }
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                    KeyEvent.KEYCODE_CHANNEL_DOWN -> { skipPrevious(); true }
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { revealControls(); scrubBy(ScrubStepMs); true }
                     KeyEvent.KEYCODE_MEDIA_REWIND -> { revealControls(); scrubBy(-ScrubStepMs); true }
                     else -> false
                 }
             },
     ) {
-        TvPlayerBackground(artworkUrl = song.thumbnailUrl, style = playerStyle)
+        TvPlayerBackground(artworkUrl = artworkUrl, style = playerStyle)
 
         // The stage: takes the remote while the transport is down. Select or a
         // vertical press brings the transport up; left and right change track.
@@ -245,6 +249,7 @@ fun TvNowPlayingScreen(
         val dim by animateFloatAsState(if (upNextOpen) 0.12f else 1f, tween(280), label = "stageDim")
         TvNowPlayingStage(
             song = song,
+            artworkUrl = artworkUrl,
             isPlaying = isPlaying,
             position = position,
             lyrics = lyrics.orEmpty(),

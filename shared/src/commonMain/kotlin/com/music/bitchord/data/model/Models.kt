@@ -653,6 +653,8 @@ data class LibraryPage(
      * [com.music.bitchord.data.LikeState]; never stored as page state.
      */
     val likedContinuation: String? = null,
+    /** False if the Playlists feed failed or stopped with pages still outstanding. */
+    val playlistsComplete: Boolean = false,
 ) {
     val isEmpty: Boolean
         get() = likedSongs.isEmpty() && librarySongs.isEmpty() && shelves.isEmpty()

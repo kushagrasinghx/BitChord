@@ -868,19 +868,11 @@ object AppSettings {
     val smbUsername = MutableStateFlow("")
     val smbPassword = MutableStateFlow("")
 
-    /**
-     * Browse ids of the playlists pinned to the top of the Library tab, in the
-     * order they were pinned.
-     *
-     * A [List] rather than a [Set]: pin order is part of what a pin means here —
-     * the whole point is a small, hand-picked front row, and a set would leave
-     * that order to hash iteration. Capped at [MAX_PINNED_PLAYLISTS] by
-     * [togglePinnedPlaylist], the only way this is ever written.
-     */
-    val pinnedPlaylists = MutableStateFlow<List<String>>(emptyList())
-
-    /** How many playlists [pinnedPlaylists] can hold at once. */
-    const val MAX_PINNED_PLAYLISTS = 5
+    internal val playlistPins = PlaylistPins(
+        read = { key -> prefs.getString(key, null) },
+        write = { key, ids -> prefs.edit().putString(key, ids).apply() },
+    )
+    val pinnedPlaylists = playlistPins.ids
 
     // ── Scrobbling ──────────────────────────────────────────────────────
 
@@ -1407,7 +1399,6 @@ object AppSettings {
             webdavUsername.value,
             webdavPassword.value,
         )
-        pinnedPlaylists.value = readPinnedPlaylists()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -2555,26 +2546,6 @@ object AppSettings {
             ?.let { saved -> LibraryViewType.entries.firstOrNull { it.name == saved } }
             ?: LibraryViewType.LIST
 
-    /**
-     * Pins or unpins [browseId], returning whether it is pinned afterwards.
-     *
-     * Pinning past [MAX_PINNED_PLAYLISTS] is refused rather than evicting the
-     * oldest pin: a silent swap would mean a playlist someone pinned on purpose
-     * disappears from the row without them ever having touched it, the moment
-     * they pin a sixth. Unpinning always succeeds.
-     */
-    fun togglePinnedPlaylist(browseId: String): Boolean {
-        val current = pinnedPlaylists.value
-        val updated = when {
-            browseId in current -> current - browseId
-            current.size >= MAX_PINNED_PLAYLISTS -> return false
-            else -> current + browseId
-        }
-        pinnedPlaylists.value = updated
-        prefs.edit().putString(KEY_PINNED_PLAYLISTS, updated.joinToString(",")).apply()
-        return browseId in updated
-    }
-
     private fun readDetailSongSorts(): Map<String, SongSort> =
         prefs.getString(KEY_DETAIL_SONG_SORTS, null)
             ?.split(",")
@@ -2585,11 +2556,6 @@ object AppSettings {
             }
             ?.toMap()
             ?: emptyMap()
-
-    private fun readPinnedPlaylists(): List<String> {
-        val stored = prefs.getString(KEY_PINNED_PLAYLISTS, null) ?: return emptyList()
-        return stored.split(",").filter { it.isNotBlank() }
-    }
 
     /** Forgets the account: token and cached profile. */
     fun clearDiscordAccount() {
@@ -2836,7 +2802,6 @@ object AppSettings {
     private const val KEY_PROXY_PORT = "proxy_port"
     private const val KEY_PROXY_USERNAME = "proxy_username"
     private const val KEY_PROXY_PASSWORD = "proxy_password"
-    private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"
     private const val KEY_LASTFM_USERNAME = "lastfm_username"

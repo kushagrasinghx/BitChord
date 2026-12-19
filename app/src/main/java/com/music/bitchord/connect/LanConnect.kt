@@ -401,7 +401,8 @@ object LanConnect {
                 return@launch
             }
             // Turned off while the server came up: stop() found nothing to stop.
-            if (!_enabled.value) {
+            // Turned on again as well, `_enabled` is true but this start was cancelled.
+            if (!isActive || !_enabled.value) {
                 started.stop(500, 1500)
                 return@launch
             }

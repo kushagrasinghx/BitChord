@@ -851,6 +851,7 @@ object Downloads {
             uri = uri.toString(),
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
+            isPodcast = asked.isPodcast || fetched.isPodcast,
         )
         val metaFetched = SavedSongMetadata(
             videoId = fetched.videoId,
@@ -862,6 +863,7 @@ object Downloads {
             uri = uri.toString(),
             downloadFormat = downloadFormat,
             dateAddedSeconds = dateAddedSeconds,
+            isPodcast = asked.isPodcast || fetched.isPodcast,
         )
         record(
             saved = { it + ids.associateWith { id -> uri.toString() } },
@@ -941,6 +943,7 @@ object Downloads {
                         downloadFormat = downloadFormat,
                         localDateAddedSeconds = dateAddedSeconds,
                         localDateModifiedSeconds = dateModifiedSeconds,
+                        isPodcast = meta.isPodcast,
                     )
                 )
             } else {
@@ -1020,6 +1023,7 @@ object Downloads {
                     downloadFormat = meta.downloadFormat ?: legacyYoutubeDownloadBadge(context, uri),
                     localDateAddedSeconds = dateAddedSeconds,
                     localDateModifiedSeconds = dateModifiedSeconds,
+                    isPodcast = meta.isPodcast,
                 )
             }
         }
@@ -1923,6 +1927,8 @@ internal data class SavedSongMetadata(
     val downloadFormat: String? = null,
     /** Stable creation time for downloads that MediaStore does not index. */
     val dateAddedSeconds: Long? = null,
+    /** An episode, which resumes where it was left. Defaulted: older records decode as music. */
+    val isPodcast: Boolean = false,
 )
 
 /**

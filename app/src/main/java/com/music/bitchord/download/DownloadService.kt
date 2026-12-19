@@ -232,6 +232,12 @@ class DownloadService : Service() {
             .setContentText(text)
             // Indeterminate until something has a length to measure against.
             .setProgress(100, percent, runningStates.isEmpty())
+            // Android 16's progress-centric template; older versions keep the bar above.
+            .setStyle(
+                NotificationCompat.ProgressStyle()
+                    .setProgress(percent)
+                    .setProgressIndeterminate(runningStates.isEmpty()),
+            )
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)

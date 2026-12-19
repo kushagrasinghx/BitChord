@@ -350,7 +350,7 @@ can't be decrypted later by a quantum computer.
 | Hop | TLS | Post-quantum |
 |---|---|---|
 | App → Cloudflare edge | Cloudflare | Yes (measured) |
-| Cloudflare → Caddy on the VM | Caddy | Yes with Caddy 2.10+, which `deploy/setup.sh` makes sure of. Cloudflare's [Automatic Key Exchange](https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/) prefers it when the origin offers it |
+| Cloudflare → Caddy on the VM | Caddy | Yes with Caddy 2.10+. `deploy/setup.sh` upgrades an older one, and warns if it could not. Cloudflare's [Automatic Key Exchange](https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/) prefers it when the origin offers it |
 | Caddy → Go server | none | Loopback only |
 | App → Render's edge | Render | Yes (measured on `*.onrender.com`). Render's edge → instance hop is internal to Render |
 

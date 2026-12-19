@@ -12,15 +12,20 @@ import java.io.File
 class AppTlsCoverageTest {
 
     private val construction = Regex("""OkHttpClient\.Builder\(\)|HttpClient\((OkHttp)?\)|HttpClient\s*(\(OkHttp\))?\s*\{""")
-    private val wired = Regex("""appTls\(\)|preconfigured\s*=\s*(com\.music\.bitchord\.data\.)?Http\.""")
+    // A call, not appTls's own definition (`fun OkHttpClient.Builder.appTls()`).
+    private val wired = Regex("""(?<!Builder)\.appTls\(\)|\bconfig\s*\{\s*appTls\(\)|preconfigured\s*=\s*(com\.music\.bitchord\.data\.)?Http\.""")
+    private val comment = Regex("""^\s*(//|/?\*).*$""", RegexOption.MULTILINE)
 
     @Test
     fun everyHttpClientGetsTheAppTls() {
         val roots = listOf("src/main/java", "../shared/src", "../sharedUi/src", "../tv/src/main/java").map(::File)
-        val unwired = roots.filter(File::isDirectory)
-            .flatMap { it.walk().filter { f -> f.extension == "kt" && "Test" !in f.path }.toList() }
+        roots.forEach { assertTrue("not a directory, so nothing was checked: $it", it.isDirectory) }
+        val unwired = roots
+            // Test source sets (jvmTest, commonTest) are skipped; a main file with Test in its name is not.
+            .flatMap { it.walk().onEnter { dir -> !dir.name.endsWith("Test") }.filter { f -> f.extension == "kt" }.toList() }
             .mapNotNull { file ->
-                val text = file.readText()
+                // Without comments: a doc comment that mentions appTls() must not cover a real client.
+                val text = file.readText().replace(comment, "")
                 val built = construction.findAll(text).count()
                 val covered = wired.findAll(text).count()
                 if (built > covered) "${file.path}: $built client(s), $covered wired" else null

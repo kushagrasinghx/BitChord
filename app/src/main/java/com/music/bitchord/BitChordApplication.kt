@@ -58,6 +58,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // R8's Log stripping cannot reach. Only errors from its own setup in a release
         // build. In the constructor, ahead of the content providers that can reach it first.
         if (!BuildConfig.DEBUG) System.setProperty("slf4j.internal.verbosity", "ERROR")
+        // Http's clients read this once, when the first one is built. A content
+        // provider (Android Auto's artwork) can build it before onCreate runs.
+        com.music.bitchord.data.Http.tls = com.music.bitchord.data.hybridTls()
     }
 
     /** Asked for on first use rather than at launch; see [PlaylistSync.init]. */
@@ -68,8 +71,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
-        // Before anything builds Http's clients: they read this once.
-        com.music.bitchord.data.Http.tls = com.music.bitchord.data.hybridTls()
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
@@ -268,7 +269,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
      * HTTP 403 under its User-Agent policy, so every image request carries an
      * identifying agent. Anything else falls through to Coil's own fetchers.
      */
-    private val coilHttpClient: OkHttpClient by lazy {
+    // Internal for PqTlsHandshakeTest, which checks the key exchange Coil really gets.
+    internal val coilHttpClient: OkHttpClient by lazy {
         // Artwork follows the same proxy route as the music it illustrates.
         // The transport client, since WebDAV covers carry their credential
         // per request (WebDavCoilAuth); and a dispatcher of its own, as

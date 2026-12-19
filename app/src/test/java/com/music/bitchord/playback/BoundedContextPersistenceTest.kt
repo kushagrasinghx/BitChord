@@ -35,6 +35,7 @@ class BoundedContextPersistenceTest {
                 albumName = "Album",
                 isVideo = index == 3,
                 isVideoOrigin = index == 3,
+                isPodcast = index == 2,
                 setVideoId = "set-$index",
                 radioName = "Station",
                 localUri = "content://$index",
@@ -75,6 +76,29 @@ class BoundedContextPersistenceTest {
         assertEquals(state.context.copy(version = 0L), restored.context)
         assertEquals(state.entries, restored.entries)
         assertEquals(8_765L, restored.positionMs)
+    }
+
+    @Test
+    fun `a snapshot written before the podcast flag restores as not a podcast`() {
+        val source = QueueSource("Release", PlaybackSourceType.BROWSE, "release-1")
+        val canonical = listOf(song("episode").copy(isPodcast = true))
+        val raw = requireNotNull(
+            BoundedContextPersistence.encode(
+                state(
+                    canonical = canonical,
+                    source = source,
+                    window = QueueWindow(1).startAt(0).snapshot(),
+                    entries = listOf(BoundedContextPersistence.Entry(canonical[0].copy(queueEntryId = "e"), 0, 0L)),
+                    currentIndex = 0,
+                    sourceSnapshot = context(canonical, source),
+                ),
+            ),
+        )
+        assertTrue(raw.contains("\"isPodcast\":true"))
+        val old = raw.replace(",\"isPodcast\":true", "")
+
+        val restored = requireNotNull(BoundedContextPersistence.decode(old))
+        assertEquals(false, restored.entries.single().song.isPodcast)
     }
 
     @Test

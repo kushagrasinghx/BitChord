@@ -197,6 +197,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.music.bitchord.playback.podcast.resumeAtMs
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -307,6 +308,9 @@ const val ACTION_QUEUE_REPLAY_HISTORY = "com.music.bitchord.action.QUEUE_REPLAY_
 
 /** A full first page for an explicitly requested station. */
 private const val INITIAL_STATION_TRACKS = 24
+
+/** How often a playing episode's position is saved: the most a killed app can lose. */
+private const val EPISODE_SAVE_INTERVAL_MS = 10_000L
 
 /**
  * How long a version switch will sit on a not-yet-downloaded opening before
@@ -1280,6 +1284,7 @@ class PlaybackService : MediaLibraryService() {
             if (isPlaying) prefetchAround(exoPlayer) else cancelPrefetch()
             if (isPlaying) lookForBetterCopy(exoPlayer)
             savePlaybackState(exoPlayer)
+            syncEpisodeTicker(exoPlayer)
             // Not strictly needed for the glyph — onPlayWhenReadyChanged has
             // already flipped that — but this is where hasNext/hasPrevious and
             // the artwork are known to be settled.
@@ -1371,6 +1376,11 @@ class PlaybackService : MediaLibraryService() {
             reason: Int,
         ) {
             val exoPlayer = player ?: return
+            // Leaving an episode, by skip or by finishing it: keep where it got to.
+            // The length is left unknown (0) so the store keeps the one it last saw.
+            if (oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId) {
+                saveEpisodeProgress(oldPosition.mediaItem, oldPosition.positionMs, 0L)
+            }
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 invalidateQueueUndo()
                 lastSeekAt = SystemClock.elapsedRealtime()
@@ -4839,6 +4849,8 @@ class PlaybackService : MediaLibraryService() {
         alreadyAudible: Boolean = false,
     ) {
         val exoPlayer = player ?: return
+        resumeEpisode(exoPlayer, mediaItem, alreadyAudible)
+        syncEpisodeTicker(exoPlayer)
         // Another song: Karaoke goes off, and [syncKaraoke] below takes the cut out.
         if (AppSettings.karaokeEnabled.value && karaokeSongId != null && mediaItem?.mediaId != karaokeSongId) {
             AppSettings.karaokeEnabled.value = false
@@ -7394,6 +7406,7 @@ class PlaybackService : MediaLibraryService() {
     /** Persist index and position without touching or serializing queue contents. */
     private fun savePlaybackState(player: ExoPlayer) {
         if (player.mediaItemCount == 0) return
+        saveEpisodeProgress(player)
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
             BoundedContextPersistence.savePlaybackState(
                 currentEntryId = player.currentMediaItem?.queueEntryId,
@@ -7404,6 +7417,47 @@ class PlaybackService : MediaLibraryService() {
             index = player.currentMediaItemIndex - persistedQueueStart,
             positionMs = player.currentPosition,
         )
+    }
+
+    /** Saves where an episode is every few seconds while one plays, so a killed app loses little. */
+    private var episodeTicker: Job? = null
+
+    private fun syncEpisodeTicker(player: ExoPlayer) {
+        val wanted = player.isPlaying && player.currentMediaItem?.toSong()?.isPodcast == true
+        if (wanted == (episodeTicker?.isActive == true)) return
+        episodeTicker?.cancel()
+        episodeTicker = if (wanted) {
+            scope.launch {
+                while (true) {
+                    delay(EPISODE_SAVE_INTERVAL_MS)
+                    this@PlaybackService.player?.let(::saveEpisodeProgress)
+                }
+            }
+        } else {
+            null
+        }
+    }
+
+    /**
+     * An episode starting from the top picks up where it was left. Anything that
+     * chose its own start (a timestamp, a restore, a crossfade handover) is past
+     * the first second or already audible, and a party owns the position.
+     */
+    private fun resumeEpisode(player: ExoPlayer, item: MediaItem?, alreadyAudible: Boolean) {
+        if (alreadyAudible || ListenTogether.state.value.inParty || player.currentPosition >= 1_000) return
+        val song = item?.toSong()?.takeIf { it.isPodcast } ?: return
+        val at = resumeAtMs(EpisodeProgressStore.get(song.videoId))
+        if (at > 0) player.seekTo(at)
+    }
+
+    private fun saveEpisodeProgress(player: ExoPlayer) =
+        saveEpisodeProgress(player.currentMediaItem, player.currentPosition, player.duration)
+
+    /** Where an episode got to, so it can resume. Music is never kept, and a party owns the position. */
+    private fun saveEpisodeProgress(item: MediaItem?, positionMs: Long, durationMs: Long) {
+        if (ListenTogether.state.value.inParty) return
+        val song = item?.toSong()?.takeIf { it.isPodcast } ?: return
+        EpisodeProgressStore.record(song.videoId, positionMs, durationMs)
     }
 
     /** Restore the bounded queue without preparing or resolving a stream. */
@@ -9323,6 +9377,7 @@ class PlaybackService : MediaLibraryService() {
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
+        player?.let(::saveEpisodeProgress)
         if (AppSettings.stopOnTaskRemoved.value) {
             crossfade?.cancelAutoMixVisual()
             // A receiver left playing with nothing on the phone to drive it
@@ -9338,6 +9393,7 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        player?.let(::saveEpisodeProgress)
         runCatching { unregisterReceiver(carConnectionReceiver) }
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()

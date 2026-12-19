@@ -61,8 +61,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.audio.bitperfect.DacVolume
 import com.music.bitchord.ui.haptics.HapticsSettings
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.wear.WearBridge
 import kotlinx.coroutines.Job
@@ -159,7 +158,6 @@ private val EDGE_GAP = 10.dp
  * a sheet in a window of its own never had the HUD anyway. Being full-screen
  * also leaves the rubber-band stretch nothing to be clipped against.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun DacVolumeHud(hazeState: HazeState) {
     val level by DacVolume.level.collectAsStateWithLifecycle()

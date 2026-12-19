@@ -948,9 +948,8 @@ fun TvTextField(
     val textColor = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     androidx.compose.foundation.text.BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
+        state = com.music.bitchord.ui.components.rememberHoistedTextFieldState(value, onValueChange),
+        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
         interactionSource = interaction,
         textStyle = TvType.Body.copy(fontSize = 14.sp, color = textColor),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(textColor),
@@ -959,7 +958,7 @@ fun TvTextField(
             autoCorrectEnabled = false,
             imeAction = imeAction,
         ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onAny = { onImeAction() }),
+        onKeyboardAction = { onImeAction() },
         modifier = modifier
             // One line, so Up and Down have nothing to do inside the field: they
             // always move focus. Compose only lets them out for key events from a
@@ -981,7 +980,7 @@ fun TvTextField(
             .height(43.dp)
             .tvLift(interaction, RoundedCornerShape(10.dp), focusedScale = 1.03f, elevation = 11.dp)
             .tvPlatter(interaction, resting = TvGlass.Fill),
-        decorationBox = { inner ->
+        decorator = androidx.compose.foundation.text.input.TextFieldDecorator { inner ->
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,

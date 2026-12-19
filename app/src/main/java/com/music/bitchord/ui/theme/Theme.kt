@@ -196,7 +196,12 @@ fun SystemBarIcons(dark: Boolean) {
     val view = LocalView.current
     if (view.isInEditMode) return
     val window = findWindow(view) ?: return
+    // Since activity 1.13, enableEdgeToEdge re-applies itself, from the system
+    // setting again, on every configuration change the activity handles itself
+    // (rotation, here). Reading the configuration re-runs this effect after it.
+    val configuration = LocalConfiguration.current
     SideEffect {
+        configuration
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = dark
             isAppearanceLightNavigationBars = dark

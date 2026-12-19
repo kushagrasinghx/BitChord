@@ -228,12 +228,10 @@ fun TvSettingsScreen(
             item {
                 val blurbForTranscode: (TvAc3TranscodeMode) -> String = { m ->
                     when (m) {
-                        TvAc3TranscodeMode.SURROUND ->
-                            "Encodes multichannel audio (Dolby Atmos E-AC-3) to 5.1 AC-3 for HDMI receivers."
-                        TvAc3TranscodeMode.ALL ->
-                            "Encodes all decoded audio (stereo and surround) to AC-3, as in DreamPlayer."
+                        TvAc3TranscodeMode.ON ->
+                            "Transcodes E-AC-3, TrueHD, and multichannel audio to 5.1 AC-3 (640 kbps) and enables stereo 5.1 upmix. Native AC-3 and DTS pass through untouched."
                         TvAc3TranscodeMode.OFF ->
-                            "Sends decoded PCM audio without re-encoding to AC-3."
+                            "Passes through E-AC-3, AC-3, and DTS when your receiver supports them; otherwise plays decoded PCM."
                     }
                 }
                 TvListRow(
@@ -241,33 +239,38 @@ fun TvSettingsScreen(
                     value = ac3Transcode.label,
                     onFocused = { blurb = blurbForTranscode(ac3Transcode) },
                     onClick = {
-                        val modes = TvAc3TranscodeMode.entries
-                        val next = modes[(ac3Transcode.ordinal + 1) % modes.size]
+                        val next = if (ac3Transcode == TvAc3TranscodeMode.OFF) {
+                            TvAc3TranscodeMode.ON
+                        } else {
+                            TvAc3TranscodeMode.OFF
+                        }
                         TvSettings.setTvAc3TranscodeMode(next)
                         blurb = blurbForTranscode(next)
                     },
                 )
             }
             item {
+                val transcodeOn = ac3Transcode == TvAc3TranscodeMode.ON
                 val blurbForUpmix: (TvAc3UpmixMode) -> String = { u ->
-                    if (ac3Transcode == TvAc3TranscodeMode.OFF) {
-                        "Enable Dolby Digital (AC-3) Transcode first to upmix stereo music into 5.1 AC-3."
+                    if (!transcodeOn) {
+                        "Turn on Dolby Digital (AC-3) Transcode to upmix stereo music into 5.1 AC-3."
                     } else {
                         when (u) {
                             TvAc3UpmixMode.OFF ->
-                                "Stereo songs play untouched or as 2.0 AC-3; only native surround outputs 5.1."
+                                "Stereo songs stay stereo. Only native 5.1/surround sources output 5.1 AC-3."
                             TvAc3UpmixMode.MUSIC_MATRIX ->
-                                "Fast all-channel stereo matrix into 5.1 AC-3 (640 kbps) with centered vocals."
+                                "Stereo only: fast all-channel stereo matrix into 5.1 AC-3 (640 kbps) with centered vocals. Native 5.1 is never upmixed."
                             TvAc3UpmixMode.PRO_LOGIC_MOVIE ->
-                                "Dolby Pro Logic / DTS Neo Cinema steering: locks dialogue/vocals to Center in 5.1."
+                                "Stereo only: Dolby Pro Logic / DTS Neo Cinema steering locks dialogue/vocals to Center in 5.1. Native 5.1 is never upmixed."
                             TvAc3UpmixMode.PRO_LOGIC_MUSIC ->
-                                "Dolby Pro Logic / DTS Neo Music steering: wide front stereo with smooth 5.1 rear hall ambience."
+                                "Stereo only: Dolby Pro Logic / DTS Neo Music steering with wide front stereo and smooth 5.1 rear hall ambience. Native 5.1 is never upmixed."
                         }
                     }
                 }
                 TvListRow(
                     title = "Stereo 5.1 Upmix",
-                    value = if (ac3Transcode == TvAc3TranscodeMode.OFF) "Off (AC-3 Off)" else ac3Upmix.label,
+                    value = if (!transcodeOn) "Off" else ac3Upmix.label,
+                    enabled = transcodeOn,
                     onFocused = { blurb = blurbForUpmix(ac3Upmix) },
                     onClick = {
                         val modes = TvAc3UpmixMode.entries

@@ -19,19 +19,16 @@ enum class TvPlayerStyle(val label: String) {
 
 /** How Android TV converts decoded audio into a Dolby Digital (AC-3) bitstream. */
 enum class TvAc3TranscodeMode(val label: String) {
-    /** Transcodes multichannel PCM (>2 ch, e.g. Dolby Atmos E-AC-3) to 5.1 AC-3 (640 kbps). */
-    SURROUND("Surround Only"),
-
-    /** Transcodes all decoded PCM audio (stereo & surround) to AC-3, as in DreamPlayer. */
-    ALL("All Audio"),
-
-    /** Leaves decoded PCM / standard Media3 routing untouched. */
+    /** Leaves standard Media3 routing untouched (E-AC-3/AC-3/DTS pass through if supported). */
     OFF("Off"),
+
+    /** Transcodes E-AC-3 / TrueHD / multichannel PCM to 5.1 AC-3 (640 kbps) and enables stereo 5.1 upmix. */
+    ON("On"),
 }
 
-/** How stereo/mono audio is expanded to 5.1 AC-3 (`640 kbps`) when AC-3 transcoding is active. */
+/** How stereo/mono audio is expanded to 5.1 AC-3 (`640 kbps`) when AC-3 transcoding is On. */
 enum class TvAc3UpmixMode(val label: String, val nativeId: Int) {
-    /** Keeps stereo as 2.0 AC-3 (`320 kbps`). Only multichannel sources output 5.1. */
+    /** Stereo stays stereo (no upmix). Only native surround sources output 5.1 AC-3. */
     OFF("Off", 0),
 
     /** Fast `libswresample` linear matrix ("All-Channel Stereo": full fronts, centered vocals, stereo surrounds). */
@@ -68,7 +65,7 @@ object TvSettings {
     val tvVideoAuto1080p = MutableStateFlow(true)
     val tvNavLayout = MutableStateFlow("left_rail")
     val tvPlayerStyle = MutableStateFlow(TvPlayerStyle.DEFAULT)
-    val tvAc3TranscodeMode = MutableStateFlow(TvAc3TranscodeMode.SURROUND)
+    val tvAc3TranscodeMode = MutableStateFlow(TvAc3TranscodeMode.OFF)
     val tvAc3UpmixMode = MutableStateFlow(TvAc3UpmixMode.OFF)
 
     /** UI density/scale multiplier for the TV layout: 0.8 (Small) → 1.0 (Normal) → 1.2 (Large) → 1.4 (XL). */
@@ -95,11 +92,10 @@ object TvSettings {
         tvPlayerStyle.value = runCatching {
             TvPlayerStyle.valueOf(prefs.getString(KEY_TV_PLAYER_STYLE, null) ?: TvPlayerStyle.DEFAULT.name)
         }.getOrDefault(TvPlayerStyle.DEFAULT)
-        tvAc3TranscodeMode.value = runCatching {
-            TvAc3TranscodeMode.valueOf(
-                prefs.getString(KEY_TV_AC3_TRANSCODE_MODE, null) ?: TvAc3TranscodeMode.SURROUND.name,
-            )
-        }.getOrDefault(TvAc3TranscodeMode.SURROUND)
+        tvAc3TranscodeMode.value = when (prefs.getString(KEY_TV_AC3_TRANSCODE_MODE, null)) {
+            "ON", "SURROUND", "ALL" -> TvAc3TranscodeMode.ON
+            else -> TvAc3TranscodeMode.OFF
+        }
         tvAc3UpmixMode.value = runCatching {
             TvAc3UpmixMode.valueOf(
                 prefs.getString(KEY_TV_AC3_UPMIX_MODE, null) ?: TvAc3UpmixMode.OFF.name,

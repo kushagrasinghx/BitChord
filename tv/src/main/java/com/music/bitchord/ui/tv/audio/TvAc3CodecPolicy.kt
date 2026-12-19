@@ -20,27 +20,25 @@ object TvAc3CodecPolicy {
      */
     fun shouldPreferFfmpegDecoder(mimeType: String?, mode: TvAc3TranscodeMode): Boolean = when (mode) {
         TvAc3TranscodeMode.OFF -> false
-        TvAc3TranscodeMode.SURROUND -> mimeType == MimeTypes.AUDIO_E_AC3 ||
+        TvAc3TranscodeMode.ON -> mimeType == MimeTypes.AUDIO_E_AC3 ||
             mimeType == MimeTypes.AUDIO_E_AC3_JOC ||
             mimeType == MimeTypes.AUDIO_TRUEHD
-        TvAc3TranscodeMode.ALL -> mimeType == MimeTypes.AUDIO_E_AC3 ||
-            mimeType == MimeTypes.AUDIO_E_AC3_JOC ||
-            mimeType == MimeTypes.AUDIO_TRUEHD ||
-            mimeType == MimeTypes.AUDIO_AC3 ||
-            mimeType == MimeTypes.AUDIO_DTS ||
-            mimeType == MimeTypes.AUDIO_DTS_HD
     }
 
     /**
      * Whether a compressed bitstream format may pass straight through to the
      * delegate [DefaultAudioSink] instead of being decoded to PCM and encoded to AC-3.
+     *
+     * When [TvAc3TranscodeMode.OFF], all compressed surround formats (including
+     * `E-AC-3` / Dolby Atmos) are allowed to pass through if the receiver supports them.
+     * When [TvAc3TranscodeMode.ON], native `AC-3`, `DTS`, and `DTS-HD` pass through
+     * untouched while `E-AC-3` / `E-AC-3 JOC` / `TrueHD` decode and transcode to 5.1 AC-3.
      */
     fun passthroughAllowedWithTranscode(mimeType: String?, mode: TvAc3TranscodeMode): Boolean = when (mode) {
         TvAc3TranscodeMode.OFF -> isCompressedSurroundMime(mimeType)
-        TvAc3TranscodeMode.SURROUND -> mimeType == MimeTypes.AUDIO_AC3 ||
+        TvAc3TranscodeMode.ON -> mimeType == MimeTypes.AUDIO_AC3 ||
             mimeType == MimeTypes.AUDIO_DTS ||
             mimeType == MimeTypes.AUDIO_DTS_HD
-        TvAc3TranscodeMode.ALL -> false
     }
 
     fun isCompressedSurroundMime(mimeType: String?): Boolean = when (mimeType) {
@@ -56,10 +54,13 @@ object TvAc3CodecPolicy {
     /**
      * Whether raw linear PCM should be encoded to AC-3 by [Ac3TranscodeSink].
      *
-     * In [TvAc3TranscodeMode.SURROUND] (the TV default), multichannel streams
-     * (`channelCount > 2`, e.g. 5.1 E-AC-3 / Dolby Atmos decoded to 6ch PCM)
-     * are encoded to 5.1 AC-3 (640 kbps), while stereo streams stay untouched PCM.
-     * In [TvAc3TranscodeMode.ALL], all linear PCM streams are encoded to AC-3.
+     * When [TvAc3TranscodeMode.OFF], PCM is never transcoded (even if an upmix mode
+     * is saved). When [TvAc3TranscodeMode.ON]:
+     * - Multichannel streams (`channelCount > 2`, e.g. 5.1 E-AC-3 / Dolby Atmos) are
+     *   encoded to 5.1 AC-3 (`640 kbps`) without upmixing.
+     * - Stereo / mono streams (`channelCount <= 2`) stay untouched stereo PCM when
+     *   [upmixMode] is [TvAc3UpmixMode.OFF], and upmix to 5.1 AC-3 (`640 kbps`) when
+     *   an upmix mode is selected.
      */
     fun shouldTranscodePcm(
         sampleMimeType: String?,
@@ -73,12 +74,18 @@ object TvAc3CodecPolicy {
         if (sampleRate <= 0 || channelCount <= 0) return false
         if (sampleMimeType != MimeTypes.AUDIO_RAW) return false
         if (Ac3Encoder.pcmBytesPerSample(pcmEncoding) <= 0) return false
-        return when (mode) {
-            TvAc3TranscodeMode.SURROUND -> channelCount > 2 || upmixMode != TvAc3UpmixMode.OFF
-            TvAc3TranscodeMode.ALL -> true
-            TvAc3TranscodeMode.OFF -> false
-        }
+        return channelCount > 2 || upmixMode != TvAc3UpmixMode.OFF
     }
+
+    /**
+     * Effective upmix mode actually applied to a stream: only mono/stereo (`<= 2 ch`)
+     * streams are upmixed; native surround (`> 2 ch`, such as 5.1 E-AC-3 / AC-3)
+     * always resolves to [TvAc3UpmixMode.OFF].
+     */
+    fun effectiveUpmixMode(
+        inputChannels: Int,
+        upmixMode: TvAc3UpmixMode = TvAc3UpmixMode.OFF,
+    ): TvAc3UpmixMode = if (inputChannels <= 2) upmixMode else TvAc3UpmixMode.OFF
 
     /**
      * Target AC-3 channel count: multichannel streams cap at 5.1 (`6ch`), and
@@ -89,7 +96,7 @@ object TvAc3CodecPolicy {
         upmixMode: TvAc3UpmixMode = TvAc3UpmixMode.OFF,
     ): Int {
         val ch = inputChannels.coerceAtLeast(1)
-        return if (ch <= 2 && upmixMode != TvAc3UpmixMode.OFF) {
+        return if (effectiveUpmixMode(ch, upmixMode) != TvAc3UpmixMode.OFF) {
             6
         } else {
             ch.coerceAtMost(6)

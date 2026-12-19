@@ -20,16 +20,72 @@ import com.music.bitchord.data.settings.TvAc3TranscodeMode
 import com.music.bitchord.data.settings.TvAc3UpmixMode
 import com.music.bitchord.data.settings.TvSettings
 import java.nio.ByteBuffer
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 private const val TAG = "Ac3TranscodeSink"
 
 /**
+ * Live output state published by [Ac3TranscodeSink] for Stats for Nerds.
+ */
+object Ac3TranscodeStatus {
+    data class Snapshot(
+        val active: Boolean,
+        val passthrough: Boolean = false,
+        val inChannels: Int = 0,
+        val outChannels: Int = 0,
+        val outSampleRate: Int = 0,
+        val bitRateKbps: Int = 0,
+        val useIec61937: Boolean = false,
+        val upmixMode: TvAc3UpmixMode = TvAc3UpmixMode.OFF,
+    )
+
+    private val _current = MutableStateFlow<Snapshot?>(null)
+    val current: StateFlow<Snapshot?> = _current.asStateFlow()
+
+    internal fun publish(snapshot: Snapshot) {
+        _current.value = snapshot
+    }
+
+    internal fun clear() {
+        _current.value = null
+    }
+
+    /** Formats active transcode / passthrough state for the TV Stats for Nerds line. */
+    fun formatForStats(s: Snapshot?): String? {
+        if (s == null) return null
+        if (s.passthrough) return "Passthrough"
+        if (!s.active) return null
+        val chLabel = when (s.outChannels) {
+            6 -> "5.1"
+            2 -> "2.0"
+            1 -> "1.0"
+            else -> "${s.outChannels}ch"
+        }
+        val encLabel = if (s.useIec61937) "IEC61937" else "RAW"
+        val base = if (s.bitRateKbps > 0) {
+            "AC-3 $chLabel (${s.bitRateKbps} kbps, $encLabel)"
+        } else {
+            "AC-3 $chLabel ($encLabel)"
+        }
+        val upmix = TvAc3CodecPolicy.effectiveUpmixMode(s.inChannels, s.upmixMode)
+        return if (upmix != TvAc3UpmixMode.OFF) {
+            "$base · Upmix: ${upmix.label}"
+        } else {
+            base
+        }
+    }
+}
+
+/**
  * TV-only [AudioSink] wrapper ported from DreamPlayer's AC-3 transcoding sink.
  *
- * Wraps [DefaultAudioSink] ([delegate]): decoded E-AC-3 / Dolby Atmos 5.1 PCM
- * (and all PCM when [TvAc3TranscodeMode.ALL] is selected) is resampled/packed
- * into AC-3 via [Ac3Encoder] (`libac3enc.so`) and written to an [AudioTrack]
- * opened with [AudioFormat.ENCODING_AC3] or [AudioFormat.ENCODING_IEC61937].
+ * Wraps [DefaultAudioSink] ([delegate]): when [TvAc3TranscodeMode.ON], decoded
+ * E-AC-3 / Dolby Atmos 5.1 / TrueHD / multichannel PCM (and mono/stereo PCM when
+ * [TvAc3UpmixMode] is enabled) is resampled/packed into AC-3 via [Ac3Encoder]
+ * (`libac3enc.so`) and written to an [AudioTrack] opened with
+ * [AudioFormat.ENCODING_AC3] or [AudioFormat.ENCODING_IEC61937].
  */
 @OptIn(UnstableApi::class)
 class Ac3TranscodeSink(
@@ -292,12 +348,22 @@ class Ac3TranscodeSink(
         val bps = Ac3Encoder.pcmBytesPerSample(inputFormat.pcmEncoding)
         if (!shouldTranscode(inputFormat, mode, upmixMode) || bps <= 0) {
             transcoding = false
+            if (mode == TvAc3TranscodeMode.ON &&
+                TvAc3CodecPolicy.passthroughAllowedWithTranscode(inputFormat.sampleMimeType, mode)
+            ) {
+                Ac3TranscodeStatus.publish(
+                    Ac3TranscodeStatus.Snapshot(active = false, passthrough = true),
+                )
+            } else {
+                Ac3TranscodeStatus.clear()
+            }
             super.configure(audioSinkConfig)
             return
         }
         if (!Ac3Encoder.ensureLoaded()) {
             Log.w(TAG, "libac3enc unavailable - falling back to delegate PCM sink")
             transcoding = false
+            Ac3TranscodeStatus.clear()
             super.configure(audioSinkConfig)
             return
         }
@@ -305,7 +371,8 @@ class Ac3TranscodeSink(
         inputSampleRate = inputFormat.sampleRate
         inputChannels = inputFormat.channelCount.coerceAtLeast(1)
         inputBytesPerSample = bps
-        pcmChannels = TvAc3CodecPolicy.outputChannelCount(inputChannels, upmixMode)
+        val appliedUpmixMode = TvAc3CodecPolicy.effectiveUpmixMode(inputChannels, upmixMode)
+        pcmChannels = TvAc3CodecPolicy.outputChannelCount(inputChannels, appliedUpmixMode)
 
         val channelMask = AudioFormat.CHANNEL_OUT_STEREO
         val encodingCandidates = listOf(
@@ -340,23 +407,26 @@ class Ac3TranscodeSink(
         if (track == null) {
             Log.w(TAG, "AC3 AudioTrack unavailable - falling back to delegate PCM sink")
             transcoding = false
+            Ac3TranscodeStatus.clear()
             super.configure(audioSinkConfig)
             return
         }
 
+        val bitRate = Ac3Encoder.bitRateFor(pcmChannels)
         val handle = Ac3Encoder.nativeOpenWithUpmix(
             inSampleRate = inputSampleRate,
             inChannels = inputChannels,
             inEncoding = inputFormat.pcmEncoding,
             outSampleRate = selectedRate,
             outChannels = pcmChannels,
-            bitRate = Ac3Encoder.bitRateFor(pcmChannels),
-            upmixMode = upmixMode.nativeId,
+            bitRate = bitRate,
+            upmixMode = appliedUpmixMode.nativeId,
         )
         if (handle == 0L) {
             Log.w(TAG, "AC3 encoder open failed - falling back to delegate PCM sink")
             track.release()
             transcoding = false
+            Ac3TranscodeStatus.clear()
             super.configure(audioSinkConfig)
             return
         }
@@ -372,10 +442,22 @@ class Ac3TranscodeSink(
             useIec61937 = selectedIec
             audioTrack = track
         }
+        Ac3TranscodeStatus.publish(
+            Ac3TranscodeStatus.Snapshot(
+                active = true,
+                passthrough = false,
+                inChannels = inputChannels,
+                outChannels = pcmChannels,
+                outSampleRate = selectedRate,
+                bitRateKbps = bitRate / 1000,
+                useIec61937 = selectedIec,
+                upmixMode = appliedUpmixMode,
+            ),
+        )
         Log.i(
             TAG,
             "transcoding PCM ${inputSampleRate}Hz/${inputChannels}ch/enc=${inputFormat.pcmEncoding} -> " +
-                "AC3 ${pcmSampleRate}Hz/${pcmChannels}ch upmix=$upmixMode ${if (selectedIec) "IEC61937" else "RAW"} " +
+                "AC3 ${pcmSampleRate}Hz/${pcmChannels}ch upmix=$appliedUpmixMode ${if (selectedIec) "IEC61937" else "RAW"} " +
                 "(enc=$selectedEnc, buf=$selectedBufSize)",
         )
     }
@@ -470,6 +552,7 @@ class Ac3TranscodeSink(
             paused = false
             transcoding = false
             failStreak = 0
+            Ac3TranscodeStatus.clear()
             try {
                 if (encoderHandle != 0L) {
                     Ac3Encoder.nativeClose(encoderHandle)
@@ -630,8 +713,10 @@ class Ac3TranscodeSink(
                 }
                 started = false
                 transcoding = false
+                Ac3TranscodeStatus.clear()
             }
         } else {
+            Ac3TranscodeStatus.clear()
             super.reset()
         }
     }

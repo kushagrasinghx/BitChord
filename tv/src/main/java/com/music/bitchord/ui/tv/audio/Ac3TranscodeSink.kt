@@ -391,15 +391,17 @@ class Ac3TranscodeSink(
         var shouldFallback = false
         val consumed = synchronized(trackLock) {
             if (!transcoding) return@synchronized true
+            if (paused) {
+                // Media3 may still retry handleBuffer() right after pause() (unconsumed
+                // backpressure buffer or seek-while-paused preroll). Hold the buffer without
+                // restarting AudioTrack or resetting the pause-release timer.
+                return@synchronized false
+            }
             if (handledEndOfStream) {
                 handledEndOfStream = false
                 eosDrainRetries = 0
             }
-            if (paused) {
-                scheduleIdleReleaseLocked(PAUSE_RELEASE_DELAY_MS)
-            } else {
-                cancelIdleReleaseLocked()
-            }
+            cancelIdleReleaseLocked()
             val track = audioTrack ?: reopenAudioTrackLocked() ?: return@synchronized true
             bufferCalls++
             if (bufferCalls <= 5 || bufferCalls % 500 == 0) {
@@ -562,13 +564,16 @@ class Ac3TranscodeSink(
         if (transcoding) {
             synchronized(trackLock) {
                 if (!transcoding) return@synchronized
+                val wasPaused = paused
                 paused = true
                 started = false
                 audioTrack?.let { track ->
                     if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
                         track.pause()
                     }
-                    scheduleIdleReleaseLocked(PAUSE_RELEASE_DELAY_MS)
+                    if (!wasPaused) {
+                        scheduleIdleReleaseLocked(PAUSE_RELEASE_DELAY_MS)
+                    }
                 }
             }
         } else {
@@ -708,14 +713,16 @@ class Ac3TranscodeSink(
                 if (tail != null) enqueueAc3Frames(track, tail)
             }
             if (track != null) {
-                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                if (!paused && track.playState != AudioTrack.PLAYSTATE_PLAYING) {
                     track.play()
                 }
-                started = true
+                started = !paused
                 if (pendingWrites.isNotEmpty()) {
                     drainPending(track)
                 }
-                val delayMs = if (pendingWrites.isEmpty()) {
+                val delayMs = if (paused) {
+                    PAUSE_RELEASE_DELAY_MS
+                } else if (pendingWrites.isEmpty()) {
                     computeEosReleaseDelayMs(selectedBufferSize, pcmSampleRate, pcmChannels, useIec61937)
                 } else {
                     EOS_RETRY_DELAY_MS

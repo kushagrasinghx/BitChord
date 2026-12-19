@@ -1223,6 +1223,7 @@
     <string name="spotify_import_button">وارد کردن</string>
     <string name="spotify_import_local_fallback">ایجاد آن در یوتیوب موزیک ممکن نشد، بنابراین «%1$s» به‌جای آن روی این دستگاه ذخیره شد.</string>
     <string name="spotify_import_done">«%1$s» وارد شد</string>
+    <string name="spotify_import_partial">«%1$s» وارد شد، اما %2$d آهنگ اضافه نشد</string>
     <string name="spotify_import_unmatched">%1$d آهنگ در یوتیوب موزیک پیدا نشد</string>
     <string name="local_playlist_subtitle">%1$d آهنگ · روی این دستگاه</string>
     <string name="folders">پوشه‌ها</string>

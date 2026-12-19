@@ -1335,6 +1335,7 @@
     <string name="spotify_import_description">貼上公開播放列表連結。歌曲將在 YouTube Music 上匹配。</string>
     <string name="spotify_import_description_local">貼上公開播放列表連結。歌曲將在 YouTube Music 上匹配並儲存到本裝置。</string>
     <string name="spotify_import_done">已匯入“%1$s”</string>
+    <string name="spotify_import_partial">已匯入“%1$s”，但有 %2$d 首歌曲未能加入</string>
     <string name="spotify_import_empty_playlist">此播放列表中沒有歌曲</string>
     <string name="spotify_import_failed">無法匯入播放列表：%1$s</string>
     <string name="spotify_import_fetching">正在讀取 Spotify 播放列表…</string>

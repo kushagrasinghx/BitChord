@@ -1234,6 +1234,7 @@
     <string name="spotify_import_button">가져오기</string>
     <string name="spotify_import_local_fallback">\'%1$s\' 항목을 YouTube Music에 생성할 수 없어, 대신 이 기기에 저장했습니다.</string>
     <string name="spotify_import_done">\'%1$s\' 항목을 가져왔습니다</string>
+    <string name="spotify_import_partial">\'%1$s\' 항목을 가져왔지만 %2$d곡을 추가하지 못했습니다</string>
     <string name="spotify_import_unmatched">%1$d곡은 YouTube Music에서 찾을 수 없었습니다</string>
     <string name="local_playlist_subtitle">%1$d곡 · 이 기기</string>
     <string name="spotify_import_empty_playlist">이 재생목록에는 곡이 없습니다</string>

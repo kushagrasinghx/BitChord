@@ -1278,6 +1278,7 @@
     <string name="spotify_import_description">Dán liên kết danh sách phát công khai. Bài hát được đối chiếu trên YouTube Music.</string>
     <string name="spotify_import_description_local">Dán liên kết danh sách phát công khai. Bài hát được đối chiếu trên YouTube Music và lưu trên thiết bị này.</string>
     <string name="spotify_import_done">Đã nhập ‘%1$s’</string>
+    <string name="spotify_import_partial">Đã nhập ‘%1$s’, nhưng không thể thêm %2$d bài hát</string>
     <string name="spotify_import_empty_playlist">Không có bài hát trong danh sách phát này</string>
     <string name="spotify_import_failed">Không thể nhập danh sách phát: %1$s</string>
     <string name="spotify_import_fetching">Đang đọc danh sách phát Spotify…</string>

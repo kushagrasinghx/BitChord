@@ -1318,6 +1318,7 @@
     <string name="spotify_import_description">Herkese açık bir çalma listesi bağlantısı yapıştırın. Şarkılar YouTube Music’de eşleştirilir.</string>
     <string name="spotify_import_description_local">Herkese açık bir çalma listesi bağlantısı yapıştırın. Şarkılar YouTube Music’de eşleştirilir ve bu cihaza kaydedilir.</string>
     <string name="spotify_import_done">‘%1$s’ içe aktarıldı</string>
+    <string name="spotify_import_partial">‘%1$s’ içe aktarıldı, ancak %2$d şarkı eklenemedi</string>
     <string name="spotify_import_empty_playlist">Bu çalma listesinde şarkı yok</string>
     <string name="spotify_import_failed">Çalma listesi içe aktarılamadı: %1$s</string>
     <string name="spotify_import_fetching">Spotify çalma listesi okunuyor…</string>

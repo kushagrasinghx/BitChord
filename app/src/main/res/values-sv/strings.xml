@@ -1389,6 +1389,24 @@
     <string name="auto_party_ended">Festen har tagit slut</string>
     <string name="download_liked_songs">Ladda ner gillade låtar</string>
     <string name="download_liked_songs_subtitle">Laddar ner din Gillad musik och varje låt du gillar från och med nu</string>
+    <string name="smart_offline">Smart offline</string>
+    <string name="smart_offline_subtitle">En förhandsgranskning av rotationen som BitChord skulle hålla redo åt dig</string>
+    <string name="smart_offline_notice">Detta är en förhandsgranskning. Inget laddas ner automatiskt ännu — den här sidan visar bara vad som skulle väljas och varför.</string>
+    <string name="smart_offline_strategy">Hur urvalet görs</string>
+    <string name="smart_offline_window">Hur långt tillbaka att titta</string>
+    <string name="smart_offline_window_days">%1$d dagar</string>
+    <string name="smart_offline_recently_played">Nyligen spelade</string>
+    <string name="smart_offline_frequently_played">Ofta spelade</string>
+    <string name="smart_offline_smart">Smart</string>
+    <string name="smart_offline_core">Din kärna</string>
+    <string name="smart_offline_variety">Variation i rotationen</string>
+    <string name="smart_offline_empty_title">Inget att visa ännu</string>
+    <string name="smart_offline_empty_body">Spela några låtar så visas rotationen här. Den byggs utifrån vad du lyssnar på, direkt på den här enheten, och lämnar den aldrig.</string>
+    <plurals name="queue_link_finding">
+        <item quantity="one">Hittar %d låt…</item>
+        <item quantity="other">Hittar %d låtar…</item>
+    </plurals>
+    <string name="queue_link_partial">Lade %1$d av %2$d låtar i kön</string>
     <string name="bt_codec_upgrade_title">Byt till %1$s</string>
     <string name="bt_codec_upgrade_detail">Dina hörlurar stöder %1$s, men telefonen använder %2$s. Tryck för att öppna Utvecklaralternativ och ställ sedan in Bluetooth-ljudcodec på %1$s.</string>
     <string name="bt_codec_upgrade_detail_enable">Dina hörlurar stöder %1$s, men telefonen använder %2$s. Tryck för att öppna Om telefonen, tryck på Versionsnummer 7 gånger för att slå på Utvecklaralternativ och ställ sedan in Bluetooth-ljudcodec på %1$s där.</string>

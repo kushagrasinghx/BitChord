@@ -1090,6 +1090,24 @@
     <string name="sync_downloaded_playlists_subtitle">روزی دو بار بررسی می‌کند و آهنگ‌های تازه‌اضافه‌شده به لیست‌های پخش دانلودشده را دانلود می‌کند</string>
     <string name="download_liked_songs">دانلود آهنگ‌های پسندیده</string>
     <string name="download_liked_songs_subtitle">موسیقی‌های پسندیدهٔ شما و هر آهنگی را که از این پس بپسندید دانلود می‌کند</string>
+    <string name="smart_offline">آفلاین هوشمند</string>
+    <string name="smart_offline_subtitle">پیش‌نمایشی از فهرست گردشی که BitChord برای شما آماده نگه می‌دارد</string>
+    <string name="smart_offline_notice">این یک پیش‌نمایش است. هنوز چیزی به‌طور خودکار دانلود نمی‌شود — این صفحه فقط نشان می‌دهد چه آهنگ‌هایی و به چه دلیل انتخاب می‌شوند.</string>
+    <string name="smart_offline_strategy">نحوهٔ انتخاب</string>
+    <string name="smart_offline_window">بازهٔ بررسی سابقه</string>
+    <string name="smart_offline_window_days">%1$d روز</string>
+    <string name="smart_offline_recently_played">اخیراً پخش‌شده</string>
+    <string name="smart_offline_frequently_played">پرپخش‌ترین‌ها</string>
+    <string name="smart_offline_smart">هوشمند</string>
+    <string name="smart_offline_core">هستهٔ اصلی شما</string>
+    <string name="smart_offline_variety">تنوع در گردش</string>
+    <string name="smart_offline_empty_title">هنوز چیزی برای نمایش نیست</string>
+    <string name="smart_offline_empty_body">چند آهنگ پخش کنید تا فهرست گردش اینجا ظاهر شود. این فهرست بر اساس شنیده‌های شما روی همین دستگاه ساخته می‌شود و هرگز از آن خارج نمی‌شود.</string>
+    <plurals name="queue_link_finding">
+        <item quantity="one">در حال یافتن %d آهنگ…</item>
+        <item quantity="other">در حال یافتن %d آهنگ…</item>
+    </plurals>
+    <string name="queue_link_partial">%1$d از %2$d آهنگ در صف قرار گرفت</string>
     <string name="playlist_sync_ask_title">آهنگ‌های جدید در %1$s: %2$d</string>
     <string name="playlist_sync_ask_text">برای دانلود ضربه بزنید</string>
     <string name="playlist_sync_done_title">به %1$s اضافه شد: %2$d</string>

@@ -1307,6 +1307,9 @@
     <string name="source_downloads_on">允许下载</string>
     <string name="source_downloads_off">仅限在线播放</string>
     <string name="lossless_output_permission">检查蓝牙编解码器</string>
+    <string name="bt_codec_associate">将耳机关联到 BitChord</string>
+    <string name="bt_codec_associate_detail">请在 Android 中批准此设备，以便 BitChord 在你打开应用时检查其编解码器。</string>
+    <string name="bt_codec_unavailable">Android 未提供当前编解码器的信息。如果关联失败，请保持 BitChord 打开并重新连接耳机。</string>
     <string name="lossless_output_permission_detail">允许“附近的设备”权限，LDAC 或 LHDC 耳机即可解锁仅限无损的插件</string>
     <string name="cached_songs">已缓存的歌曲</string>
     <string name="cached_songs_subtitle">歌曲缓存中的 YouTube 和 JioSaavn 歌曲</string>

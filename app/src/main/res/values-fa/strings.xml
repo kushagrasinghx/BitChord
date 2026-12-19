@@ -1191,6 +1191,9 @@
     <string name="source_downloads_on">دانلود مجاز است</string>
     <string name="source_downloads_off">فقط پخش آنلاین</string>
     <string name="lossless_output_permission">بررسی کدک بلوتوث</string>
+    <string name="bt_codec_associate">پیوند دادن هدفون به BitChord</string>
+    <string name="bt_codec_associate_detail">این دستگاه را در Android تأیید کنید تا BitChord بتواند هنگام باز کردن برنامه کدک آن را بررسی کند.</string>
+    <string name="bt_codec_unavailable">Android کدک فعلی را اعلام نکرده است. اگر پیوند برقرار نشد، در حالی که BitChord باز است هدفون را دوباره وصل کنید.</string>
     <string name="lossless_output_permission_denied">مجوز دستگاه‌های نزدیک خاموش است</string>
     <string name="lossless_output_permission_denied_detail">برای باز کردن تنظیمات و دادن مجوز «دستگاه‌های نزدیک» ضربه بزنید — بدون آن نمی‌توانیم کدک بلوتوث شما را بخوانیم</string>
     <string name="lossless_output_permission_detail">به «دستگاه‌های نزدیک» اجازه دهید تا هدفون‌های LDAC، LHDC یا سامسونگ UHQ بتوانند افزونه‌های مخصوص بدون افت کیفیت را باز کنند</string>

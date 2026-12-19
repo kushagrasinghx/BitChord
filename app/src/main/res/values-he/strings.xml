@@ -1339,6 +1339,9 @@
     <string name="source_downloads_on">הורדות מותרות</string>
     <string name="source_downloads_off">הזרמה בלבד</string>
     <string name="lossless_output_permission">בדיקת קודק Bluetooth</string>
+    <string name="bt_codec_associate">קישור האוזניות ל־BitChord</string>
+    <string name="bt_codec_associate_detail">יש לאשר את המכשיר הזה ב־Android כדי לאפשר ל־BitChord לבדוק את הקודק שלו בפתיחת האפליקציה.</string>
+    <string name="bt_codec_unavailable">מערכת Android לא דיווחה על הקודק הנוכחי. אם הקישור נכשל, יש לחבר מחדש את האוזניות כאשר BitChord פתוחה.</string>
     <string name="lossless_output_permission_detail">אפשרו מכשירים בקרבת מקום כדי שאוזניות LDAC או LHDC יפתחו תוספים ללא אובדן</string>
     <string name="cached_songs">שירים במטמון</string>
     <string name="cached_songs_subtitle">שירים מ-YouTube ומ-JioSaavn במטמון השירים</string>

@@ -1247,6 +1247,9 @@
     <string name="source_downloads_on">Cho phép tải xuống</string>
     <string name="source_downloads_off">Chỉ phát trực tuyến</string>
     <string name="lossless_output_permission">Kiểm tra codec Bluetooth</string>
+    <string name="bt_codec_associate">Liên kết tai nghe với BitChord</string>
+    <string name="bt_codec_associate_detail">Phê duyệt thiết bị này trên Android để BitChord có thể kiểm tra codec của thiết bị khi bạn mở ứng dụng.</string>
+    <string name="bt_codec_unavailable">Android chưa cung cấp thông tin về codec hiện tại. Nếu liên kết không thành công, hãy kết nối lại tai nghe khi BitChord đang mở.</string>
     <string name="lossless_output_permission_detail">Cho phép Thiết bị lân cận để tai nghe LDAC hoặc LHDC mở khóa addon lossless</string>
     <string name="cached_songs">Bài hát đã lưu bộ nhớ đệm</string>
     <string name="cached_songs_subtitle">Bài hát từ YouTube và JioSaavn trong bộ nhớ đệm</string>

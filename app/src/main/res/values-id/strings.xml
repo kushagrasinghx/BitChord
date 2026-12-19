@@ -1307,6 +1307,9 @@
     <string name="source_downloads_on">Unduhan diizinkan</string>
     <string name="source_downloads_off">Hanya streaming</string>
     <string name="lossless_output_permission">Periksa codec Bluetooth</string>
+    <string name="bt_codec_associate">Tautkan headphone ke BitChord</string>
+    <string name="bt_codec_associate_detail">Setujui perangkat ini di Android agar BitChord dapat memeriksa kodeknya saat Anda membuka aplikasi.</string>
+    <string name="bt_codec_unavailable">Android belum memberikan informasi tentang kodek saat ini. Jika penautan gagal, sambungkan ulang headphone saat BitChord terbuka.</string>
     <string name="lossless_output_permission_detail">Izinkan Perangkat di sekitar agar headphone LDAC atau LHDC bisa membuka addon lossless</string>
     <string name="cached_songs">Lagu dalam cache</string>
     <string name="cached_songs_subtitle">Lagu dari YouTube dan JioSaavn di cache lagu</string>

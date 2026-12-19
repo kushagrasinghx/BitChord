@@ -1313,6 +1313,9 @@
     <string name="source_downloads_on">อนุญาตให้ดาวน์โหลด</string>
     <string name="source_downloads_off">สตรีมมิงเท่านั้น</string>
     <string name="lossless_output_permission">ตรวจสอบตัวแปลงสัญญาณ Bluetooth</string>
+    <string name="bt_codec_associate">ลิงก์หูฟังกับ BitChord</string>
+    <string name="bt_codec_associate_detail">อนุมัติอุปกรณ์นี้ใน Android เพื่อให้ BitChord ตรวจสอบโคเดกของอุปกรณ์ได้เมื่อคุณเปิดแอป</string>
+    <string name="bt_codec_unavailable">Android ยังไม่ได้แจ้งโคเดกที่ใช้อยู่ หากลิงก์ไม่สำเร็จ ให้เชื่อมต่อหูฟังอีกครั้งขณะเปิด BitChord อยู่</string>
     <string name="lossless_output_permission_detail">อนุญาตอุปกรณ์ใกล้เคียงเพื่อให้หูฟัง LDAC หรือ LHDC ปลดล็อกส่วนเสริมแบบ lossless</string>
     <string name="cached_songs">เพลงในแคช</string>
     <string name="cached_songs_subtitle">เพลงจาก YouTube และ JioSaavn ในแคชเพลง</string>

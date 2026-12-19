@@ -1189,6 +1189,9 @@
     <string name="source_downloads_on">Nedladdningar tillåtna</string>
     <string name="source_downloads_off">Endast streaming</string>
     <string name="lossless_output_permission">Kontrollera Bluetooth-codec</string>
+    <string name="bt_codec_associate">Länka hörlurar till BitChord</string>
+    <string name="bt_codec_associate_detail">Godkänn den här enheten i Android så att BitChord kan kontrollera vilken kodek den använder när du öppnar appen.</string>
+    <string name="bt_codec_unavailable">Android har inte angett aktuell kodek. Om länkningen misslyckas kan du ansluta hörlurarna igen medan BitChord är öppet.</string>
     <string name="lossless_output_permission_denied">Behörighet för enheter i närheten är av</string>
     <string name="lossless_output_permission_denied_detail">Tryck för att öppna Inställningar och tillåt Enheter i närheten — utan den kan vi inte läsa din Bluetooth-codec</string>
     <string name="lossless_output_permission_detail">Tillåt Enheter i närheten så att LDAC-, LHDC- eller Samsung UHQ-hörlurar kan låsa upp förlustfria-endast-tillägg</string>

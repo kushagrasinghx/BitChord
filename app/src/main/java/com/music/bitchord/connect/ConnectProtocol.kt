@@ -83,14 +83,6 @@ data class ConnectError(
     val message: String? = null,
 ) : ConnectMessage
 
-@Serializable
-@kotlinx.serialization.SerialName("ping")
-data class Ping(val at: Long) : ConnectMessage
-
-@Serializable
-@kotlinx.serialization.SerialName("pong")
-data class Pong(val at: Long) : ConnectMessage
-
 /** A track either side can play: [id] is a YouTube video id when the desktop is to play it. */
 @Serializable
 data class ConnectTrack(

@@ -190,6 +190,8 @@ object CastController {
     fun connect(deviceId: String) {
         val router = router ?: return
         val route = router.routes.firstOrNull { it.id == deviceId } ?: return
+        // One speaker at a time, as LanConnect.selectPeer does for a PC.
+        com.music.bitchord.connect.LanConnect.leavePeer(resumeHere = false)
         update { it.copy(connecting = true) }
         router.selectRoute(route)
     }

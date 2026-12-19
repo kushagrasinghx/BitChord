@@ -99,19 +99,9 @@ object LanConnect {
         val form: String,
         /** What it last said it is playing; null until it says. */
         val state: State? = null,
-        /** elapsedRealtime when [state] arrived, to run its playhead on from. */
-        val stateAt: Long = 0L,
         val queue: Queue? = null,
         val addons: List<ConnectAddon>? = null,
-    ) {
-        /** Its playhead now, run on from the last report. */
-        fun positionNow(): Long {
-            val s = state ?: return 0L
-            if (!s.playing || s.buffering) return s.positionMs
-            val ran = android.os.SystemClock.elapsedRealtime() - stateAt
-            return (s.positionMs + ran).let { if (s.durationMs > 0) it.coerceAtMost(s.durationMs) else it }
-        }
-    }
+    )
 
     /** A desktop asking to pair; both screens show [code]. */
     data class PairingRequest(val name: String, val platform: String, val form: String, val code: String)
@@ -141,13 +131,15 @@ object LanConnect {
     val speakerVolume: StateFlow<Float?> = _speakerVolume.asStateFlow()
 
     private lateinit var app: Context
-    private var store: ConnectStore? = null
+    // Set once the store has opened off the main thread; read from the main and server threads.
+    @Volatile private var store: ConnectStore? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
 
     private var server: EmbeddedServer<*, *>? = null
     private var port = 0
     private var nsdListener: NsdManager.RegistrationListener? = null
+    private var startJob: Job? = null
     private val sessions = ConcurrentHashMap<String, Session>()
     private var pairingDecision: CompletableDeferred<Boolean>? = null
 
@@ -156,15 +148,19 @@ object LanConnect {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
-        store = ConnectStore.open(app)
-        val s = store
-        if (s == null) {
-            Log.w(TAG, "no secure storage for pairing keys; Connect stays off")
-            return
+        // Off the main thread: opening the encrypted store (Keystore, Tink)
+        // would otherwise land on every cold start, media-button ones too.
+        scope.launch {
+            val s = ConnectStore.open(app)
+            if (s == null) {
+                Log.w(TAG, "no secure storage for pairing keys; Connect stays off")
+                return@launch
+            }
+            _name.value = s.customName ?: ConnectStore.systemName(app)
+            _paired.value = s.paired()
+            store = s
+            if (s.enabled) withContext(Dispatchers.Main) { start() }
         }
-        _name.value = s.customName ?: ConnectStore.systemName(app)
-        _paired.value = s.paired()
-        if (s.enabled) start()
     }
 
     // ---- Settings ---------------------------------------------------------------
@@ -233,6 +229,12 @@ object LanConnect {
     /** The output drawer's row for a desktop. Main thread. */
     fun selectPeer(id: String) {
         if (speaker?.peerId == id && speaker?.active == true) return
+        // A track the desktop can't play stays where it is, on the TV or watch too.
+        val playing = controller?.currentMediaItem?.mediaId
+        if (playing != null && !isPortable(playing)) {
+            speaker?.start(id) // which says why it won't
+            return
+        }
         // One speaker at a time: a receiver lets go first, and the desktop
         // picks the queue up from where the phone's player is.
         if (CastController.state.value.casting) CastController.disconnect(resumeHere = false)
@@ -258,7 +260,6 @@ object LanConnect {
 
     // ---- Addons --------------------------------------------------------------------
 
-    /** Ask a desktop for its addons; the answer lands on its [Peer.addons]. */
     /**
      * A computer's request for lyrics, answered from this phone's own lookup
      * of the track where there is one (finished, or joined mid-flight) and
@@ -338,10 +339,6 @@ object LanConnect {
         sessions.values.forEach { it.send(message) }
     }
 
-    fun requestAddons(peerId: String) {
-        sessions[peerId]?.send(AddonsRequest)
-    }
-
     /** The phone's own, for a desktop that asks: addons by URL, and modules (which only the phone runs). */
     private fun localAddons(): List<ConnectAddon> =
         com.music.bitchord.data.sources.SourceRegistry.configs.value
@@ -377,9 +374,9 @@ object LanConnect {
     // ---- Server ---------------------------------------------------------------------
 
     private fun start() {
-        if (server != null) return
+        if (server != null || startJob?.isActive == true) return
         _enabled.value = true
-        scope.launch {
+        startJob = scope.launch {
             val started = listOf(ConnectProtocol.DEFAULT_PORT, 0).firstNotNullOfOrNull { candidate ->
                 runCatching {
                     embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
@@ -403,6 +400,12 @@ object LanConnect {
                 _enabled.value = false
                 return@launch
             }
+            // Turned off while the server came up: stop() found nothing to stop.
+            // Turned on again as well, `_enabled` is true but this start was cancelled.
+            if (!isActive || !_enabled.value) {
+                started.stop(500, 1500)
+                return@launch
+            }
             server = started
             port = started.engine.resolvedConnectors().firstOrNull()?.port ?: ConnectProtocol.DEFAULT_PORT
             Log.i(TAG, "listening on $port")
@@ -412,6 +415,9 @@ object LanConnect {
 
     private fun stop() {
         _enabled.value = false
+        startJob?.cancel()
+        startJob = null
+        pairingDecision?.complete(false)
         unregisterNsd()
         sessions.values.forEach { it.close("off") }
         val s = server
@@ -647,7 +653,7 @@ object LanConnect {
     private fun dispatch(from: String, message: ConnectMessage) {
         when (message) {
             is State -> {
-                updatePeer(from) { it.copy(state = message, stateAt = android.os.SystemClock.elapsedRealtime()) }
+                updatePeer(from) { it.copy(state = message) }
                 speaker?.takeIf { it.peerId == from }?.onState(message)
             }
             is Queue -> {
@@ -668,7 +674,6 @@ object LanConnect {
             AddonsRequest -> sessions[from]?.send(Addons(localAddons()))
             is Addons -> updatePeer(from) { it.copy(addons = message.addons) }
             is ConnectError -> speaker?.takeIf { it.peerId == from }?.onError(message)
-            is Ping -> sessions[from]?.send(Pong(message.at))
             is LyricsRequest -> scope.launch { answerLyrics(from, message) }
             // The other device already told YouTube; this only repaints.
             is Favorite -> if (isPortable(message.id)) {
@@ -771,6 +776,8 @@ object LanConnect {
                     .await()
             }.getOrNull()
             connecting = false
+            // A disconnected one (the service died) is let go, not leaked with its listener.
+            controller?.let { old -> old.removeListener(playerEvents); old.release() }
             controller = c
             c?.addListener(playerEvents)
             val pending = waiting.toList()
@@ -989,4 +996,6 @@ internal fun formatDuration(ms: Long): String {
 }
 
 /** A YouTube video id: the only kind of track the desktop app can play by itself. */
-internal fun isPortable(id: String): Boolean = Regex("^[A-Za-z0-9_-]{11}$").matches(id)
+internal fun isPortable(id: String): Boolean = PORTABLE_ID.matches(id)
+
+private val PORTABLE_ID = Regex("^[A-Za-z0-9_-]{11}$")

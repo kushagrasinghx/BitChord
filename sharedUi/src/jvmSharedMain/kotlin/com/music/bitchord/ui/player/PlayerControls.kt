@@ -903,7 +903,6 @@ internal fun PlayerActionRow(
 
 @Composable
 internal fun rememberQueueRepeatBadgePresence(queueOpen: Boolean, repeatMode: Int, shuffleEnabled: Boolean): State<Float> {
-    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val showBadge = !queueOpen && (shuffleEnabled || repeatMode == RepeatModes.ALL || repeatMode == RepeatModes.ONE)
     return rememberQueueBadgePresence(showBadge, "queueRepeatBadge")
 }

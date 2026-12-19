@@ -171,6 +171,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.ui.AddonBlockedAlert
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.data.settings.PlaylistPins
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.ui.components.AccountProfileSelector
 import com.music.bitchord.ui.components.DacVolumeHud
@@ -5541,11 +5542,16 @@ private fun BitChordApp(
             val downloadable = remote ||
                 target.browseId?.startsWith("local:playlist:sp_local_") == true
             val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
-            // Device playlists and directories have nowhere on the Library
-            // page to be pinned to that would still mean anything off-device.
-            val pinnableId = target.browseId?.takeIf {
-                target.type == BrowseType.PLAYLIST &&
-                    !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
+            // Only the Library's Playlists shelf renders pins. Use its full
+            // listing, including rows beyond the preview and saved playlists
+            // owned by someone else. An old pin can always be removed.
+            val library = (libraryState as? UiState.Success)?.data
+            val libraryIds = remember(library) {
+                library?.shelves?.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF }
+                    ?.items?.mapNotNullTo(mutableSetOf()) { it.browseId }.orEmpty()
+            }
+            val pinnableId = target.browseId?.takeIf { id ->
+                signedIn && target.type == BrowseType.PLAYLIST && (id in libraryIds || id in pinnedPlaylists)
             }
             // One of the offline player's own playlists, which are the user's
             // to rename and delete — all but Liked, which is the app's.
@@ -5654,17 +5660,13 @@ private fun BitChordApp(
                 isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
                 onTogglePin = pinnableId?.let { id ->
                     {
-                        val nowPinned = AppSettings.togglePinnedPlaylist(id)
-                        if (!nowPinned && id !in pinnedPlaylists) {
-                            Toast.makeText(
-                                context,
-                                context.getString(
-                                    R.string.pinned_playlist_limit,
-                                    AppSettings.MAX_PINNED_PLAYLISTS,
-                                ),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                        val result = AppSettings.playlistPins.toggle(id, libraryIds, library?.playlistsComplete == true)
+                        val message = when (result) {
+                            PlaylistPins.Result.FULL -> context.getString(R.string.pinned_playlist_limit, PlaylistPins.LIMIT)
+                            PlaylistPins.Result.INCOMPLETE -> context.getString(R.string.pinned_playlist_incomplete)
+                            else -> null
                         }
+                        if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         browseActions = null
                     }
                 },

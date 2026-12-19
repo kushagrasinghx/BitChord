@@ -700,6 +700,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Saves the release [browseId] to the library or takes it out, as [toggleLibrary] does for a page. */
     fun toggleReleaseLibrary(browseId: String) {
         if (!requireSignIn()) return
+        val listener = listenerKey()
         viewModelScope.launch {
             val current = _releaseLibrary.value[browseId]
                 ?: YtMusicRepository.releaseLibraryState(browseId).getOrNull()
@@ -707,6 +708,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val target = !current.saved
             _releaseLibrary.value += (browseId to current.copy(saved = target))
             if (YtMusicRepository.setSaved(current.playlistId, target).isSuccess) {
+                if (!target) AppSettings.playlistPins.remove(listener, browseId)
                 libraryStale = true
             } else {
                 _releaseLibrary.value += (browseId to current)
@@ -867,11 +869,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun toggleLibrary(browseId: String) {
         if (!requireSignIn()) return
+        val listener = listenerKey()
         val current = _detailStack.value.firstOrNull { it.browseId == browseId }?.library ?: return
         val target = !current.saved
         setSavedOnPage(browseId, target)
         viewModelScope.launch {
             if (YtMusicRepository.setSaved(current.playlistId, target).isSuccess) {
+                if (!target) AppSettings.playlistPins.remove(listener, browseId)
                 // The Library tab's Albums/Playlists shelf is now out of date.
                 libraryStale = true
             } else {
@@ -1498,9 +1502,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePlaylist(playlist: UserPlaylist) {
         if (!requireSignIn()) return
+        val listener = listenerKey()
         viewModelScope.launch {
             YtMusicRepository.deletePlaylist(playlist.playlistId).fold(
                 onSuccess = {
+                    AppSettings.playlistPins.remove(listener, playlist.browseId)
+                    if (listener != listenerKey()) return@fold
                     _playlists.value = _playlists.value
                         .filterNot { it.playlistId == playlist.playlistId }
                     // The card in the library tab, which is the surface the
@@ -1619,6 +1626,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        AppSettings.playlistPins.select(listenerKey())
         startSearchPipeline()
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
@@ -4036,6 +4044,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * itself.
      */
     private fun reloadForAccount() {
+        AppSettings.playlistPins.select(listenerKey())
         viewModelScope.launch {
             Innertube.ensureSessionScope()
             loadHome()
@@ -4071,6 +4080,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _googleAccounts.value = emptyList()
         _activeAccountId.value = null
         _activeProfileId.value = null
+        AppSettings.playlistPins.select(null)
         _library.value = UiState.Loading
         // Ratings and playlists belong to the account that just left; keeping
         // them would show the next signed-in user someone else's hearts.

@@ -626,14 +626,16 @@ object YtMusicRepository {
             // see [syncLikedMusic] and MainViewModel's fetchLibrary.
             val liked = async { browseSongs(LIKED_MUSIC).getOrNull() }
             val added = async { runCatching { songsPaged(LIBRARY_SONGS) }.getOrDefault(emptyList()) }
-            val shelves = LIBRARY_FEEDS
+            val feeds = LIBRARY_FEEDS
                 .map { (title, browseId) ->
                     async {
-                        HomeShelf(title, runCatching { libraryItemsPaged(browseId) }.getOrDefault(emptyList()))
+                        title to runCatching { itemsPaged(browseId) }.getOrNull()
                     }
                 }
                 .awaitAll()
-                .filter { it.items.isNotEmpty() }
+            val shelves = feeds.mapNotNull { (title, page) ->
+                if (page == null || page.items.isEmpty()) null else HomeShelf(title, page.items)
+            }
 
             val likedPage = liked.await()
             val likedSongs = likedPage?.songs.orEmpty()
@@ -647,6 +649,9 @@ object YtMusicRepository {
                 librarySongs = added.await().filterNot { it.videoId in likedIds },
                 shelves = shelves,
                 likedContinuation = likedPage?.continuation,
+                playlistsComplete = feeds.any { (title, page) ->
+                    title == PLAYLISTS_SHELF && page != null && page.continuation == null
+                },
             )
         }
     }
@@ -966,7 +971,7 @@ object YtMusicRepository {
      * so collecting the full bounded set before publishing is preferable to a
      * shelf that looks complete and silently is not.
      */
-    private suspend fun itemsPaged(browseId: String, params: String? = null): List<ShelfItem> {
+    private suspend fun itemsPaged(browseId: String, params: String? = null): InnertubeParser.LibraryItemPage {
         val out = LinkedHashMap<String, ShelfItem>()
         var response = Innertube.browse(browseId, params)
         var page = 1
@@ -976,14 +981,14 @@ object YtMusicRepository {
                 val key = item.browseId ?: item.videoId ?: "${item.title}\n${item.subtitle}"
                 out.putIfAbsent(key, item)
             }
-            val token = parsed.continuation ?: break
-            if (page++ >= MAX_PAGES) break
-            response = runCatching { Innertube.browseContinuation(token) }.getOrNull() ?: break
+            // A truncated shelf is still useful to display, but a missing row
+            // cannot be treated as a removed playlist while a token remains.
+            val token = parsed.continuation
+            if (token == null || page++ >= MAX_PAGES) return InnertubeParser.LibraryItemPage(out.values.toList(), token)
+            response = runCatching { Innertube.browseContinuation(token) }.getOrNull()
+                ?: return InnertubeParser.LibraryItemPage(out.values.toList(), token)
         }
-        return out.values.toList()
     }
-
-    private suspend fun libraryItemsPaged(browseId: String): List<ShelfItem> = itemsPaged(browseId, null)
 
     const val MAX_PAGES = 10
 
@@ -1073,7 +1078,7 @@ object YtMusicRepository {
      * library-feed response.
      */
     suspend fun userPlaylists(): Result<List<UserPlaylist>> = call("playlists") {
-        InnertubeParser.parseUserPlaylists(libraryItemsPaged(LIBRARY_PLAYLISTS))
+        InnertubeParser.parseUserPlaylists(itemsPaged(LIBRARY_PLAYLISTS).items)
     }
 
     /**
@@ -1184,7 +1189,7 @@ object YtMusicRepository {
                     val moreBrowseId = shelf.moreBrowseId
                     if (moreBrowseId != null) {
                         val fullItems = runCatching {
-                            itemsPaged(moreBrowseId, shelf.moreParams)
+                            itemsPaged(moreBrowseId, shelf.moreParams).items
                         }.getOrNull()
                         if (!fullItems.isNullOrEmpty()) {
                             shelf.copy(items = fullItems)

@@ -40,6 +40,8 @@ internal data class PendingDownload(
      * journal written before this field still decodes.
      */
     val isExplicit: Boolean? = null,
+    /** So a downloaded episode still resumes. Defaulted, for the same reason. */
+    val isPodcast: Boolean = false,
 ) {
     fun toSong(): Song = Song(
         videoId = videoId,
@@ -53,6 +55,7 @@ internal data class PendingDownload(
         sourceQuality = sourceQuality,
         sourceHiRes = sourceHiRes,
         isExplicit = isExplicit,
+        isPodcast = isPodcast,
     )
 
     companion object {
@@ -70,6 +73,7 @@ internal data class PendingDownload(
             from = from,
             enqueuedAt = enqueuedAt,
             isExplicit = song.isExplicit,
+            isPodcast = song.isPodcast,
         )
     }
 }

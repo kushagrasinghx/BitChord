@@ -34,9 +34,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.lazy.TransformationSpec
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
@@ -62,22 +66,24 @@ fun QueueScreen(
     onPlay: (Int) -> Unit,
 ) {
     LaunchedEffect(playingId) { onRequest() }
-    val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
+    val state = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     val live = queue?.takeIf { playingId == null || it.mediaId == playingId } ?: queue
 
     ScreenScaffold(scrollState = state) { padding ->
-        ScalingLazyColumn(
+        TransformingLazyColumn(
             state = state,
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.background(Color.Black),
         ) {
-            item(key = "header") { Header(stringResource(R.string.up_next)) }
+            item(key = "header") { Header(stringResource(R.string.up_next), morph(spec)) }
             when {
-                live == null -> item(key = "loading") { Hint(stringResource(R.string.loading)) }
-                live.rows.isEmpty() -> item(key = "empty") { Hint(stringResource(R.string.queue_empty)) }
+                live == null -> item(key = "loading") { Hint(stringResource(R.string.loading), morph(spec)) }
+                live.rows.isEmpty() -> item(key = "empty") { Hint(stringResource(R.string.queue_empty), morph(spec)) }
                 else -> items(live.rows, key = { it.index }) { row ->
                     QueueCell(
+                    modifier = morph(spec),
                         row = row,
                         isCurrent = row.index == live.currentIndex,
                         isPast = row.index < live.currentIndex,
@@ -90,8 +96,8 @@ fun QueueScreen(
 }
 
 @Composable
-private fun QueueCell(row: QueueRow, isCurrent: Boolean, isPast: Boolean, onClick: () -> Unit) {
-    Cell(onClick = onClick, dimmed = isPast) {
+private fun QueueCell(row: QueueRow, isCurrent: Boolean, isPast: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Cell(onClick = onClick, dimmed = isPast, modifier = modifier) {
         Box(
             Modifier
                 .size(34.dp)
@@ -133,18 +139,20 @@ private fun QueueCell(row: QueueRow, isCurrent: Boolean, isPast: Boolean, onClic
 /** Shuffle, repeat and love, with the state each is in on the phone. */
 @Composable
 fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
-    val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
+    val state = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     val onWatch by link.watchSpeaker.collectAsStateWithLifecycle()
     ScreenScaffold(scrollState = state) { padding ->
-        ScalingLazyColumn(
+        TransformingLazyColumn(
             state = state,
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.background(Color.Black),
         ) {
-            item(key = "header") { Header(stringResource(R.string.more)) }
+            item(key = "header") { Header(stringResource(R.string.more), morph(spec)) }
             item(key = "output") {
                 ToggleCell(
+                    modifier = morph(spec),
                     icon = if (onWatch) R.drawable.ic_watch else R.drawable.ic_phone,
                     label = stringResource(R.string.output),
                     value = stringResource(if (onWatch) R.string.this_watch else R.string.on_phone_output),
@@ -153,11 +161,12 @@ fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
                 )
             }
             if (np == null) {
-                item(key = "none") { Hint(stringResource(R.string.nothing_playing)) }
-                return@ScalingLazyColumn
+                item(key = "none") { Hint(stringResource(R.string.nothing_playing), morph(spec)) }
+                return@TransformingLazyColumn
             }
             item(key = "shuffle") {
                 ToggleCell(
+                    modifier = morph(spec),
                     icon = R.drawable.ic_shuffle,
                     label = stringResource(R.string.shuffle),
                     value = stringResource(if (np.shuffle) R.string.on else R.string.off),
@@ -167,6 +176,7 @@ fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
             }
             item(key = "repeat") {
                 ToggleCell(
+                    modifier = morph(spec),
                     icon = R.drawable.ic_repeat,
                     label = stringResource(R.string.repeat),
                     value = stringResource(
@@ -183,6 +193,7 @@ fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
             }
             if (np.canLike) item(key = "love") {
                 ToggleCell(
+                    modifier = morph(spec),
                     icon = if (np.liked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
                     label = stringResource(if (np.liked) R.string.loved else R.string.love),
                     value = null,
@@ -204,8 +215,9 @@ private fun ToggleCell(
     onClick: () -> Unit,
     activeTint: Color? = null,
     badge: String? = null,
+    modifier: Modifier = Modifier,
 ) {
-    Cell(onClick = onClick) {
+    Cell(onClick = onClick, modifier = modifier) {
         // On: a filled disc, as the phone's player highlights shuffle and repeat.
         val disc = when {
             !active -> Color.White.copy(alpha = 0.12f)
@@ -248,17 +260,33 @@ private fun ToggleCell(
     }
 }
 
+/**
+ * Wear's list motion for one row: it shrinks and fades as it nears the top or
+ * bottom of the round screen, the way ScalingLazyColumn's rows did, but with
+ * Material 3 for Wear's own curve.
+ */
+private fun TransformingLazyColumnItemScope.morph(spec: TransformationSpec): Modifier = Modifier
+    .transformedHeight(this, spec)
+    .graphicsLayer {
+        val progress = scrollProgress
+        with(spec) {
+            applyContainerTransformation(progress)
+            applyContentTransformation(progress)
+        }
+    }
+
 /** A grouped cell: the phone's settings rows, rounded for a round screen. */
 @Composable
 private fun Cell(
     onClick: () -> Unit,
     dimmed: Boolean = false,
+    modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = if (dimmed) 0.5f else 1f }
             .clip(RoundedCornerShape(22.dp))
@@ -271,26 +299,26 @@ private fun Cell(
 }
 
 @Composable
-private fun Header(text: String) {
+private fun Header(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = WearType.header,
         color = Color.White,
         textAlign = TextAlign.Center,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(bottom = 4.dp),
     )
 }
 
 @Composable
-private fun Hint(text: String) {
+private fun Hint(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = WearType.subtitle,
         color = Secondary,
         textAlign = TextAlign.Center,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 12.dp),
     )
@@ -307,17 +335,19 @@ fun OutputScreen(link: PhoneLink, onDone: () -> Unit) {
     val outputs by link.outputs.collectAsStateWithLifecycle()
     val onWatch by link.watchSpeaker.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
+    val state = rememberTransformingLazyColumnState()
+    val spec = rememberTransformationSpec()
     ScreenScaffold(scrollState = state) { padding ->
-        ScalingLazyColumn(
+        TransformingLazyColumn(
             state = state,
             contentPadding = padding,
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.background(Color.Black),
         ) {
-            item(key = "header") { Header(stringResource(R.string.output)) }
+            item(key = "header") { Header(stringResource(R.string.output), morph(spec)) }
             item(key = "watch") {
                 OutputCell(
+                    modifier = morph(spec),
                     icon = R.drawable.ic_watch,
                     label = stringResource(R.string.this_watch),
                     detail = stringResource(R.string.watch_speaker),
@@ -330,10 +360,11 @@ fun OutputScreen(link: PhoneLink, onDone: () -> Unit) {
             }
             val list = outputs
             if (list == null) {
-                item(key = "loading") { Hint(stringResource(R.string.loading)) }
+                item(key = "loading") { Hint(stringResource(R.string.loading), morph(spec)) }
             } else {
                 items(list, key = { "out-${it.id}" }) { output ->
                     OutputCell(
+                    modifier = morph(spec),
                         icon = when (output.kind) {
                             "PHONE" -> R.drawable.ic_speaker
                             "WIRED", "BLUETOOTH", "USB" -> R.drawable.ic_headphones
@@ -371,8 +402,9 @@ private fun OutputCell(
     detail: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Cell(onClick = onClick) {
+    Cell(onClick = onClick, modifier = modifier) {
         Box(
             Modifier
                 .size(32.dp)

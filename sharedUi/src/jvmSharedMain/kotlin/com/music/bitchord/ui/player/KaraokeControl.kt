@@ -163,10 +163,11 @@ internal fun KaraokeControl(enabled: Boolean = true, onTouch: () -> Unit = {}, h
         else -> stringResource(Res.string.karaoke_stop)
     }
     // Put away, the panel comes back for a reason to stop singing, not for every song.
+    // Once per reason: this runs again each time the mic returns to the screen.
     LaunchedEffect(on, status) {
-        if (on && (status == KaraokeStatus.NotOnThisOutput || status == KaraokeStatus.Failed)) {
-            stemPanelOpen = true
-        }
+        val reason = status.takeIf { on && (it == KaraokeStatus.NotOnThisOutput || it == KaraokeStatus.Failed) }
+        if (reason != null && reason != stemPanelReason) stemPanelOpen = true
+        stemPanelReason = reason
     }
     // Karaoke on, it opens the panel; with the panel open, it stops Karaoke.
     val tap = {
@@ -451,6 +452,9 @@ private class OverAnchor(private val outset: Int) : PopupPositionProvider {
  * away when they come back.
  */
 private var stemPanelOpen by mutableStateOf(true)
+
+/** The reason to stop singing that last brought the panel back; kept here for the same reason. */
+private var stemPanelReason: KaraokeStatus? = null
 
 private val DISC = 34.dp
 private val SLIDER = 132.dp

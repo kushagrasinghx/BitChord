@@ -21,12 +21,15 @@ sealed interface AppRoute {
     data object Sources : AppRoute
     data object ListenTogether : AppRoute
     data object WearOs : AppRoute
+    data object Connect : AppRoute
     data object Equalizer : AppRoute
     data object Replay : AppRoute
     data object History : AppRoute
     data object Discord : AppRoute
     data object Spotify : AppRoute
     data object Downloads : AppRoute
+    /** The Smart Offline rotation — a preview of what would be kept ready. */
+    data object SmartOffline : AppRoute
 
     /** Settings → Backup and Restore → Google Drive backup. */
     data object DriveBackup : AppRoute

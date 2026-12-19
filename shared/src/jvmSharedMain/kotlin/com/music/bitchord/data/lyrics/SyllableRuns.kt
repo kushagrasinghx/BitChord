@@ -70,6 +70,26 @@ internal fun wordsFromRuns(runs: List<TimedRun>, spacingIsExplicit: Boolean = fa
     return words
 }
 
+/**
+ * [this] without the stamps that only close the run before them.
+ *
+ * BetterLyrics-style LRC states both ends of every syllable, so between two
+ * of them sit two stamps with nothing in between, the first one's end and the
+ * next one's start:
+ *
+ * ```
+ * <00:19.29><00:19.29>(Let <00:19.584><00:19.584>eve<00:19.822><00:19.822>ry
+ * ```
+ *
+ * Read one run per stamp, every second run is empty, and [wordsFromRuns] takes
+ * an empty run as the end of a word, so "every" came apart into "eve" and "ry".
+ * The empty run has already done its job by this point: it is the end of the
+ * run before it, which the caller took from the next stamp. Only the last run,
+ * the closing stamp of the line, stays, since there it ends the line's last word.
+ */
+internal fun List<TimedRun>.withoutClosingStamps(): List<TimedRun> =
+    filterIndexed { index, run -> run.raw.isNotEmpty() || index == lastIndex }
+
 /** Scripts written without spaces between words. */
 private fun Char.isUnspacedScript(): Boolean =
     this in '\u3400'..'\u9FFF' || // Han

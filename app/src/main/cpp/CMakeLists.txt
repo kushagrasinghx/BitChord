@@ -104,8 +104,12 @@ set_property(TARGET bitchord_exclusive APPEND PROPERTY LINK_DEPENDS
 # (LGPL-2.1) is built from its pinned release using the source list and
 # config.h it ships for Android (android/jni/libusb.mk). The transport is
 # adapted from Mornye's Rust driver (LGPL-3.0).
+# Two copies of the same release: CMake tries them in order, both checked
+# against the hash. GitHub's release downloads intermittently refuse CI runners
+# (HTTP 618), and a failed fetch fails the whole build.
 FetchContent_Declare(libusb
     URL https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2
+        https://downloads.sourceforge.net/project/libusb/libusb-1.0/libusb-1.0.27/libusb-1.0.27.tar.bz2
     URL_HASH SHA256=ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575)
 FetchContent_MakeAvailable(libusb)
 add_library(bitchord_libusb STATIC
@@ -134,3 +138,19 @@ target_link_options(bitchord_usb PRIVATE
     "-Wl,--version-script,${CMAKE_CURRENT_SOURCE_DIR}/bitperfect/exports.map")
 set_property(TARGET bitchord_usb APPEND PROPERTY LINK_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/bitperfect/exports.map")
+
+# Host/emulator native tests are opt-in so ordinary app builds do not grow a
+# second test executable. The policy header has no libusb dependency.
+option(BCHORD_BUILD_NATIVE_TESTS "Build BitChord native regression tests" OFF)
+if(BCHORD_BUILD_NATIVE_TESTS)
+    enable_testing()
+    add_executable(iso_packet_policy_test tests/iso_packet_policy_test.cpp)
+    target_include_directories(iso_packet_policy_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_options(iso_packet_policy_test PRIVATE -std=c++17 -Wall -Wextra)
+    add_test(NAME iso_packet_policy_test COMMAND iso_packet_policy_test)
+
+    add_executable(usb_stream_test bitperfect/tests/usb_stream_test.cpp)
+    target_include_directories(usb_stream_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/bitperfect)
+    target_compile_options(usb_stream_test PRIVATE -std=c++17 -Wall -Wextra)
+    add_test(NAME usb_stream_test COMMAND usb_stream_test)
+endif()

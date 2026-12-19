@@ -203,6 +203,7 @@
     <string name="spatial_audio">Spatialt ljud</string>
     <string name="spatial_audio_subtitle">Breddar stereospår för en mer immersiv känsla</string>
     <string name="spatial_audio_atmos_subtitle">Pausad för det här spåret — Dolby Atmos är redan spatialt</string>
+    <string name="clear_animated_artwork">Ta bort oskärpa på animerat omslag</string>
     <string name="animated_cover_cellular">Spela animerat omslag över mobilnät</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Dina topplåtar, artister, album och genrer</string>

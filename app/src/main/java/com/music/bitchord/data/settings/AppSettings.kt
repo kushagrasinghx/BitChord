@@ -668,6 +668,8 @@ object AppSettings {
     val animatedCanvas = MutableStateFlow(true)
     val disableArtistVideo = MutableStateFlow(false)
 
+    val clearAnimatedArtwork = MutableStateFlow(false)
+
     /**
      * Whether [animatedCanvas] is allowed to actually stream on a metered
      * connection, as distinct from the switch that turns the feature off
@@ -1324,6 +1326,7 @@ object AppSettings {
         }
         animatedCanvas.value = prefs.getBoolean(KEY_ANIMATED_CANVAS, true)
         disableArtistVideo.value = prefs.getBoolean(KEY_DISABLE_ARTIST_VIDEO, false)
+        clearAnimatedArtwork.value = prefs.getBoolean(KEY_CLEAR_ANIMATED_ARTWORK, false)
         canvasOverCellular.value = prefs.getBoolean(KEY_CANVAS_OVER_CELLULAR, false)
         disableSpotifyCanvas.value = prefs.getBoolean(KEY_DISABLE_SPOTIFY_CANVAS, false)
         spotifyCanvasAutoHide.value = prefs.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, true)
@@ -2050,6 +2053,11 @@ object AppSettings {
         setLyricsSources(LyricsSource.offered.toSet())
         setLyricsSourceOrder(LyricsSource.offered)
         setPrioritizeSyllableSync(false)
+    }
+
+    fun setClearAnimatedArtwork(value: Boolean) {
+        clearAnimatedArtwork.value = value
+        prefs.edit().putBoolean(KEY_CLEAR_ANIMATED_ARTWORK, value).apply()
     }
 
     fun setAnimatedCanvas(value: Boolean) {
@@ -2796,6 +2804,7 @@ object AppSettings {
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
     private const val KEY_ANIMATED_CANVAS = "animated_canvas"
     private const val KEY_DISABLE_ARTIST_VIDEO = "disable_artist_video"
+    private const val KEY_CLEAR_ANIMATED_ARTWORK = "clear_animated_artwork"
     private const val KEY_CANVAS_OVER_CELLULAR = "canvas_over_cellular"
     private const val KEY_DISABLE_SPOTIFY_CANVAS = "disable_spotify_canvas"
     private const val KEY_SPOTIFY_CANVAS_AUTO_HIDE = "spotify_canvas_auto_hide"

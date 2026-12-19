@@ -197,7 +197,12 @@ internal fun rememberAndroidOutputPicker(onOpen: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) onOpen() }
+    ) { granted ->
+        if (granted) {
+            com.music.bitchord.playback.audio.LosslessOutput.refresh()
+            onOpen()
+        }
+    }
     return {
         if (bluetoothNamesAllowed(context)) onOpen() else ask.launch(BLUETOOTH_CONNECT)
     }

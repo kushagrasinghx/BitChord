@@ -1308,6 +1308,9 @@
     <string name="source_downloads_on">ダウンロード可</string>
     <string name="source_downloads_off">ストリーミングのみ</string>
     <string name="lossless_output_permission">Bluetoothコーデックを確認</string>
+    <string name="bt_codec_associate">ヘッドホンを BitChord に関連付ける</string>
+    <string name="bt_codec_associate_detail">アプリを開いたときに BitChord がコーデックを確認できるように、Android でこのデバイスを承認してください。</string>
+    <string name="bt_codec_unavailable">Android から現在のコーデック情報を取得できません。関連付けに失敗した場合は、BitChord を開いたままヘッドホンを再接続してください。</string>
     <string name="lossless_output_permission_detail">付近のデバイスを許可すると、LDACまたはLHDCのヘッドホンでロスレス専用アドオンを使えます</string>
     <string name="cached_songs">キャッシュ済みの曲</string>
     <string name="cached_songs_subtitle">曲キャッシュ内のYouTubeとJioSaavnの曲</string>

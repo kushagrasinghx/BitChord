@@ -29,6 +29,8 @@
       Everything else in the app works without it.
     -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Optional per-headset approval to query an already connected A2DP codec. -->
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
     <!--
       BLUETOOTH_CONNECT's predecessor, granted at install: what reads a paired
       device's class below API 31, so the player can draw a speaker for a

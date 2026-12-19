@@ -1208,6 +1208,9 @@
     <string name="source_downloads_on">다운로드 허용</string>
     <string name="source_downloads_off">스트리밍만</string>
     <string name="lossless_output_permission">블루투스 코덱 확인</string>
+    <string name="bt_codec_associate">헤드폰을 BitChord에 연결</string>
+    <string name="bt_codec_associate_detail">앱을 열 때 BitChord가 코덱을 확인할 수 있도록 Android에서 이 기기를 승인하세요.</string>
+    <string name="bt_codec_unavailable">Android에서 현재 코덱 정보를 제공하지 않았습니다. 연결에 실패하면 BitChord를 열어 둔 상태에서 헤드폰을 다시 연결하세요.</string>
     <string name="lossless_output_permission_denied">근처 기기 권한 꺼짐</string>
     <string name="lossless_output_permission_denied_detail">눌러서 설정을 열고 근처 기기 권한을 허용하세요. 권한 없이는 블루투스 코덱 정보를 읽을 수 없습니다</string>
     <string name="lossless_output_permission_detail">근처 기기 권한을 허용하면 LDAC, LHDC 또는 Samsung UHQ를 지원하는 헤드폰에서 무손실 전용 애드온을 이용할 수 있습니다</string>

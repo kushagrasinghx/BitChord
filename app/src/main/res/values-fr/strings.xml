@@ -1331,6 +1331,9 @@
     <string name="source_downloads_on">Téléchargements autorisés</string>
     <string name="source_downloads_off">Streaming uniquement</string>
     <string name="lossless_output_permission">Vérifier le codec Bluetooth</string>
+    <string name="bt_codec_associate">Associer le casque à BitChord</string>
+    <string name="bt_codec_associate_detail">Autorisez cet appareil dans Android pour que BitChord puisse vérifier son codec à l’ouverture de l’application.</string>
+    <string name="bt_codec_unavailable">Android n’a pas communiqué le codec actuel. Si l’association échoue, reconnectez le casque en gardant BitChord ouvert.</string>
     <string name="lossless_output_permission_detail">Autorisez Appareils à proximité pour qu\'un casque LDAC ou LHDC débloque les modules sans perte</string>
     <string name="cached_songs">Titres en cache</string>
     <string name="cached_songs_subtitle">Titres de YouTube et JioSaavn dans le cache audio</string>

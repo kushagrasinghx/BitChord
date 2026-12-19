@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.playback.audio.bluetooth.BluetoothAudioTracker
+import com.music.bitchord.playback.audio.bluetooth.BluetoothTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,7 +71,11 @@ object LosslessOutput {
     val capable: Boolean get() = _state.value.capable
 
     private var audioManager: AudioManager? = null
-    private var tracker: BluetoothAudioTracker? = null
+    // A codec broadcast may arrive before PlaybackService exists. Keep its
+    // negotiated format for both the source gate and all player lifetimes.
+    private lateinit var tracker: BluetoothAudioTracker
+    internal val bluetoothTelemetry: StateFlow<BluetoothTelemetry> get() = tracker.telemetry
+    internal val associationAddress: StateFlow<String?> get() = tracker.associationAddress
 
     private val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refresh()
@@ -78,26 +83,22 @@ object LosslessOutput {
     }
 
     fun init(context: Context) {
-        if (audioManager != null) return
+        if (::tracker.isInitialized) return
         val app = context.applicationContext
-        val manager = app.getSystemService(AudioManager::class.java) ?: return
-        audioManager = manager
-        manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
-        // Its own tracker rather than the playback service's: the gate has to
-        // be right on the sources screen with nothing playing, when that one
-        // is not running.
-        val bluetooth = BluetoothAudioTracker(app).also { it.start() }
-        tracker = bluetooth
+        audioManager = app.getSystemService(AudioManager::class.java)
+        tracker = BluetoothAudioTracker(app)
+        audioManager?.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        tracker.start()
         // Made here, not as a field: plain-JVM tests read [capable] through
         // the source registry, and have no main dispatcher to build one on.
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-            .launch { bluetooth.telemetry.collect { recompute() } }
+            .launch { bluetoothTelemetry.collect { recompute() } }
         recompute()
     }
 
     /** Asks Bluetooth again — after the Nearby devices permission is granted, say. */
     fun refresh() {
-        tracker?.refreshCurrentDevice()
+        tracker.refreshCurrentDevice()
         recompute()
     }
 
@@ -106,8 +107,7 @@ object LosslessOutput {
             .filter { it.isSink }
             .map { it.type }
             .toSet()
-        val telemetry = tracker?.telemetry?.value
-        val named = telemetry?.takeIf { it.hasNamedCodec }
+        val named = bluetoothTelemetry.value.takeIf { it.hasNamedCodec }
         @Suppress("DEPRECATION")
         val bluetoothActive = audioManager?.isBluetoothA2dpOn == true
         val next = decide(

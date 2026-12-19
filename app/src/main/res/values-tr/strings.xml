@@ -1287,6 +1287,9 @@
     <string name="source_downloads_on">İndirmeye izin veriliyor</string>
     <string name="source_downloads_off">Yalnızca akış</string>
     <string name="lossless_output_permission">Bluetooth kodeğini kontrol et</string>
+    <string name="bt_codec_associate">Kulaklığı BitChord ile ilişkilendir</string>
+    <string name="bt_codec_associate_detail">Uygulamayı açtığınızda BitChord’un ses kodeğini kontrol edebilmesi için Android’de bu cihazı onaylayın.</string>
+    <string name="bt_codec_unavailable">Android geçerli kodeği bildirmedi. İlişkilendirme başarısız olursa BitChord açıkken kulaklığı yeniden bağlayın.</string>
     <string name="lossless_output_permission_detail">LDAC veya LHDC kulaklıkların kayıpsız eklentileri açabilmesi için Yakındaki cihazlar iznini verin</string>
     <string name="cached_songs">Önbellekteki şarkılar</string>
     <string name="cached_songs_subtitle">Şarkı önbelleğindeki YouTube ve JioSaavn şarkıları</string>

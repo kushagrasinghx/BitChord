@@ -1308,6 +1308,9 @@
     <string name="source_downloads_on">Downloads allowed</string>
     <string name="source_downloads_off">Streaming only</string>
     <string name="lossless_output_permission">Check Bluetooth codec</string>
+    <string name="bt_codec_associate">Link headphones to BitChord</string>
+    <string name="bt_codec_associate_detail">Approve this device in Android so BitChord can check its codec when you open the app.</string>
+    <string name="bt_codec_unavailable">Android hasn’t shared the current codec. If linking fails, reconnect the headphones while BitChord is open.</string>
     <string name="lossless_output_permission_denied">Nearby devices permission is off</string>
     <string name="lossless_output_permission_denied_detail">Tap to open Settings and allow Nearby devices — without it we can’t read your Bluetooth codec</string>
     <string name="lossless_output_permission_detail">Allow Nearby devices so LDAC, LHDC or Samsung UHQ headphones can unlock lossless-only addons</string>

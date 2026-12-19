@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.BluetoothCodecLink
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -290,14 +291,12 @@ fun SourcesScreen(
                 row(addons.size + index + 1, config, null)
             }
 
-            // The one shut-out an addon can't tell apart from "not lossless":
-            // headphones on LDAC, LHDC or SSC UHQ whose codec Android won't name without
-            // the Nearby devices permission. Offered only then, and only from
-            // here, where the reason for asking is on screen.
+            // Some phones additionally require per-device approval for a codec query.
             val waiting = configs.any { it.enabled && it.awaitsLosslessOutput }
             if (waiting && losslessOutput.bluetoothCodecUnknown) {
                 RowDivider()
                 BluetoothCodecPermissionRow()
+                BluetoothCodecLink(Modifier.padding(horizontal = ROW_INSET))
             }
             // Headphones that offer a codec that would pass but are using
             // another — they picked it themselves when they connected. Only the

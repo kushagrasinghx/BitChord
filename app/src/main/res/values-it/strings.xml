@@ -1269,6 +1269,9 @@
     <string name="source_downloads_on">Download consentiti</string>
     <string name="source_downloads_off">Solo streaming</string>
     <string name="lossless_output_permission">Controlla codec Bluetooth</string>
+    <string name="bt_codec_associate">Collega le cuffie a BitChord</string>
+    <string name="bt_codec_associate_detail">Autorizza questo dispositivo in Android per consentire a BitChord di verificarne il codec all’apertura dell’app.</string>
+    <string name="bt_codec_unavailable">Android non ha comunicato il codec in uso. Se l’associazione non riesce, riconnetti le cuffie tenendo aperta l’app BitChord.</string>
     <string name="lossless_output_permission_detail">Consenti Dispositivi nelle vicinanze perché le cuffie LDAC o LHDC sblocchino i componenti lossless</string>
     <string name="cached_songs">Brani in cache</string>
     <string name="cached_songs_subtitle">Brani di YouTube e JioSaavn nella cache dei brani</string>

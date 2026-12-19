@@ -1330,6 +1330,9 @@
     <string name="source_downloads_on">Downloads erlaubt</string>
     <string name="source_downloads_off">Nur Streaming</string>
     <string name="lossless_output_permission">Bluetooth-Codec prüfen</string>
+    <string name="bt_codec_associate">Kopfhörer mit BitChord verknüpfen</string>
+    <string name="bt_codec_associate_detail">Bestätige dieses Gerät in Android, damit BitChord beim Öffnen der App den Codec prüfen kann.</string>
+    <string name="bt_codec_unavailable">Android hat den aktuellen Codec nicht mitgeteilt. Falls die Verknüpfung fehlschlägt, verbinde die Kopfhörer erneut, während BitChord geöffnet ist.</string>
     <string name="lossless_output_permission_detail">Geräte in der Nähe erlauben, damit LDAC- oder LHDC-Kopfhörer Lossless-Addons freischalten</string>
     <string name="cached_songs">Zwischengespeicherte Songs</string>
     <string name="cached_songs_subtitle">Songs von YouTube und JioSaavn im Song-Cache</string>

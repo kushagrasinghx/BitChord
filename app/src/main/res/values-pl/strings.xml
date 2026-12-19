@@ -1370,6 +1370,9 @@
     <string name="source_downloads_on">Pobieranie dozwolone</string>
     <string name="source_downloads_off">Tylko streaming</string>
     <string name="lossless_output_permission">Sprawdź kodek Bluetooth</string>
+    <string name="bt_codec_associate">Powiąż słuchawki z BitChord</string>
+    <string name="bt_codec_associate_detail">Zatwierdź to urządzenie w systemie Android, aby BitChord mógł sprawdzić jego kodek przy otwieraniu aplikacji.</string>
+    <string name="bt_codec_unavailable">Android nie udostępnił informacji o bieżącym kodeku. Jeśli powiązanie się nie powiedzie, połącz słuchawki ponownie przy otwartej aplikacji BitChord.</string>
     <string name="lossless_output_permission_detail">Zezwól na Urządzenia w pobliżu, by słuchawki LDAC lub LHDC odblokowały dodatki bezstratne</string>
     <string name="cached_songs">Utwory w pamięci podręcznej</string>
     <string name="cached_songs_subtitle">Utwory z YouTube i JioSaavn w pamięci podręcznej utworów</string>

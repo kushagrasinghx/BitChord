@@ -1330,6 +1330,9 @@
     <string name="source_downloads_on">डाउनलोड की अनुमति है</string>
     <string name="source_downloads_off">सिर्फ़ स्ट्रीमिंग</string>
     <string name="lossless_output_permission">Bluetooth कोडेक जाँचें</string>
+    <string name="bt_codec_associate">हेडफ़ोन को BitChord से लिंक करें</string>
+    <string name="bt_codec_associate_detail">Android में इस डिवाइस को मंज़ूरी दें ताकि ऐप खोलते समय BitChord इसका कोडेक जाँच सके।</string>
+    <string name="bt_codec_unavailable">Android ने मौजूदा कोडेक की जानकारी नहीं दी है। अगर लिंक न हो पाए, तो BitChord खुला रखकर हेडफ़ोन फिर से कनेक्ट करें।</string>
     <string name="lossless_output_permission_detail">आस-पास के डिवाइस की अनुमति दें ताकि LDAC या LHDC हेडफ़ोन लॉसलेस ऐड-ऑन खोल सकें</string>
     <string name="cached_songs">कैश किए गए गाने</string>
     <string name="cached_songs_subtitle">सॉन्ग कैश में YouTube और JioSaavn के गाने</string>

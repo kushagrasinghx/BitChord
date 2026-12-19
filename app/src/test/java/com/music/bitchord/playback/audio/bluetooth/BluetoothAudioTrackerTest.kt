@@ -10,6 +10,12 @@
 
 package com.music.bitchord.playback.audio.bluetooth
 
+import android.media.AudioDeviceInfo
+import com.music.bitchord.data.settings.OutputPcmMode
+import com.music.bitchord.playback.AudioOutputPolicy
+import com.music.bitchord.playback.AudioRouting
+import com.music.bitchord.playback.audio.LosslessOutput
+import java.lang.reflect.InvocationTargetException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +23,90 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BluetoothAudioTrackerTest {
+
+    private val buds = "realme Buds Air 7 Pro"
+    private val lhdc = BluetoothTelemetry(
+        isConnected = true,
+        deviceName = buds,
+        codecName = "LHDC V5",
+        sampleRateHz = 96_000,
+        bitDepth = 24,
+        isAuthoritative = true,
+    )
+
+    private fun assertOutput(session: CodecSession, expected: Boolean) {
+        val report = session.telemetry.value
+        val gate = LosslessOutput.decide(
+            setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP),
+            report.codecName.takeIf { report.hasNamedCodec },
+            report.sampleRateHz,
+        )
+        assertEquals(expected, gate.capable)
+        assertEquals(
+            expected,
+            AudioOutputPolicy.shouldUseFloatOutput(
+                OutputPcmMode.FLOAT_32, AudioRouting.Kind.BLUETOOTH,
+                advertisesPcmFloat = false,
+                bluetoothCodecBitDepth = report.bitDepth.takeIf { report.isConnected && report.isAuthoritative },
+            ),
+        )
+    }
+
+    @Test
+    fun alreadyConnectedBudsEnableFloatAndAddonsAsSoonAsTheProfileIsReady() {
+        val session = CodecSession()
+        assertTrue(session.onQuery("A", buds, Result.success(null), lastAttempt = false))
+        assertNull(session.associationAddress.value)
+        assertOutput(session, false)
+        assertFalse(session.onQuery("A", buds, Result.success(lhdc), lastAttempt = false))
+        assertOutput(session, true)
+    }
+
+    @Test
+    fun deniedQueryOffersAssociationForThatDeviceAndRefreshesWithoutReconnect() {
+        val session = CodecSession()
+        val denied = InvocationTargetException(SecurityException())
+        assertFalse(session.onQuery("A", buds, Result.failure(denied), lastAttempt = false))
+        assertEquals("A", session.associationAddress.value)
+        assertOutput(session, false)
+        session.onQuery("A", buds, Result.success(lhdc), lastAttempt = false)
+        assertNull(session.associationAddress.value)
+        assertOutput(session, true)
+    }
+
+    @Test
+    fun repeatedNullIsBoundedAndNeverGuessesLhdcFromTheHeadsetName() {
+        val session = CodecSession()
+        assertFalse(session.onQuery("A", buds, Result.success(null), lastAttempt = true))
+        assertEquals("A", session.associationAddress.value)
+        assertOutput(session, false)
+        session.clear()
+        assertNull(session.associationAddress.value)
+    }
+
+    @Test
+    fun broadcastSurvivesAnUnreadableRefreshButNotADeviceSwitchOrDisconnect() {
+        val session = CodecSession()
+        session.confirm("A", lhdc)
+        session.onQuery("A", buds, Result.failure(SecurityException()), lastAttempt = false)
+        assertNull(session.associationAddress.value)
+        assertOutput(session, true)
+        session.onQuery("B", buds, Result.success(null), lastAttempt = false)
+        assertOutput(session, false)
+        session.confirm("B", lhdc)
+        session.clear()
+        session.onQuery("B", buds, Result.success(null), lastAttempt = false)
+        assertOutput(session, false)
+    }
+
+    @Test
+    fun realCodecDowngradeReplacesTheEarlierHiResReport() {
+        val session = CodecSession()
+        session.confirm("A", lhdc)
+        val aac = lhdc.copy(codecName = "AAC", sampleRateHz = 48_000, bitDepth = 16)
+        session.onQuery("A", buds, Result.success(aac), lastAttempt = false)
+        assertOutput(session, false)
+    }
 
     @Test
     fun mapCodecTypeHandlesAllStandardAndVendorTypes() {

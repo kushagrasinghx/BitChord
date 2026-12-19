@@ -1335,6 +1335,9 @@
     <string name="source_downloads_on">Downloads permitidos</string>
     <string name="source_downloads_off">Somente streaming</string>
     <string name="lossless_output_permission">Verificar codec Bluetooth</string>
+    <string name="bt_codec_associate">Vincular fones de ouvido ao BitChord</string>
+    <string name="bt_codec_associate_detail">Autorize este dispositivo no Android para que o BitChord possa verificar o codec ao abrir o app.</string>
+    <string name="bt_codec_unavailable">O Android não informou o codec atual. Se a vinculação falhar, reconecte os fones de ouvido com o BitChord aberto.</string>
     <string name="lossless_output_permission_detail">Permita Dispositivos por perto para que fones LDAC ou LHDC liberem os complementos sem perdas</string>
     <string name="cached_songs">Músicas em cache</string>
     <string name="cached_songs_subtitle">Músicas do YouTube e JioSaavn no cache de músicas</string>

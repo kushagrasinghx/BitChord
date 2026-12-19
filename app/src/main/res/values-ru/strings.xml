@@ -1362,6 +1362,9 @@
     <string name="source_downloads_on">Загрузки разрешены</string>
     <string name="source_downloads_off">Только стриминг</string>
     <string name="lossless_output_permission">Проверить Bluetooth-кодек</string>
+    <string name="bt_codec_associate">Связать наушники с BitChord</string>
+    <string name="bt_codec_associate_detail">Подтвердите устройство в Android, чтобы BitChord мог проверить его кодек при открытии приложения.</string>
+    <string name="bt_codec_unavailable">Android не сообщил, какой кодек используется. Если привязать наушники не удаётся, подключите их заново, оставив BitChord открытым.</string>
     <string name="lossless_output_permission_detail">Разрешите доступ к устройствам поблизости, чтобы наушники LDAC или LHDC открыли аддоны без потерь</string>
     <string name="cached_songs">Кэшированные треки</string>
     <string name="cached_songs_subtitle">Треки из YouTube и JioSaavn в кэше треков</string>

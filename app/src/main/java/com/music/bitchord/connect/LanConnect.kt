@@ -380,7 +380,11 @@ object LanConnect {
         if (server != null) return
         _enabled.value = true
         scope.launch {
-            val started = listOf(ConnectProtocol.DEFAULT_PORT, 0).firstNotNullOfOrNull { candidate ->
+            // Dev and the regular app can run together. CIO binds asynchronously,
+            // so a conflict can escape start() before the fallback is reached.
+            // Let Android allocate Dev's port and advertise it through NSD below.
+            val ports = if (BuildConfig.FLAVOR == "dev") listOf(0) else listOf(ConnectProtocol.DEFAULT_PORT, 0)
+            val started = ports.firstNotNullOfOrNull { candidate ->
                 runCatching {
                     embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
                         install(WebSockets) {

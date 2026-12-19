@@ -1304,6 +1304,9 @@
     <string name="source_needs_lossless_bt_unknown">需要無損輸出 · 無法識別正在使用的藍芽編解碼器</string>
     <string name="source_downloads_off">僅限線上播放</string>
     <string name="lossless_output_permission">檢查藍芽編解碼器</string>
+    <string name="bt_codec_associate">將耳機連結至 BitChord</string>
+    <string name="bt_codec_associate_detail">請在 Android 中核准此裝置，讓 BitChord 在您開啟應用程式時檢查其編解碼器。</string>
+    <string name="bt_codec_unavailable">Android 尚未提供目前的編解碼器資訊。如果連結失敗，請在 BitChord 開啟時重新連接耳機。</string>
     <string name="lossless_output_permission_detail">允許“附近的裝置”許可權，LDAC 或 LHDC 耳機即可解鎖僅限無損的外掛</string>
     <string name="cached_songs">已快取的歌曲</string>
     <string name="cached_songs_subtitle">歌曲快取中的 YouTube 和 JioSaavn 歌曲</string>

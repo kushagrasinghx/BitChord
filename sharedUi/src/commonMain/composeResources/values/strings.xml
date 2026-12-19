@@ -158,6 +158,7 @@
     <string name="waiting">waiting</string>
     <string name="widget_next">Next</string>
     <string name="widget_previous">Previous</string>
+    <string name="playback_speed_label">Playback speed, %1$s</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

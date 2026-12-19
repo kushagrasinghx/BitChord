@@ -138,6 +138,7 @@
     <string name="waiting">oczekiwanie</string>
     <string name="widget_next">Dalej</string>
     <string name="widget_previous">Poprzedni</string>
+    <string name="playback_speed_label">Prędkość odtwarzania, %1$s</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

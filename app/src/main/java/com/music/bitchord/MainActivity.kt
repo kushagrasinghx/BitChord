@@ -211,6 +211,9 @@ import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
 import com.music.bitchord.ui.screens.SpotifyLibraryScreen
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.bitchord.playback.ShowSpeedStore
+import com.music.bitchord.playback.podcast.nextSpeed
+import com.music.bitchord.playback.podcast.showKey
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
@@ -2695,6 +2698,14 @@ private fun BitChordApp(
                         it.memberId == playback.startedBy
                     }?.displayName?.takeIf(String::isNotBlank)
             }
+        val nowSpeed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
+        val castState by CastController.state.collectAsStateWithLifecycle()
+        val bitPerfectOut by BitPerfectOutput.ready.collectAsStateWithLifecycle()
+        // Episodes only, and only where a speed is heard: not in a party (one speed
+        // for everyone), on Cast or bit-perfect output (both ignore the setting).
+        val episodeSpeed = nowSpeed.takeIf {
+            displayedSong.isPodcast && !partyState.inParty && !castState.casting && !bitPerfectOut
+        }
         NowPlayingScreen(
             song = displayedSong,
             playedBy = playedBy,
@@ -2716,6 +2727,14 @@ private fun BitChordApp(
             },
             onNext = { controller?.seekToNextMediaItem() },
             onPrevious = { controller?.seekToPrevious() },
+            episodeSpeed = episodeSpeed,
+            onCycleSpeed = {
+                showKey(displayedSong.artist)?.let { show ->
+                    val next = nextSpeed(AppSettings.playbackSpeed.value)
+                    ShowSpeedStore.set(show, next)
+                    AppSettings.applyItemSpeed(next)
+                }
+            },
             previousRestarts = {
                 controller?.let {
                     it.currentPosition > it.maxSeekToPreviousPosition || !it.hasPreviousMediaItem()

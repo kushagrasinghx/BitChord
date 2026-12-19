@@ -482,7 +482,14 @@ object AppSettings {
      */
     val equalizerPreset = MutableStateFlow(EqualizerPreset.FLAT)
 
+    /**
+     * The speed playing now, which every player and the car read: [musicSpeed]
+     * for music, a show's own speed for a podcast episode ([applyItemSpeed]).
+     */
     val playbackSpeed = MutableStateFlow(1.0f)
+
+    /** The saved speed music plays at; an episode's speed never lands here. */
+    val musicSpeed = MutableStateFlow(1.0f)
 
     /** Karaoke is on. For this session only: it starts off at every launch. */
     val karaokeEnabled = MutableStateFlow(false)
@@ -1256,7 +1263,8 @@ object AppSettings {
         equalizerBalance.value = prefs.getFloat(KEY_EQ_BALANCE, 0f).coerceIn(-1f, 1f)
         equalizerBands.value = readEqualizerBands()
         equalizerPreset.value = EqualizerPreset.matching(equalizerBands.value)
-        playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)
+        musicSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)
+        playbackSpeed.value = musicSpeed.value
         karaokeMix.value = com.music.bitchord.ui.player.KaraokeMix(
             vocals = prefs.getFloat(KEY_KARAOKE_LEVEL, 0.2f).coerceIn(0f, 1f),
             drums = prefs.getFloat(KEY_KARAOKE_DRUMS, 1f).coerceIn(0f, 1f),
@@ -1733,8 +1741,14 @@ object AppSettings {
     }
 
     fun setPlaybackSpeed(value: Float) {
+        musicSpeed.value = value
         playbackSpeed.value = value
         prefs.edit().putFloat(KEY_SPEED, value).apply()
+    }
+
+    /** The speed for the item now playing, for this session only: never saved as [musicSpeed]. */
+    fun applyItemSpeed(value: Float) {
+        playbackSpeed.value = value
     }
 
     fun setShowNerdStats(value: Boolean) {

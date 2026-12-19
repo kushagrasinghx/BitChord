@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -731,6 +732,42 @@ internal fun TransportRow(
         )
     }
 }
+
+/**
+ * An episode's speed, in the quality badge's place under the scrubber: the
+ * transport row already holds five controls for an episode. A tap steps to the
+ * next speed; the label says the speed now.
+ */
+@Composable
+internal fun EpisodeSpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
+    val text = speedText(speed)
+    val label = stringResource(Res.string.playback_speed_label, text)
+    Box(
+        modifier = modifier
+            // Its own size, not the time row's: that row is a line of text high.
+            .requiredSize(width = 64.dp, height = 48.dp)
+            .clickable(onClickLabel = label, role = Role.Button) {
+                haptics.play(Haptic.Tap)
+                onClick()
+            }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = chromeWhite(0.9f),
+            modifier = Modifier
+                .border(1.dp, chromeWhite(0.5f), RoundedCornerShape(percent = 50))
+                .padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
+/** "1×", "1.5×", "1.75×": a whole speed without its ".0". */
+internal fun speedText(speed: Float): String = speed.toString().removeSuffix(".0") + "×"
 
 /** ThinSlider's fixed touch target at the volume bar's size: 10dp + 22dp. */
 internal val VOLUME_ROW_HEIGHT = 32.dp

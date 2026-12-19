@@ -58,6 +58,20 @@ if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -y && apt-get install -y caddy
 fi
+# Caddy 2.10+ offers the post-quantum X25519MLKEM768 key exchange to Cloudflare.
+# An install older than that is upgraded once; newer ones are left alone.
+caddy_before_2_10() {
+  [ "$(printf '%s\n' 2.10 "$(caddy version | awk '{print $1}' | tr -d v)" | sort -V | head -n1)" != 2.10 ]
+}
+if caddy_before_2_10; then
+  # Never fatal: the server is already rebuilt and restarted above, and an old
+  # Caddy still serves. confold keeps this script's Caddyfile; without it dpkg
+  # asks which copy to keep and fails on a deploy with no terminal.
+  apt-get update -y && apt-get install -y --only-upgrade -o Dpkg::Options::=--force-confold caddy || true
+  if caddy_before_2_10; then
+    echo "WARNING: Caddy $(caddy version | awk '{print $1}') is older than 2.10, so the post-quantum key exchange is off. Upgrade it from Caddy's apt repository." >&2
+  fi
+fi
 sed "s/{\$DOMAIN}/$DOMAIN/" "$BACKEND_DIR/deploy/Caddyfile" > /tmp/Caddyfile
 if ! cmp -s /tmp/Caddyfile /etc/caddy/Caddyfile; then
   mv /tmp/Caddyfile /etc/caddy/Caddyfile

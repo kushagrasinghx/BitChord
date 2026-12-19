@@ -138,6 +138,9 @@
     <string name="waiting">đang chờ</string>
     <string name="widget_next">Tiếp theo</string>
     <string name="widget_previous">Trước</string>
+    <string name="continue_listening">Nghe tiếp</string>
+    <string name="episode_played">Đã phát</string>
+    <string name="episode_time_left">Còn %1$s</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

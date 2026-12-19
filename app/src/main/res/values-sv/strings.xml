@@ -1198,6 +1198,9 @@
     <string name="cached_song_partial">Delvis</string>
     <string name="remove_from_cache">Ta bort från cache</string>
     <string name="remove_from_history">Ta bort från historik</string>
+    <string name="continue_listening">Fortsätt lyssna</string>
+    <string name="podcast_mark_played">Markera som spelad</string>
+    <string name="podcast_mark_unplayed">Markera som ospelad</string>
     <string name="remove_from_history_failed">Kunde inte ta bort från historik</string>
     <string name="cached_song_remove">Ta bort</string>
     <string name="removed_from_cache">Borttagen från låtcachen</string>

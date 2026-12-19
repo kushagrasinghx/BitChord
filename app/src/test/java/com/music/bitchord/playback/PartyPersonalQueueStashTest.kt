@@ -51,6 +51,16 @@ class PartyPersonalQueueStashTest {
     }
 
     @Test
+    fun `an episode is still an episode after the party`() {
+        val songs = listOf(
+            Song(videoId = "ep", title = "Episode", artist = "Show", thumbnailUrl = null, isPodcast = true),
+            Song(videoId = "vid", title = "Song", artist = "Artist", thumbnailUrl = null),
+        )
+        PartyPersonalQueueStash.stash(songs, index = 0, positionMs = 0L, wasPlaying = false)
+        assertEquals(listOf(true, false), PartyPersonalQueueStash.load()!!.songs.map { it.isPodcast })
+    }
+
+    @Test
     fun testClearRemovesStash() {
         val songs = listOf(
             Song(videoId = "vid1", title = "Song 1", artist = "Artist 1", thumbnailUrl = null),

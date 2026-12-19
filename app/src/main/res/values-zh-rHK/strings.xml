@@ -1387,6 +1387,9 @@
     <string name="replay_period_yearly">每年</string>
     <string name="replay_period_lifetime">全部</string>
     <string name="remove_from_history">從歷史記錄中移除</string>
+    <string name="continue_listening">繼續收聽</string>
+    <string name="podcast_mark_played">標示為已播放</string>
+    <string name="podcast_mark_unplayed">標示為未播放</string>
     <string name="remove_from_history_failed">無法從歷史記錄中移除</string>
     <string name="onboarding_title">數百萬首歌曲，在 BitChord 上暢聽</string>
     <string name="onboarding_name_prompt">我們該怎麼稱呼你？</string>

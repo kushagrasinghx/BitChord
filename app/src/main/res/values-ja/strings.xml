@@ -1443,6 +1443,9 @@
     <string name="progressive_blur">段階的なぼかし</string>
     <string name="glass_performance">ガラスのパフォーマンス向上</string>
     <string name="remove_from_history">履歴から削除</string>
+    <string name="continue_listening">続きを聴く</string>
+    <string name="podcast_mark_played">再生済みにする</string>
+    <string name="podcast_mark_unplayed">未再生にする</string>
     <string name="remove_from_history_failed">履歴から削除できませんでした</string>
     <string name="addon_blocked_title">この曲は再生できません</string>
     <string name="addon_blocked_quality">%1$sの音質は%2$sに設定されています。%3$sの曲はロスレスでのみ再生されます。この曲を再生するには、設定 → 音質で変更してください。</string>

@@ -43,6 +43,9 @@ data class HomeLayout(
         /** Home's Top Picks for You row. */
         const val TOP_PICKS = "top_picks"
 
+        /** Continue listening: started podcast episodes, after Top Picks. */
+        const val CONTINUE_LISTENING = "continue_listening"
+
         /** Find Your Mood, the lead row of moods. */
         const val FIND_YOUR_MOOD = "find_your_mood"
 

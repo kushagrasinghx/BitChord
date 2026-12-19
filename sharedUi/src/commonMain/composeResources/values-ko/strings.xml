@@ -141,6 +141,9 @@
     <string name="waiting">대기 중</string>
     <string name="widget_next">다음</string>
     <string name="widget_previous">이전</string>
+    <string name="continue_listening">이어서 듣기</string>
+    <string name="episode_played">재생함</string>
+    <string name="episode_time_left">%1$s 남음</string>
     <string name="wired_headphones">유선 헤드폰</string>
     <string name="usb_audio">USB 오디오</string>
     <string name="hdmi_output">HDMI</string>

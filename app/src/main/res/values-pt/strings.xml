@@ -1470,6 +1470,9 @@
     <string name="progressive_blur">Desfoque progressivo</string>
     <string name="glass_performance">Melhor desempenho do vidro</string>
     <string name="remove_from_history">Remover do histórico</string>
+    <string name="continue_listening">Continuar ouvindo</string>
+    <string name="podcast_mark_played">Marcar como reproduzido</string>
+    <string name="podcast_mark_unplayed">Marcar como não reproduzido</string>
     <string name="remove_from_history_failed">Não foi possível remover do histórico</string>
     <string name="addon_blocked_title">Não é possível tocar esta música</string>
     <string name="addon_blocked_quality">A qualidade de áudio em %1$s está definida como %2$s. As músicas de %3$s só tocam em Sem perdas — altere em Configurações → Qualidade de áudio para tocar esta.</string>

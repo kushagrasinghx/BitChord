@@ -211,6 +211,8 @@ import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
 import com.music.bitchord.ui.screens.SpotifyLibraryScreen
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.bitchord.playback.EpisodeProgressStore
+import com.music.bitchord.playback.podcast.continueListening
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
@@ -762,6 +764,8 @@ private fun BitChordApp(
     var menuFromQueue by remember { mutableStateOf(false) }
     /** Whether the track menu was opened from the History screen. */
     var menuFromHistory by remember { mutableStateOf(false) }
+    val continueEpisodes = rememberContinueListening()
+    val continueTitle = stringResource(R.string.continue_listening)
     /**
      * The row or card that was held to open the track menu, or null when it
      * was opened any other way. Non-null lifts that item into
@@ -3668,6 +3672,9 @@ private fun BitChordApp(
                                         }
                                     },
                                     onItemLongPress = onShelfLongPress,
+                                    continueListening = continueEpisodes,
+                                    onContinueClick = { playRadio(it, QueueSource(continueTitle, PlaybackSourceType.HOME)) },
+                                    onContinueLongPress = openSongMenu,
                                     onRetry = {
                                         selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
                                     },
@@ -3974,6 +3981,11 @@ private fun BitChordApp(
                                     onNewPlaylist = { creatingPlaylist = true },
                                     onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
                                     onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
+                                    continueListening = continueEpisodes,
+                                    onContinueClick = { playRadio(it, QueueSource(continueTitle, PlaybackSourceType.HOME)) },
+                                    onContinueLongPress = openSongMenu,
+                                    currentSong = player.song,
+                                    isPlaying = player.isPlaying,
                                     replay = {
                                         LibraryReplayEntry(
                                             cards = replayCards,
@@ -4860,6 +4872,19 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                // Played or not, from this device's own record. Not for the episode
+                // playing now: its next save recomputes "played" from where it is.
+                onMarkPlayed = {
+                    songActions = null
+                    EpisodeProgressStore.markPlayed(song.videoId)
+                }.takeIf {
+                    song.isPodcast && EpisodeProgressStore.get(song.videoId)?.played != true &&
+                        player.song?.videoId != song.videoId
+                },
+                onMarkUnplayed = {
+                    songActions = null
+                    EpisodeProgressStore.clear(song.videoId)
+                }.takeIf { song.isPodcast && EpisodeProgressStore.get(song.videoId)?.played == true },
                 onRemoveFromHistory = song.feedbackToken?.takeIf { menuFromHistory }?.let { token ->
                     {
                         songActions = null
@@ -6984,15 +7009,17 @@ private fun HomeLayoutEditorHost(
     // Titles here are only ever seen in the editor, so they use the app's
     // language even when YouTube names a shelf in another.
     val topPicksTitle = stringResource(R.string.home_section_top_picks)
+    val continueTitle = stringResource(R.string.continue_listening)
     val moodsTitle = stringResource(R.string.find_your_mood)
     val recentsTitle = stringResource(R.string.shelf_recents)
     val speedDialTitle = stringResource(R.string.speed_dial)
     // Read here rather than passed in, to keep [BitChordApp] under its size limit.
     val speedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
+    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, continueTitle, moodsTitle, recentsTitle, speedDialTitle) {
         homeSectionsFor(
             state = state,
             topPicksTitle = topPicksTitle,
+            continueTitle = continueTitle,
             moodsTitle = moodsTitle,
             recentsTitle = recentsTitle,
             includeTopPicks = includeTopPicks,
@@ -7011,9 +7038,21 @@ private fun HomeLayoutEditorHost(
  * method-size limit; the editor only ever needs the keys and readable titles,
  * not the row contents.
  */
+/** Continue listening's episodes, from this device's progress, as playable episodes. */
+@Composable
+private fun rememberContinueListening(): List<Song> {
+    val all by EpisodeProgressStore.changes.collectAsStateWithLifecycle()
+    return remember(all) {
+        continueListening(all).map { (id, p) ->
+            Song(videoId = id, title = p.title.orEmpty(), artist = p.show.orEmpty(), thumbnailUrl = p.artworkUrl, isPodcast = true)
+        }
+    }
+}
+
 private fun homeSectionsFor(
     state: UiState<List<HomeShelf>>,
     topPicksTitle: String,
+    continueTitle: String,
     moodsTitle: String,
     recentsTitle: String,
     includeTopPicks: Boolean,
@@ -7025,6 +7064,8 @@ private fun homeSectionsFor(
     speedDialTitle: String? = null,
 ): List<HomeSectionPref> = buildList {
     if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
+    // Listed even while empty, so it can be placed or hidden ahead of time.
+    add(HomeSectionPref(HomeLayout.CONTINUE_LISTENING, continueTitle))
     val shelves = (state as? UiState.Success)?.data.orEmpty()
     val speedDialShelf = speedDialTitle?.let {
         shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }

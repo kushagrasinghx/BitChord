@@ -755,6 +755,9 @@ private const val EXTRA_IS_VIDEO = "bitchord.isVideo"
 private const val EXTRA_VIDEO_ORIGIN = "bitchord.isVideoOrigin"
 private const val EXTRA_IS_PODCAST = "bitchord.isPodcast"
 
+/** [Song.isPodcast] without building the song, for code that asks on every tick. */
+internal val MediaItem.isPodcast: Boolean get() = mediaMetadata.extras?.getBoolean(EXTRA_IS_PODCAST) == true
+
 /** Set only on the replacement item produced by [QualityUpgrade]. */
 const val EXTRA_QUALITY_UPGRADED = "bitchord.qualityUpgraded"
 

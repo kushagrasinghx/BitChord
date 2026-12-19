@@ -1,0 +1,41 @@
+{
+  "continue": [
+    {
+      "name": "started episodes with a snapshot, newest first; others left off",
+      "limit": 20,
+      "all": {
+        "old": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 1, "title": "Old", "show": "Show", "artworkUrl": "a" },
+        "new": { "positionMs": 60000, "durationMs": 3600000, "played": false, "updatedAt": 3, "title": "New", "show": "Show" },
+        "played": { "positionMs": 3590000, "durationMs": 3600000, "played": true, "updatedAt": 4, "title": "Played" },
+        "barely": { "positionMs": 14999, "durationMs": 3600000, "played": false, "updatedAt": 5, "title": "Barely" },
+        "unknownDuration": { "positionMs": 900000, "durationMs": 0, "played": false, "updatedAt": 6, "title": "Unknown" },
+        "noSnapshot": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 7 }
+      },
+      "expected": ["new", "old"]
+    },
+    {
+      "name": "stops at the limit",
+      "limit": 2,
+      "all": {
+        "a": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 1, "title": "A" },
+        "b": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 2, "title": "B" },
+        "c": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 3, "title": "C" }
+      },
+      "expected": ["c", "b"]
+    }
+  ],
+  "advance": [
+    {
+      "name": "a save keeps the snapshot",
+      "before": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 1, "title": "T", "show": "S", "artworkUrl": "a" },
+      "positionMs": 960000, "durationMs": 3600000, "now": 2,
+      "after": { "positionMs": 960000, "durationMs": 3600000, "played": false, "updatedAt": 2, "title": "T", "show": "S", "artworkUrl": "a" }
+    },
+    {
+      "name": "the early save after a track change keeps it too",
+      "before": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 1, "title": "T", "show": "S", "artworkUrl": "a" },
+      "positionMs": 0, "durationMs": 3600000, "now": 2,
+      "after": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 2, "title": "T", "show": "S", "artworkUrl": "a" }
+    }
+  ]
+}

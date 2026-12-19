@@ -138,6 +138,9 @@
     <string name="waiting">प्रतीक्षा में</string>
     <string name="widget_next">अगला</string>
     <string name="widget_previous">पिछला</string>
+    <string name="continue_listening">सुनना जारी रखें</string>
+    <string name="episode_played">सुना गया</string>
+    <string name="episode_time_left">%1$s शेष</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

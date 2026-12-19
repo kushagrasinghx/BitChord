@@ -983,6 +983,18 @@ class CrossfadeController(
         ListenTogether.state.value.inParty || AppSettings.karaokeEnabled.value
 
     /**
+     * An episode is never blended into or out of. A blend hands the next track over already
+     * playing on the other player, so nothing a track change sets up for an episode happens:
+     * it would start from its top instead of where it was left, at the speed of the track
+     * before it. It plays to its end and the next track cuts in.
+     */
+    private fun episodeTransition(player: ExoPlayer): Boolean {
+        if (player.currentMediaItem?.isPodcast == true) return true
+        val next = player.nextMediaItemIndex
+        return next != C.INDEX_UNSET && player.getMediaItemAt(next).isPodcast
+    }
+
+    /**
      * Puts the Automix window on the seek bar for a track that is not playing.
      *
      * The marker comes out of the same plan that arms a transition, and that
@@ -1001,7 +1013,7 @@ class CrossfadeController(
         val step = if (AppSettings.mixViewOpen.value) IDLE_STEP_MS else PAUSED_MARKER_STEP_MS
         if (now - pausedMarkerAt < step) return
         pausedMarkerAt = now
-        if (versionSwapActive() || mixingHeld()) return
+        if (versionSwapActive() || mixingHeld() || episodeTransition(player)) return
         if (!player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ONE) return
         // A queue restored paused is not prepared yet, so the player has no
         // duration until play: the runtime the item was queued with stands in,
@@ -1051,7 +1063,8 @@ class CrossfadeController(
         // but a request made a tick before the party started would otherwise
         // run to completion: a whole-track decode and two model passes, spent
         // on a transition that cannot happen.
-        if (mixingHeld()) {
+        // The same for an episode on either side, see [episodeTransition].
+        if (mixingHeld() || episodeTransition(player)) {
             // Left behind by the last pair planned before the party started.
             // The marker describes a transition that is no longer going to
             // happen, and the flag a mix that is no longer running; both would
@@ -3012,7 +3025,7 @@ class CrossfadeController(
         val player = active()
         val item = player.currentMediaItem
         val text = when {
-            !AppSettings.smartFadeEnabled.value || item == null || mixingHeld() -> null
+            !AppSettings.smartFadeEnabled.value || item == null || mixingHeld() || episodeTransition(player) -> null
             else -> describeAutomix(player, item)
         }
         if (AppSettings.automixDetail.value != text) AppSettings.automixDetail.value = text

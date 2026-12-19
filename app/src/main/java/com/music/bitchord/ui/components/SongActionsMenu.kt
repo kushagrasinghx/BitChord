@@ -140,6 +140,10 @@ fun SongActionsMenu(
      * row — the History screen passes one only when the menu is opened there.
      */
     onRemoveFromHistory: (() -> Unit)? = null,
+    /** A podcast episode not yet played; null hides the row (music, or the episode playing now). */
+    onMarkPlayed: (() -> Unit)? = null,
+    /** A played podcast episode: forget it, so it plays from the top. */
+    onMarkUnplayed: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
     /**
      * Sends the playing track back to YouTube's own upload, and keeps it there.
@@ -257,6 +261,14 @@ fun SongActionsMenu(
                 accent = palette.accent,
                 onClick = it,
             )
+        }
+        onMarkPlayed?.let {
+            if (startsGroup()) IosMenuSeparator()
+            ActionRow(icon = SfIcons.Check, label = stringResource(R.string.podcast_mark_played), accent = palette.accent, onClick = it)
+        }
+        onMarkUnplayed?.let {
+            if (startsGroup()) IosMenuSeparator()
+            ActionRow(icon = SfIcons.Revert, label = stringResource(R.string.podcast_mark_unplayed), accent = palette.accent, onClick = it)
         }
 
         // Leads the list whenever it's available: which recording is playing

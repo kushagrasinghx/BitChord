@@ -1465,6 +1465,9 @@
     <string name="progressive_blur">क्रमिक ब्लर</string>
     <string name="glass_performance">ग्लास के लिए बेहतर परफ़ॉर्मेंस</string>
     <string name="remove_from_history">इतिहास से हटाएँ</string>
+    <string name="continue_listening">सुनना जारी रखें</string>
+    <string name="podcast_mark_played">सुना गया चिह्नित करें</string>
+    <string name="podcast_mark_unplayed">न सुना गया चिह्नित करें</string>
     <string name="remove_from_history_failed">इतिहास से नहीं हटाया जा सका</string>
     <string name="addon_blocked_title">यह गाना नहीं चल सकता</string>
     <string name="addon_blocked_quality">%1$s पर ऑडियो क्वालिटी %2$s पर सेट है। %3$s के गाने सिर्फ़ लॉसलेस में चलते हैं — इसे चलाने के लिए सेटिंग्स → ऑडियो क्वालिटी में बदलें।</string>

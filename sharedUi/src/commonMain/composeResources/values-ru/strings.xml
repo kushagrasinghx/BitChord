@@ -138,6 +138,9 @@
     <string name="waiting">ожидание</string>
     <string name="widget_next">Далее</string>
     <string name="widget_previous">Назад</string>
+    <string name="continue_listening">Продолжить прослушивание</string>
+    <string name="episode_played">Прослушано</string>
+    <string name="episode_time_left">Осталось %1$s</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

@@ -76,6 +76,14 @@ class PendingDownloadTest {
     }
 
     @Test
+    fun podcastFlagSurvivesRestartSoADownloadedEpisodeStillResumes() {
+        val episode = song("p").copy(isPodcast = true)
+        val decoded = DownloadJobCodec.decode(DownloadJobCodec.encode(listOf(PendingDownload.from(episode, null))))
+        assertTrue(decoded.single().toSong().isPodcast)
+        assertFalse(DownloadJobCodec.decode("""[{"videoId":"x","title":"T","artist":"A"}]""").single().toSong().isPodcast)
+    }
+
+    @Test
     fun recoveryStandsDownOnlyWhileThisProcessIsDraining() {
         val now = 1_000_000L
         assertTrue(shouldSkipRecovery(serviceAlive = true, requestedAtMs = 0L, nowMs = now))

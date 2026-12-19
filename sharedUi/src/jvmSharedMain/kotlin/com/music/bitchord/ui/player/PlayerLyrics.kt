@@ -88,21 +88,26 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.Font
@@ -246,6 +251,23 @@ private val GLOW_RADIUS = 6.dp
  * padding and row spacing.
  */
 private val GLOW_ROOM = 10.dp
+
+/** Applies group alpha while leaving [outset] available for draw overflow. */
+private fun Modifier.alphaLayerWithOutset(alpha: () -> Float, outset: Dp): Modifier = drawWithCache {
+    val outsetPx = outset.toPx()
+    val bounds = Rect(-outsetPx, -outsetPx, size.width + outsetPx, size.height + outsetPx)
+    val paint = Paint()
+    onDrawWithContent {
+        paint.alpha = alpha()
+        val canvas = drawContext.canvas
+        canvas.saveLayer(bounds, paint)
+        try {
+            drawContent()
+        } finally {
+            canvas.restore()
+        }
+    }
+}
 
 /**
  * How the answering vocal is drawn: smaller than the lead and a shade behind
@@ -797,6 +819,7 @@ private fun SweptLyricLine(
     glowAlpha: Float = 0f,
     glowRadius: Dp = GLOW_RADIUS,
     glowRoom: Dp = 0.dp,
+    glowLayerOutset: Dp = 0.dp,
     feather: Boolean = false,
     rise: Boolean = true,
     alignEnd: Boolean = false,
@@ -920,14 +943,18 @@ private fun SweptLyricLine(
             modifier = riseAgainst(room),
         )
         if (glowAlpha > 0.01f) {
+            val glowAlphaLayer = if (glowLayerOutset > 0.dp) {
+                Modifier.alphaLayerWithOutset(alpha = { glowAlpha }, outset = glowLayerOutset)
+            } else {
+                Modifier.graphicsLayer { alpha = glowAlpha }
+            }
             Text(
                 text = line.text,
                 style = style,
                 color = color,
                 maxLines = maxLines,
                 overflow = overflow,
-                modifier = Modifier
-                    .graphicsLayer { alpha = glowAlpha }
+                modifier = glowAlphaLayer
                     .blur(glowRadius, BlurredEdgeTreatment.Unbounded)
                     .then(room)
                     // Each letter is masked to its own brightness with DstIn,
@@ -2434,6 +2461,7 @@ internal fun LyricsPanel(
                         sung = sung,
                         synced = isSynced,
                         browsing = browsing,
+                        picking = picking,
                         glowAlpha = glow,
                         room = GLOW_ROOM,
                         alignEnd = alignEnd,
@@ -2562,6 +2590,7 @@ private fun PanelVoice(
     /** Whether the source stamps its lines at all. */
     synced: Boolean,
     browsing: Boolean,
+    picking: Boolean = false,
     glowAlpha: Float,
     room: Dp,
     /** Whether this line is one of the right-hand voice's; see [LyricAlignment]. */
@@ -2614,9 +2643,9 @@ private fun PanelVoice(
         )
     } else if (line.isWordSynced) {
         // Browsing: keep the sweep so sung lines stay fully lit and unsung
-        // ones stay dim, but skip the bloom — it is a playback flourish, not
-        // a browsing aid.  Non-active lines get the same dim tail as when we
-        // are not browsing; the active line stays at full brightness.
+        // ones stay dim. The active line keeps its glow and feather while
+        // browsing or picking; only the unfocused-row blur is removed there.
+        // Non-active lines get the same dim tail as when not browsing.
         val tail by animateFloatAsState(
             targetValue = if (sung) 1f else UNSUNG_ALPHA,
             label = "lyricTail",
@@ -2627,8 +2656,9 @@ private fun PanelVoice(
             style = lyricStyle,
             dimAlpha = tail,
             modifier = modifier,
-            glowAlpha = 0f,
+            glowAlpha = glowAlpha,
             glowRoom = room,
+            feather = isActive,
             rise = rise,
             alignEnd = alignEnd,
             laneLocked = laneLocked,
@@ -2783,6 +2813,84 @@ private const val LYRIC_FADE_FRACTION = 0.28f
 private const val LYRIC_FADE_MIN_MS = 160f
 private const val LYRIC_FADE_MAX_MS = 700f
 
+private const val STRIP_SCROLL_START = 0.12f
+private const val STRIP_SCROLL_END = 0.82f
+private val STRIP_EDGE_FADE = 22.dp
+
+/** Zenith's eased travel, with a hold at each end of the scroll window. */
+private fun stripScrollAmount(positionMs: Long, startMs: Long, endMs: Long): Float {
+    if (endMs <= startMs) return 0f
+    val progress = (positionMs - startMs).toFloat() / (endMs - startMs)
+    val t = ((progress - STRIP_SCROLL_START) / (STRIP_SCROLL_END - STRIP_SCROLL_START)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** Measures the actual text before clipping it to the row's available width. */
+@Composable
+private fun Modifier.lyricStripScroll(
+    rtl: Boolean,
+    rasterizeText: Boolean,
+    amount: () -> Float,
+): Modifier {
+    val overflow = remember { mutableFloatStateOf(0f) }
+    return this
+        .drawWithCache {
+            val outset = GLOW_ROOM.toPx()
+            val bounds = Rect(0f, -outset, size.width, size.height + outset)
+            val paint = Paint()
+            val fadeWidth = minOf(STRIP_EDGE_FADE.toPx(), size.width / 3f)
+            onDrawWithContent {
+                val range = overflow.floatValue
+                if (range <= 0f) {
+                    drawContent()
+                } else if (fadeWidth > 0f) {
+                    val consumed = range * amount()
+                    val startFade = (consumed / fadeWidth).coerceIn(0f, 1f)
+                    val endFade = ((range - consumed) / fadeWidth).coerceIn(0f, 1f)
+                    val leftFade = if (rtl) endFade else startFade
+                    val rightFade = if (rtl) startFade else endFade
+                    val edge = fadeWidth / size.width
+                    // Clip horizontally without trimming the strip's existing vertical glow.
+                    clipRect(top = bounds.top, bottom = bounds.bottom) {
+                        drawContext.canvas.withSaveLayer(bounds, paint) {
+                            this@onDrawWithContent.drawContent()
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0f to Color.White.copy(alpha = 1f - leftFade),
+                                    edge to Color.White,
+                                    (1f - edge) to Color.White,
+                                    1f to Color.White.copy(alpha = 1f - rightFade),
+                                ),
+                                topLeft = bounds.topLeft,
+                                size = bounds.size,
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+            val width = constraints.constrainWidth(placeable.width)
+            val range = (placeable.width - width).coerceAtLeast(0).toFloat()
+            overflow.floatValue = range
+            layout(width, placeable.height) {
+                if (range <= 0f || width == 0) {
+                    placeable.place(0, 0)
+                } else {
+                    placeable.placeWithLayer(0, 0) {
+                        // Move one rasterized plain-text line instead of re-snapping
+                        // individual glyphs as its fractional position changes.
+                        if (rasterizeText) compositingStrategy = CompositingStrategy.Offscreen
+                        val consumed = range * amount()
+                        translationX = if (rtl) consumed - range else -consumed
+                    }
+                }
+            }
+        }
+}
+
 /**
  * The single lyric line above the scrubber.
  *
@@ -2896,7 +3004,7 @@ private fun CurrentLyricLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (stripRtl) Arrangement.End else Arrangement.Start,
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .then(if (glow > 0.01f) Modifier else Modifier.clip(RoundedCornerShape(8.dp)))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
     ) {
@@ -2940,8 +3048,7 @@ private fun CurrentLyricLine(
             // slides off, and the one arriving is at full strength from its
             // first frame. A single fade on the row would hand the old line the
             // new line's alpha the instant the index changed.
-            val fading = Modifier.graphicsLayer {
-                if (itemInstrumental) return@graphicsLayer
+            val lineAlpha: () -> Float = {
                 val start = lines.getOrNull(itemIndex)?.timeMs ?: 0L
                 val end = lines.getOrNull(itemIndex + 1)?.timeMs
                     ?: durationMs.takeIf { it > start }
@@ -2949,24 +3056,55 @@ private fun CurrentLyricLine(
                 val fade = ((end - start) * LYRIC_FADE_FRACTION)
                     .coerceIn(LYRIC_FADE_MIN_MS, LYRIC_FADE_MAX_MS)
                 val remaining = (end - clock.longValue).toFloat()
-                alpha = 0.78f * (remaining / fade).coerceIn(0f, 1f)
+                0.78f * (remaining / fade).coerceIn(0f, 1f)
+            }
+            val fading = if (!itemInstrumental && swept != null && itemIndex == index && glow > 0.01f) {
+                Modifier.alphaLayerWithOutset(alpha = lineAlpha, outset = GLOW_ROOM)
+            } else {
+                Modifier.graphicsLayer {
+                    if (!itemInstrumental) alpha = lineAlpha()
+                }
+            }
+            val scrolling = if (supportsLyricStripMarquee && lineItem != null && !lineItem.isGap) {
+                val start = lineItem.timeMs
+                val displayEnd = lines.getOrNull(itemIndex + 1)?.timeMs
+                    ?: durationMs.takeIf { it > start }
+                    ?: (start + 4_000L)
+                // Follow Zenith's display window for line-synced lyrics. For a swept
+                // line, keep reaching the end before the timed lead vocal finishes.
+                val sungEnd = swept?.words?.last()?.endMs
+                val end = if (sungEnd != null && sungEnd > start) minOf(sungEnd, displayEnd) else displayEnd
+                val amount = remember(clock, start, end) {
+                    derivedStateOf(structuralEqualityPolicy()) {
+                        stripScrollAmount(clock.longValue, start, end)
+                    }
+                }
+                fading.lyricStripScroll(rtl = isRtl(lineText), rasterizeText = swept == null) { amount.value }
+            } else {
+                fading
             }
             if (swept != null) {
                 SweptLyricLine(
                     line = swept,
                     clock = clock,
-                    style = voiceStyle(stripStyle, text, alignEnd = false, laneLocked = false),
+                    style = voiceStyle(
+                        stripStyle,
+                        if (supportsLyricStripMarquee) lineText else text,
+                        alignEnd = false,
+                        laneLocked = false,
+                    ),
                     dimAlpha = UNSUNG_ALPHA_STRIP,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     glowAlpha = if (itemIndex == index) glow else 0f,
+                    glowLayerOutset = GLOW_ROOM,
                     feather = itemIndex == index,
                     rise = false,
-                    modifier = fading,
+                    modifier = scrolling,
                 )
             } else {
                 Text(
-                    modifier = fading,
+                    modifier = scrolling,
                     text = lineText,
                     style = voiceStyle(
                         stripStyle.copy(

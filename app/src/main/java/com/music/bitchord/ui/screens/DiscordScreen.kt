@@ -54,6 +54,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
+import com.music.bitchord.auth.clearDiscordWebSession
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.discord.DiscordRPC
 import com.music.bitchord.data.discord.SuperProperties
@@ -388,7 +389,10 @@ fun DiscordScreen(
             SettingsGroup {
                 DestructiveRow(
                     label = stringResource(R.string.disconnect),
-                    onClick = { AppSettings.clearDiscordAccount() },
+                    onClick = {
+                        AppSettings.clearDiscordAccount()
+                        clearDiscordWebSession()
+                    },
                 )
             }
         }
@@ -617,9 +621,10 @@ private fun RichPresencePreview(
             }
         }
 
+        // The label Discord will actually show: the same fill-in, trim and
+        // 32-character cut the presence itself uses.
         val resolved = { text: String, fallback: String ->
-            val chosen = text.ifEmpty { fallback }
-            if (song != null) DiscordRPC.resolveVariables(chosen, song) else chosen
+            if (song != null) DiscordRPC.buttonLabel(text, fallback, song) else text.ifEmpty { fallback }
         }
         if (button1Visible) {
             Spacer(Modifier.height(12.dp))

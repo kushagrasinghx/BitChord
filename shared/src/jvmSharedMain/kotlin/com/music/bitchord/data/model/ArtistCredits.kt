@@ -371,3 +371,35 @@ val CreditJoiner = JOINER
  * seeing it twice says which.
  */
 private const val JOINER_WORD_SIGHTINGS = 2
+
+/**
+ * Every credited artist whose own page this track can open, in byline order.
+ *
+ * [Song.artists] carries a channel per name where the row stated one, which is
+ * what lets a collaboration offer each credit rather than only the lead. The
+ * lead id is folded in as the last fallback for rows that name one artist
+ * without listing their credits, and a credit with no channel is left out: a
+ * name alone is not an identity, and a search that guesses one can land on the
+ * wrong page.
+ *
+ * Duplicates are folded by [normalizedArtistName], because a source that spells
+ * one artist twice is still one artist. The first spelling wins, so the order
+ * on screen is the order of the byline.
+ */
+fun Song.openableArtists(): List<ArtistRef> {
+    val out = LinkedHashMap<String, ArtistRef>()
+    val names = HashSet<String>()
+
+    fun add(name: String, browseId: String?) {
+        val id = browseId?.takeIf { it.isNotBlank() } ?: return
+        val key = normalizedArtistName(name).ifEmpty { id }
+        if (out.containsKey(id) || !names.add(key)) return
+        out[id] = ArtistRef(name = name, browseId = id)
+    }
+
+    artists.forEach { add(it.name, it.browseId) }
+    // The lead is often the only credit a row states, and the only one with a
+    // channel. It comes last so a complete credit list keeps its own order.
+    artistId?.let { add(artist, it) }
+    return out.values.toList()
+}

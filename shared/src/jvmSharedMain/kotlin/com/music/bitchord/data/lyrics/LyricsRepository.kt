@@ -19,14 +19,14 @@ import java.util.concurrent.ConcurrentHashMap
  *
  *  - [LrcRed] — Apple Music TTML filed by ISRC, and the catalogue
  *    [BiniLyrics] itself answers from.
- *  - [BetterLyrics], [PaxSenix] and [BiniLyrics] — Apple Music TTML,
- *    per-syllable, from three independent hosts so one having a bad day
+ *  - [BetterLyrics] and [BiniLyrics] — Apple Music TTML,
+ *    per-syllable, from independent hosts so one having a bad day
  *    doesn't cost the timing.
  *  - [LyricsPlus] — the YouLy+ backend; finest timing of the lot, flakiest hosting.
  *  - [SimpMusicLyrics] — keyed on the video id, so it can't fetch the wrong edit.
  *  - [Unison] — contributed rather than licensed; thin, and occasionally the
  *    only place a track exists.
- *  - [LrcLib], [Musixmatch], [KuGou] — line-synced only, but between them
+ *  - [LrcLib], [KuGou] — line-synced only, but between them
  *    almost always up, and [KuGou] carries a lot that the others don't.
  *
  * Every enabled source is asked *at the same time*, but their answers are
@@ -103,6 +103,58 @@ object LyricsRepository {
         onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
         /** Lets callers turn a cancelled race loser back into "not fetched". */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
+    ): Result? {
+        // A hand-picked provider (one source) is the drawer's business, not
+        // an answer another device should be handed for this track.
+        if (sources.size <= 1) {
+            return lookup(videoId, title, artist, durationMs, album, sources, order, prioritizeSyllableSync, isrc, onSourceStarted, onSourceResult, onSourceCancelled)
+        }
+        val answer = kotlinx.coroutines.CompletableDeferred<Result?>()
+        recent[videoId] = answer
+        return try {
+            lookup(videoId, title, artist, durationMs, album, sources, order, prioritizeSyllableSync, isrc, onSourceStarted, onSourceResult, onSourceCancelled)
+                .also { answer.complete(it) }
+        } catch (error: Throwable) {
+            // Cancelled or failed: nothing to share, and a waiting device
+            // should look elsewhere rather than be told "no lyrics".
+            recent.remove(videoId, answer)
+            answer.cancel()
+            throw error
+        }
+    }
+
+    /**
+     * This track's automatic lookup, finished or still running, if one was
+     * made recently: what BitChord Connect hands a paired computer, so the
+     * same song is not looked up once per device. Null when nothing was
+     * asked; the deferred is cancelled if the lookup it stands for was.
+     */
+    fun recent(videoId: String): kotlinx.coroutines.Deferred<Result?>? = recent[videoId]
+
+    /** The last [SHARED] automatic lookups, by video id; see [recent]. */
+    private const val SHARED = 30
+    private val recent: MutableMap<String, kotlinx.coroutines.CompletableDeferred<Result?>> =
+        Collections.synchronizedMap(
+            object : LinkedHashMap<String, kotlinx.coroutines.CompletableDeferred<Result?>>(SHARED, 0.75f, true) {
+                override fun removeEldestEntry(
+                    eldest: Map.Entry<String, kotlinx.coroutines.CompletableDeferred<Result?>>,
+                ) = size > SHARED
+            },
+        )
+
+    private suspend fun lookup(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        album: String?,
+        sources: Set<LyricsSource>,
+        order: List<LyricsSource>,
+        prioritizeSyllableSync: Boolean,
+        isrc: String?,
+        onSourceStarted: ((LyricsSource) -> Unit)?,
+        onSourceResult: ((LyricsSource, Result?) -> Unit)?,
+        onSourceCancelled: ((LyricsSource) -> Unit)?,
     ): Result? = coroutineScope {
         val sequence = (order + LyricsSource.offered)
             .distinct()
@@ -224,10 +276,6 @@ object LyricsRepository {
             LyricsSource.YOUTUBE_TRANSCRIPT -> YouTubeTranscriptLyrics.lyrics(videoId)
             LyricsSource.YOUTUBE_MUSIC -> YouTubeMusicLyrics.lyrics(videoId)
             LyricsSource.LRCLIB -> LrcLib.lyrics(title, artist, durationMs)
-            LyricsSource.MUSIXMATCH -> Musixmatch.lyrics(title, artist, durationMs)
-            LyricsSource.PAXSENIX -> PaxSenix.lyrics(title, artist, durationMs, album)
-            LyricsSource.PAXSENIX_SPOTIFY -> PaxSenix.spotifyLyrics(title, artist, durationMs)
-            LyricsSource.PAXSENIX_MUSIXMATCH -> PaxSenix.musixmatchLyrics(title, artist, durationMs)
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)

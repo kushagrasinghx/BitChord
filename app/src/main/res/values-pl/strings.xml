@@ -1766,7 +1766,6 @@
     <string name="connect_pair_title">Sparować z %1$s?</string>
     <string name="connect_pair_body">Sprawdź, czy %1$s też pokazuje ten kod. Sparowane urządzenia w Twojej sieci mogą sterować odtwarzaniem i kopiować dodatki.</string>
     <string name="connect_pair_accept">Sparuj</string>
-    <string name="connect_pair_decline">Nie teraz</string>
     <string name="connect_playing_on">Odtwarzanie na %1$s</string>
     <string name="connect_to_pc">Połącz z komputerem</string>
     <string name="connect_subtitle">Odtwarzaj w BitChord na komputerze przez Wi-Fi, hotspot lub USB</string>
@@ -1778,7 +1777,7 @@
     <string name="connect_this_phone">Nazwa</string>
     <string name="connect_your_pcs">Twoje komputery</string>
     <string name="connect_no_pcs">Brak sparowanych komputerów</string>
-    <string name="connect_how_to_pair">Na komputerze otwórz BitChord → Devices → Pair a phone, a następnie zaakceptuj tutaj kod.</string>
+    <string name="connect_how_to_pair">Na komputerze kliknij ikonę telefonu w odtwarzaczu BitChord i wybierz ten telefon. Gdy oba pokażą ten sam kod, dotknij tutaj Sparuj.</string>
     <string name="connect_peer_connected">Połączono</string>
     <string name="connect_peer_playing">Odtwarza %1$s</string>
     <string name="connect_peer_away">Poza tą siecią</string>

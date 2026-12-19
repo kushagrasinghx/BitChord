@@ -1483,7 +1483,6 @@
     <string name="connect_pair_title">با %1$s جفت شود؟</string>
     <string name="connect_pair_body">بررسی کنید که %1$s هم همین کد را نشان دهد. دستگاه‌های جفت‌شده در شبکهٔ شما می‌توانند پخش را کنترل کنند و افزونه‌ها را کپی کنند.</string>
     <string name="connect_pair_accept">جفت کردن</string>
-    <string name="connect_pair_decline">فعلاً نه</string>
     <string name="connect_playing_on">در حال پخش روی %1$s</string>
     <string name="connect_to_pc">اتصال به رایانه</string>
     <string name="connect_subtitle">پخش در BitChord دسکتاپ از طریق Wi-Fi، هات‌اسپات یا USB</string>
@@ -1495,7 +1494,7 @@
     <string name="connect_this_phone">نام</string>
     <string name="connect_your_pcs">رایانه‌های شما</string>
     <string name="connect_no_pcs">هنوز رایانه‌ای جفت نشده است</string>
-    <string name="connect_how_to_pair">در رایانه، BitChord → Devices → Pair a phone را باز کنید و سپس کد را اینجا بپذیرید.</string>
+    <string name="connect_how_to_pair">در رایانهٔ خود، روی نماد گوشی در پخش‌کنندهٔ بیت‌کورد کلیک کنید و این گوشی را انتخاب کنید. وقتی هر دو کد یکسانی نشان دادند، اینجا روی «جفت کردن» ضربه بزنید.</string>
     <string name="connect_peer_connected">متصل</string>
     <string name="connect_peer_playing">در حال پخش %1$s</string>
     <string name="connect_peer_away">در این شبکه نیست</string>

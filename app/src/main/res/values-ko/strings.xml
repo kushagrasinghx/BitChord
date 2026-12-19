@@ -1561,7 +1561,6 @@
     <string name="connect_pair_title">%1$s와(과) 페어링할까요?</string>
     <string name="connect_pair_body">%1$s에도 이 코드가 표시되는지 확인하세요. 네트워크의 페어링된 기기는 재생을 제어하고 애드온을 복사할 수 있습니다.</string>
     <string name="connect_pair_accept">페어링</string>
-    <string name="connect_pair_decline">나중에</string>
     <string name="connect_playing_on">%1$s에서 재생 중</string>
     <string name="connect_to_pc">PC에 연결</string>
     <string name="connect_subtitle">Wi-Fi, 핫스팟 또는 USB로 데스크톱용 BitChord에서 재생</string>
@@ -1573,7 +1572,7 @@
     <string name="connect_this_phone">이름</string>
     <string name="connect_your_pcs">내 PC</string>
     <string name="connect_no_pcs">아직 페어링된 PC가 없습니다</string>
-    <string name="connect_how_to_pair">PC에서 BitChord → Devices → Pair a phone을 연 다음 여기에서 코드를 수락하세요.</string>
+    <string name="connect_how_to_pair">PC의 BitChord 플레이어에서 휴대전화 아이콘을 클릭하고 이 휴대전화를 선택하세요. 양쪽에 같은 코드가 표시되면 여기서 페어링을 누르세요.</string>
     <string name="connect_peer_connected">연결됨</string>
     <string name="connect_peer_playing">%1$s 재생 중</string>
     <string name="connect_peer_away">이 네트워크에 없음</string>

@@ -1671,7 +1671,6 @@
     <string name="connect_pair_title">%1$s ile eşleştirilsin mi?</string>
     <string name="connect_pair_body">%1$s cihazının da bu kodu gösterdiğini kontrol edin. Ağınızdaki eşleştirilmiş cihazlar oynatmayı denetleyebilir ve eklentileri kopyalayabilir.</string>
     <string name="connect_pair_accept">Eşleştir</string>
-    <string name="connect_pair_decline">Şimdi değil</string>
     <string name="connect_playing_on">%1$s cihazında çalınıyor</string>
     <string name="connect_to_pc">Bilgisayara bağlan</string>
     <string name="connect_subtitle">Wi-Fi, erişim noktası veya USB üzerinden masaüstü BitChord’da çalın</string>
@@ -1683,7 +1682,7 @@
     <string name="connect_this_phone">Ad</string>
     <string name="connect_your_pcs">Bilgisayarlarınız</string>
     <string name="connect_no_pcs">Henüz eşleştirilmiş bilgisayar yok</string>
-    <string name="connect_how_to_pair">Bilgisayarınızda BitChord → Devices → Pair a phone bölümünü açın, ardından kodu burada onaylayın.</string>
+    <string name="connect_how_to_pair">Bilgisayarınızda BitChord oynatıcısındaki telefon simgesine tıklayın ve bu telefonu seçin. İkisi de aynı kodu gösterdiğinde burada Eşle’ye dokunun.</string>
     <string name="connect_peer_connected">Bağlı</string>
     <string name="connect_peer_playing">%1$s çalıyor</string>
     <string name="connect_peer_away">Bu ağda değil</string>

@@ -1758,7 +1758,6 @@
     <string name="connect_pair_title">Выполнить сопряжение с %1$s?</string>
     <string name="connect_pair_body">Убедитесь, что на %1$s показан такой же код. Сопряжённые устройства в вашей сети могут управлять воспроизведением и копировать дополнения.</string>
     <string name="connect_pair_accept">Сопрячь</string>
-    <string name="connect_pair_decline">Не сейчас</string>
     <string name="connect_playing_on">Играет на %1$s</string>
     <string name="connect_to_pc">Подключиться к ПК</string>
     <string name="connect_subtitle">Воспроизведение в BitChord на компьютере по Wi-Fi, через точку доступа или USB</string>
@@ -1770,7 +1769,7 @@
     <string name="connect_this_phone">Имя</string>
     <string name="connect_your_pcs">Ваши ПК</string>
     <string name="connect_no_pcs">Пока нет сопряжённых ПК</string>
-    <string name="connect_how_to_pair">На ПК откройте BitChord → Devices → Pair a phone, затем примите код здесь.</string>
+    <string name="connect_how_to_pair">На компьютере нажмите значок телефона в плеере BitChord и выберите этот телефон. Когда на обоих экранах появится одинаковый код, нажмите здесь «Связать».</string>
     <string name="connect_peer_connected">Подключено</string>
     <string name="connect_peer_playing">Играет %1$s</string>
     <string name="connect_peer_away">Не в этой сети</string>

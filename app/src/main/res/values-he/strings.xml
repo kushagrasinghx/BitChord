@@ -1724,7 +1724,6 @@
     <string name="connect_pair_title">לשייך עם %1$s?</string>
     <string name="connect_pair_body">ודאו שגם %1$s מציג את הקוד הזה. מכשירים משויכים ברשת שלכם יכולים לשלוט בהשמעה ולהעתיק תוספים.</string>
     <string name="connect_pair_accept">שיוך</string>
-    <string name="connect_pair_decline">לא עכשיו</string>
     <string name="connect_playing_on">מתנגן ב-%1$s</string>
     <string name="connect_to_pc">התחברות למחשב</string>
     <string name="connect_subtitle">ניגון ב-BitChord למחשב דרך Wi-Fi, נקודה חמה או USB</string>
@@ -1736,7 +1735,7 @@
     <string name="connect_this_phone">שם</string>
     <string name="connect_your_pcs">המחשבים שלך</string>
     <string name="connect_no_pcs">עדיין אין מחשבים משויכים</string>
-    <string name="connect_how_to_pair">במחשב, פתחו BitChord → Devices → Pair a phone ואז אשרו כאן את הקוד.</string>
+    <string name="connect_how_to_pair">במחשב, לחצו על סמל הטלפון בנגן של BitChord ובחרו בטלפון הזה. כששני המכשירים מציגים את אותו הקוד, הקישו כאן על צימוד.</string>
     <string name="connect_peer_connected">מחובר</string>
     <string name="connect_peer_playing">מנגן את %1$s</string>
     <string name="connect_peer_away">לא ברשת הזו</string>

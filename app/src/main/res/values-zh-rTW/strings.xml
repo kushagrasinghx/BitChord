@@ -1685,7 +1685,6 @@
     <string name="connect_pair_title">要與%1$s配對嗎？</string>
     <string name="connect_pair_body">請確認%1$s上也顯示此代碼。網路中已配對的裝置可以控制播放並複製外掛程式。</string>
     <string name="connect_pair_accept">配對</string>
-    <string name="connect_pair_decline">暫時不要</string>
     <string name="connect_playing_on">正在%1$s上播放</string>
     <string name="connect_to_pc">連線到電腦</string>
     <string name="connect_subtitle">透過 Wi-Fi、熱點或 USB 在桌面版 BitChord 上播放</string>
@@ -1697,7 +1696,7 @@
     <string name="connect_this_phone">名稱</string>
     <string name="connect_your_pcs">你的電腦</string>
     <string name="connect_no_pcs">尚未配對任何電腦</string>
-    <string name="connect_how_to_pair">在電腦上開啟 BitChord → Devices → Pair a phone，然後在此接受代碼。</string>
+    <string name="connect_how_to_pair">在電腦上，按一下 BitChord 播放器中的手機圖示並選擇這支手機。兩邊顯示相同的代碼後，在此點按「配對」。</string>
     <string name="connect_peer_connected">已連線</string>
     <string name="connect_peer_playing">正在播放%1$s</string>
     <string name="connect_peer_away">不在此網路中</string>

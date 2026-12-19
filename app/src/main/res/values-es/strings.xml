@@ -1691,7 +1691,6 @@
     <string name="connect_pair_title">¿Vincular con %1$s?</string>
     <string name="connect_pair_body">Comprueba que %1$s también muestre este código. Los dispositivos vinculados en tu red pueden controlar la reproducción y copiar complementos.</string>
     <string name="connect_pair_accept">Vincular</string>
-    <string name="connect_pair_decline">Ahora no</string>
     <string name="connect_playing_on">Reproduciendo en %1$s</string>
     <string name="connect_to_pc">Conectar con el PC</string>
     <string name="connect_subtitle">Reproduce en BitChord para escritorio por Wi-Fi, punto de acceso o USB</string>
@@ -1703,7 +1702,7 @@
     <string name="connect_this_phone">Nombre</string>
     <string name="connect_your_pcs">Tus PC</string>
     <string name="connect_no_pcs">Aún no hay ningún PC vinculado</string>
-    <string name="connect_how_to_pair">En tu PC, abre BitChord → Devices → Pair a phone y acepta el código aquí.</string>
+    <string name="connect_how_to_pair">En tu PC, haz clic en el icono del teléfono en el reproductor de BitChord y elige este teléfono. Cuando ambos muestren el mismo código, toca Vincular aquí.</string>
     <string name="connect_peer_connected">Conectado</string>
     <string name="connect_peer_playing">Reproduciendo %1$s</string>
     <string name="connect_peer_away">No está en esta red</string>

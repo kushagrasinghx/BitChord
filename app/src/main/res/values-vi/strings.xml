@@ -1625,7 +1625,6 @@
     <string name="connect_pair_title">Ghép đôi với %1$s?</string>
     <string name="connect_pair_body">Kiểm tra xem %1$s cũng hiển thị mã này. Các thiết bị đã ghép đôi trong mạng của bạn có thể điều khiển phát nhạc và sao chép tiện ích bổ sung.</string>
     <string name="connect_pair_accept">Ghép đôi</string>
-    <string name="connect_pair_decline">Để sau</string>
     <string name="connect_playing_on">Đang phát trên %1$s</string>
     <string name="connect_to_pc">Kết nối với máy tính</string>
     <string name="connect_subtitle">Phát trên BitChord cho máy tính qua Wi-Fi, điểm phát sóng hoặc USB</string>
@@ -1637,7 +1636,7 @@
     <string name="connect_this_phone">Tên</string>
     <string name="connect_your_pcs">Máy tính của bạn</string>
     <string name="connect_no_pcs">Chưa ghép đôi máy tính nào</string>
-    <string name="connect_how_to_pair">Trên máy tính, mở BitChord → Devices → Pair a phone, rồi chấp nhận mã tại đây.</string>
+    <string name="connect_how_to_pair">Trên PC, nhấp vào biểu tượng điện thoại trong trình phát BitChord và chọn điện thoại này. Khi cả hai hiển thị cùng một mã, hãy nhấn Ghép nối tại đây.</string>
     <string name="connect_peer_connected">Đã kết nối</string>
     <string name="connect_peer_playing">Đang phát %1$s</string>
     <string name="connect_peer_away">Không có trong mạng này</string>

@@ -113,12 +113,37 @@ matching Kotlin's naming keeps `@SerialName` off every field.
 
 | | |
 |---|---|
+| `GET /` | Service name and the current party, member and server-time figures. |
 | `GET /healthz` | Render's health check. |
 | `GET /api/time` | `{"serverMs":…}` — a clock sample before the socket exists. |
 | `POST /api/parties` | Create a party and join it as host. Body: `userId`, `deviceId`, `displayName`, `avatarUrl?`. → `201` with `code`, `token`, `you`, `party`. Creation is capped per IP and by the service-wide party limit. |
 | `POST /api/parties/{code}/join` | Same body. `404` unknown code, `409` full, `422` no identity. The code is normalised first, so lower case, spaces, and `O`/`I`/`L` typed for `0`/`1` all work. |
+| `GET /api/parties/{code}/preview` | What a join screen shows before it holds a token: `code`, `hostName`, `memberCount`, `maxMembers`, `isFull`, and `members` as `{displayName, avatarUrl, isHost}` in join order. No token. `404` unknown code. |
 | `GET /api/parties/{code}` | Full snapshot. Needs `Authorization: Bearer <token>`. |
 | `POST /api/parties/{code}/leave` | Give up the slot. Needs the bearer token. |
+| `GET /invite/{code}` | The HTML page an invite link opens: the code, a `bitchord://party/<code>?server=<origin>` deep link, an `intent://` URI for Android and, while the party exists, its current song and member count. `400` when the code is not six characters, `404` when no party has it. |
+
+### Presence
+
+`POST /api/presence` is how the apps keep the "listening now" badge honest. It
+belongs to no party.
+
+- The body is `{"id": "<UUID>", "platform": "android" | "pc" | "browser", "open": true}`.
+  `open: false` forgets the install at once instead of waiting out its window.
+- The reply is `{"intervalSec": N}`: how long to wait before the next ping. The
+  interval is handed back on every ping, so it can be changed on the server
+  without an app update.
+- An install stays counted for that interval plus `JAM_PRESENCE_GRACE_SEC`.
+- The `Origin` header has to match the platform: a browser sends one listed in
+  `JAM_ALLOWED_ORIGINS`, a native app sends none. Anything else is refused with
+  `403 origin_not_allowed`, which is what stops a web page from posting made-up
+  installs from its visitors' addresses.
+- `422` covers a malformed `id`, an unknown `platform` and a missing `open`;
+  `429` is the per-IP ping ceiling.
+
+`GET /api/stats/live` and `GET /api/stats/live/badge.svg` are public and need no
+token: the first returns `{online, android, pc, browser, updatedAt}`, the second
+draws that count as the SVG badge the main README shows.
 
 ### WebSocket — `/ws/parties/{code}`
 
@@ -338,6 +363,11 @@ Every one of these is optional — `config/config.go` carries the same defaults.
 | `JAM_ALLOWED_ORIGINS` | *(none)* | Comma-separated browser Origin allowlist. Native clients send no Origin and remain supported. |
 | `JAM_TRUST_PROXY` | `false` | Read `X-Forwarded-For` for rate limiting only when a trusted proxy terminates requests. |
 | `JAM_PUBLIC_ORIGIN` | *(none)* | Public origin emitted verbatim in invite deep links, e.g. `https://party.example.com`. Set it when TLS terminates upstream and `X-Forwarded-Proto` may be rewritten or dropped along the way. |
+| `JAM_PRESENCE_INTERVAL_SEC` | `300` | How often an open app pings `/api/presence`; handed back on every ping. |
+| `JAM_PRESENCE_GRACE_SEC` | `90` | How long an install stays counted after its last ping, on top of the interval. |
+| `JAM_PRESENCE_MAX_ENTRIES` | `200000` | Maximum tracked installs. Past it, new IDs are ignored until old ones expire. |
+| `JAM_PRESENCE_PINGS_PER_MINUTE` | `20` | Per-IP ceiling on presence pings. |
+| `JAM_PRESENCE_RATE_LIMIT_MAX_IPS` | `100000` | Maximum tracked client IPs in the presence limiter. |
 | `PORT` | `8000` | Port the server listens on. |
 
 ## Layout
@@ -348,6 +378,7 @@ codes/codes.go        Six-character codes, and reading a mistyped one charitably
 config/config.go      Environment knobs
 hub/hub.go            Who holds a socket, and how a frame reaches everyone
 party/party.go        Party, Member, PlaybackState — the sync rule, in-memory state
+presence/presence.go  Who has the app open, counted per install and capped
 protocol/protocol.go  Action and frame-type names
 main.go               REST routes, the socket loop, the heartbeat ticker
 main_test.go          REST endpoints and WebSocket integration tests

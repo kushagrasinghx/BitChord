@@ -239,6 +239,9 @@ import com.music.bitchord.playback.fromAutoplay
 import com.music.bitchord.playback.hasYouTubeOriginal
 import com.music.bitchord.playback.loadAutoplayTracks
 import com.music.bitchord.playback.playSongs
+import com.music.bitchord.playback.podcast.SKIP_BACK_MS
+import com.music.bitchord.playback.podcast.SKIP_FORWARD_MS
+import com.music.bitchord.playback.podcast.skipTargetMs
 import com.music.bitchord.playback.BoundedQueuePlanner
 import com.music.bitchord.playback.playBoundedContext
 import com.music.bitchord.playback.contextEntryKey
@@ -2716,8 +2719,8 @@ private fun BitChordApp(
             },
             onNext = { controller?.seekToNextMediaItem() },
             onPrevious = { controller?.seekToPrevious() },
-            onSkipBack = { controller?.seekBack() },
-            onSkipForward = { controller?.seekForward() },
+            onSkipBack = { controller?.skipEpisode(-SKIP_BACK_MS) },
+            onSkipForward = { controller?.skipEpisode(SKIP_FORWARD_MS) },
             previousRestarts = {
                 controller?.let {
                     it.currentPosition > it.maxSeekToPreviousPosition || !it.hasPreviousMediaItem()
@@ -4500,7 +4503,7 @@ private fun BitChordApp(
                             },
                             onNext = { controller?.seekToNextMediaItem() },
                             onPrevious = { controller?.seekToPrevious() },
-                            onSkipBack = { controller?.seekBack() },
+                            onSkipBack = { controller?.skipEpisode(-SKIP_BACK_MS) },
                             onExpand = if (reducePlayerMotion) {
                                 { showNowPlaying = true }
                             } else {
@@ -4541,7 +4544,7 @@ private fun BitChordApp(
                                 },
                                 onNext = { controller?.seekToNextMediaItem() },
                                 onPrevious = { controller?.seekToPrevious() },
-                                onSkipBack = { controller?.seekBack() },
+                                onSkipBack = { controller?.skipEpisode(-SKIP_BACK_MS) },
                                 onExpand = if (reducePlayerMotion) {
                                     { showNowPlaying = true }
                                 } else {
@@ -7049,3 +7052,10 @@ private fun homeSectionsFor(
         add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
     }
 }.distinctBy { it.key }
+
+/**
+ * An episode's skip, sent as a seek to where it lands. The controller's own seekBack and
+ * seekForward first move its position by Media3's 5 s and 15 s, so the seek bar showed
+ * that before the session's 15 s and 30 s arrived.
+ */
+private fun Player.skipEpisode(deltaMs: Long) = seekTo(skipTargetMs(currentPosition, duration, deltaMs))

@@ -8,10 +8,9 @@
  * the project root. Spotishit is not affiliated with, endorsed by, or
  * sponsored by any music streaming service.
  */
-package com.music.bitchord.data.spotify.connect.auth
+package com.music.wavr.desktop.connect.auth
 
-import android.os.Build
-import com.music.bitchord.data.spotify.connect.protocol.JsonCodec
+import com.music.wavr.desktop.connect.protocol.JsonCodec
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -32,7 +31,7 @@ interface ClientTokenStore {
 class ClientTokenClient(
     private val store: ClientTokenStore,
     private val clientId: String = DEFAULT_WEB_CLIENT_ID,
-    private val softwareVersion: String = "1.2.80.0.spotishit",
+    private val softwareVersion: String = "1.2.80.0.wavr",
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val transport: (url: String, body: ByteArray) -> Pair<Int, String> = ::defaultHttpPost,
 ) {
@@ -91,13 +90,13 @@ class ClientTokenClient(
 
     internal fun buildRequestPayload(deviceId: String): ByteArray {
         val sdkData = JsonCodec.obj(
-            "device_brand" to Build.MANUFACTURER,
-            "device_model" to Build.MODEL,
-            "os" to "android",
-            "os_version" to Build.VERSION.RELEASE,
-            "device_id" to deviceId,
-            "device_type" to "smartphone",
-        )
+                "device_brand" to (System.getProperty("os.name") ?: "wavr"),
+                "device_model" to (System.getProperty("os.arch") ?: "desktop"),
+                "os" to "windows",
+                "os_version" to (System.getProperty("os.version") ?: "10"),
+                "device_id" to deviceId,
+                "device_type" to "computer",
+            )
         val clientData = JsonCodec.obj(
             "client_version" to softwareVersion,
             "client_id" to clientId,

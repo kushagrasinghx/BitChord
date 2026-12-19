@@ -138,6 +138,8 @@
     <string name="waiting">en attente</string>
     <string name="widget_next">Suivant</string>
     <string name="widget_previous">Précédent</string>
+    <string name="episode_played">Écouté</string>
+    <string name="episode_time_left">%1$s restantes</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

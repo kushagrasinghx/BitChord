@@ -1,5 +1,10 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.components.rememberEpisodeMark
+import com.music.bitchord.ui.components.episodeMarkSemantics
+import com.music.bitchord.ui.components.episodeMarkDescription
+import com.music.bitchord.ui.components.PlayedTick
+import com.music.bitchord.ui.components.EpisodeProgressBar
 import com.music.bitchord.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.sharedui.resources.*
@@ -1525,9 +1530,11 @@ private fun InlineQueueRow(
             Spacer(Modifier.width(24.dp))
         }
     }
+    val mark = rememberEpisodeMark(song)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .episodeMarkSemantics(episodeMarkDescription(mark))
             .clip(RoundedCornerShape(8.dp))
             .background(if (lifted || selectionChecked == true) Color.White.copy(alpha = 0.06f) else Color.Transparent)
             // Disabled rather than ignored: a tap that ripples and then does
@@ -1550,16 +1557,19 @@ private fun InlineQueueRow(
         } else if (!preview && !ltr) {
             handle()
         }
-        AsyncImage(
-            model = rememberRemoteArtworkUrl(song),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .trackArtSize(44.dp, song.isVideo)
-                .clip(RoundedCornerShape(6.dp))
-                .thumbnailBorder(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.08f)),
-        )
+        Box(Modifier.trackArtSize(44.dp, song.isVideo)) {
+            AsyncImage(
+                model = rememberRemoteArtworkUrl(song),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(6.dp))
+                    .thumbnailBorder(RoundedCornerShape(6.dp))
+                    .background(Color.White.copy(alpha = 0.08f)),
+            )
+            EpisodeProgressBar(mark)
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             ExplicitSongTitle(
@@ -1575,6 +1585,7 @@ private fun InlineQueueRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        PlayedTick(mark, Color.White.copy(alpha = 0.55f))
         when {
             selectionChecked != null -> Spacer(Modifier.width(24.dp))
             !preview -> handle()

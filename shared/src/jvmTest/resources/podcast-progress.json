@@ -1,0 +1,40 @@
+{
+  "resume": [
+    { "name": "never played", "progress": null, "expected": 0 },
+    { "name": "barely begun", "progress": { "positionMs": 14999, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "expected": 0 },
+    { "name": "just past the minimum", "progress": { "positionMs": 15000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "expected": 10000 },
+    { "name": "mid episode", "progress": { "positionMs": 4360000, "durationMs": 7200000, "played": false, "updatedAt": 1 }, "expected": 4355000 },
+    { "name": "played starts over", "progress": { "positionMs": 7190000, "durationMs": 7200000, "played": true, "updatedAt": 1 }, "expected": 0 },
+    { "name": "unknown duration still resumes", "progress": { "positionMs": 60000, "durationMs": 0, "played": false, "updatedAt": 1 }, "expected": 55000 }
+  ],
+  "advance": [
+    { "name": "first save", "before": null, "positionMs": 20000, "durationMs": 3600000,
+      "after": { "positionMs": 20000, "durationMs": 3600000, "played": false, "updatedAt": 1000 } },
+    { "name": "31 s left of a short episode is not played", "before": null, "positionMs": 569000, "durationMs": 600000,
+      "after": { "positionMs": 569000, "durationMs": 600000, "played": false, "updatedAt": 1000 } },
+    { "name": "30 s left of a short episode is played", "before": null, "positionMs": 570000, "durationMs": 600000,
+      "after": { "positionMs": 570000, "durationMs": 600000, "played": true, "updatedAt": 1000 } },
+    { "name": "98% of a long episode is played", "before": null, "positionMs": 7056000, "durationMs": 7200000,
+      "after": { "positionMs": 7056000, "durationMs": 7200000, "played": true, "updatedAt": 1000 } },
+    { "name": "just under 98% is not", "before": null, "positionMs": 7055999, "durationMs": 7200000,
+      "after": { "positionMs": 7055999, "durationMs": 7200000, "played": false, "updatedAt": 1000 } },
+    { "name": "ended", "before": { "positionMs": 3000000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "positionMs": 3600000, "durationMs": 3600000,
+      "after": { "positionMs": 3600000, "durationMs": 3600000, "played": true, "updatedAt": 1000 } },
+    { "name": "replaying a played one stays played at first", "before": { "positionMs": 3600000, "durationMs": 3600000, "played": true, "updatedAt": 1 }, "positionMs": 14999, "durationMs": 3600000,
+      "after": { "positionMs": 14999, "durationMs": 3600000, "played": true, "updatedAt": 1000 } },
+    { "name": "replayed past 15 s is unplayed", "before": { "positionMs": 3600000, "durationMs": 3600000, "played": true, "updatedAt": 1 }, "positionMs": 15000, "durationMs": 3600000,
+      "after": { "positionMs": 15000, "durationMs": 3600000, "played": false, "updatedAt": 1000 } },
+    { "name": "unknown duration keeps the last known one", "before": { "positionMs": 60000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "positionMs": 90000, "durationMs": 0,
+      "after": { "positionMs": 90000, "durationMs": 3600000, "played": false, "updatedAt": 1000 } },
+    { "name": "unknown duration is never played by position", "before": null, "positionMs": 90000, "durationMs": -1,
+      "after": { "positionMs": 90000, "durationMs": 0, "played": false, "updatedAt": 1000 } },
+    { "name": "position past the end is clamped", "before": null, "positionMs": 3700000, "durationMs": 3600000,
+      "after": { "positionMs": 3600000, "durationMs": 3600000, "played": true, "updatedAt": 1000 } },
+    { "name": "a restart does not wipe a further-along point", "before": { "positionMs": 2400000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "positionMs": 3000, "durationMs": 3600000,
+      "after": { "positionMs": 2400000, "durationMs": 3600000, "played": false, "updatedAt": 1000 } },
+    { "name": "going back past 15 s does move the point", "before": { "positionMs": 2400000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "positionMs": 15000, "durationMs": 3600000,
+      "after": { "positionMs": 15000, "durationMs": 3600000, "played": false, "updatedAt": 1000 } },
+    { "name": "negative position is clamped", "before": null, "positionMs": -5, "durationMs": 3600000,
+      "after": { "positionMs": 0, "durationMs": 3600000, "played": false, "updatedAt": 1000 } }
+  ]
+}

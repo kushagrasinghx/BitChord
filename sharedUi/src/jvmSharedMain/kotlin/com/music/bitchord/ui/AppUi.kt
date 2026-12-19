@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.settings.LibrarySort
+import com.music.bitchord.playback.podcast.EpisodeMark
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -26,6 +27,10 @@ interface AppUiHost {
     /** Video ids of the tracks already downloaded, for the mark on their rows. */
     @Composable
     fun downloadedIds(): Set<String>
+
+    /** What the row of podcast episode [videoId] shows: where it was left, or that it was played. */
+    @Composable
+    fun episodeMark(videoId: String): EpisodeMark = EpisodeMark.None
 
     /**
      * A release's motion cover, for Home's Top Picks — the same lookup the

@@ -138,6 +138,8 @@
     <string name="waiting">待機中</string>
     <string name="widget_next">次へ</string>
     <string name="widget_previous">前へ</string>
+    <string name="episode_played">再生済み</string>
+    <string name="episode_time_left">残り %1$s</string>
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>

@@ -1,0 +1,14 @@
+{
+  "mark": [
+    { "name": "never played shows nothing", "progress": null, "expected": { "kind": "none" } },
+    { "name": "barely started shows nothing", "progress": { "positionMs": 14999, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "expected": { "kind": "none" } },
+    { "name": "started shows a bar", "progress": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "expected": { "kind": "started", "fraction": 0.25, "leftMs": 2700000 } },
+    { "name": "at the threshold shows a bar", "progress": { "positionMs": 15000, "durationMs": 60000, "played": false, "updatedAt": 1 }, "expected": { "kind": "started", "fraction": 0.25, "leftMs": 45000 } },
+    { "name": "an unknown duration shows nothing", "progress": { "positionMs": 900000, "durationMs": 0, "played": false, "updatedAt": 1 }, "expected": { "kind": "none" } },
+    { "name": "played shows the tick", "progress": { "positionMs": 3590000, "durationMs": 3600000, "played": true, "updatedAt": 1 }, "expected": { "kind": "played" } }
+  ],
+  "markPlayed": [
+    { "name": "from nothing", "before": null, "after": { "positionMs": 0, "durationMs": 0, "played": true, "updatedAt": 7 } },
+    { "name": "from started keeps what was known", "before": { "positionMs": 900000, "durationMs": 3600000, "played": false, "updatedAt": 1 }, "after": { "positionMs": 900000, "durationMs": 3600000, "played": true, "updatedAt": 7 } }
+  ]
+}

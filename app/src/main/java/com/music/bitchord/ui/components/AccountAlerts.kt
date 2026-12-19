@@ -3,6 +3,8 @@ package com.music.bitchord.ui.components
 import com.music.bitchord.R
 import com.music.bitchord.data.scrobbling.ResonanceManager
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -54,15 +57,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.launch
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 
 /**
  * Same UIAlertController shape as [UpdateAvailableDialog] — frosted card,
  * hairline rules, full-width stacked actions — but with a text field for the
  * one bit of input this alert needs.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun ListenBrainzTokenAlert(
     hazeState: HazeState,
@@ -115,7 +116,6 @@ fun ListenBrainzTokenAlert(
  * verification attempt said, because a mistyped server, username or key is
  * indistinguishable from a working triple until the server is asked.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun ResonanceLoginAlert(
     hazeState: HazeState,
@@ -264,7 +264,6 @@ fun ResonanceLoginDialog(hazeState: HazeState, onClose: () -> Unit) {
  * stays live in that state so a page closed by accident can be opened again.
  * No username or password passes through the app.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun LastfmLoginAlert(
     hazeState: HazeState,
@@ -319,7 +318,6 @@ fun LastfmLoginAlert(
  * was mistyped or has expired is indistinguishable from one that works until
  * Discord is asked about it.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun DiscordTokenAlert(
     hazeState: HazeState,
@@ -383,7 +381,6 @@ fun DiscordTokenAlert(
  * [message] is where the caller explains the field, including which `{...}`
  * variables it accepts, since that is the only place a user would find out.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun TextValueAlert(
     hazeState: HazeState,
@@ -463,7 +460,6 @@ data class EditorField(
  * Save above Cancel — plus an optional destructive row between Save and
  * Cancel for an entry that can also be removed.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun ServerEditorAlert(
     hazeState: HazeState,
@@ -584,7 +580,6 @@ data class FieldConfig(
  * sound; the host leaves composition on dismiss, which is when the next
  * opening starts over from the saved values.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun ServerEditorHost(
     hazeState: HazeState,
@@ -667,7 +662,6 @@ fun ServerEditorHost(
  * — so a result replaces the description in place, coloured by [statusIsGood],
  * the way [LastfmLoginAlert] surfaces a failed sign-in.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun AddonEditorAlert(
     hazeState: HazeState,
@@ -729,7 +723,6 @@ fun AddonEditorAlert(
  * [showApplyToAll] is only true mid-batch, where one answer can carry every
  * clash still queued behind this one.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun WebDavConflictAlert(
     hazeState: HazeState,
@@ -798,7 +791,6 @@ fun WebDavConflictAlert(
  * the addon editor. Kept here so warnings opened from settings do not fall back
  * to a visually unrelated Material dialog.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun ConfirmationAlert(
     hazeState: HazeState,
@@ -842,7 +834,6 @@ fun ConfirmationAlert(
  * frosted shell as the rest, rather than in a system dialog that looks like
  * it belongs to another app.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun InfoAlert(
     hazeState: HazeState,
@@ -860,52 +851,36 @@ fun InfoAlert(
     inOwnWindow: Boolean = false,
 ) {
     if (inOwnWindow) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
-            val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-            // The scaffold draws its own flat scrim; the platform's would double it.
-            SideEffect { window?.setDimAmount(0f) }
-            InfoAlertFrame(hazeState, title, description, onDismiss, frosted = false)
-        }
+        OwnWindowAlert(onDismiss) { InfoAlertContent(title, description, onDismiss) }
     } else {
-        InfoAlertFrame(hazeState, title, description, onDismiss, frosted = true)
+        AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) { InfoAlertContent(title, description, onDismiss) }
     }
 }
 
 @Composable
-private fun InfoAlertFrame(
-    hazeState: HazeState,
-    title: String,
-    description: String,
-    onDismiss: () -> Unit,
-    frosted: Boolean,
-) {
-    AlertScaffold(hazeState = hazeState, onDismiss = onDismiss, frosted = frosted) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 19.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = description,
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-        }
-        AlertRule()
-        AlertAction(label = stringResource(android.R.string.ok), emphasised = true, onClick = onDismiss)
+private fun InfoAlertContent(title: String, description: String, onDismiss: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 19.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.W600),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = description,
+            modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
     }
+    AlertRule()
+    AlertAction(label = stringResource(android.R.string.ok), emphasised = true, onClick = onDismiss)
 }
 
 /**
@@ -916,7 +891,6 @@ private fun InfoAlertFrame(
  * Picking commits immediately and closes, so there is no Save action to reach
  * for; Cancel is the only one, and it's the dismiss.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun <T> ChoiceAlert(
     hazeState: HazeState,
@@ -1018,7 +992,6 @@ private fun ChoiceRow(
 }
 
 /** The scrim + frosted card frame shared by every UIAlertController-style dialog. */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 internal fun AlertScaffold(
     hazeState: HazeState,
@@ -1032,7 +1005,6 @@ internal fun AlertScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val shape = RoundedCornerShape(ALERT_CORNER)
 
     Box(
         modifier = Modifier
@@ -1045,26 +1017,66 @@ internal fun AlertScaffold(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .width(ALERT_WIDTH)
-                .clip(shape)
-                .then(
-                    if (reduceDynamicBlur || !frosted) {
-                        Modifier.background(MaterialTheme.colorScheme.surface)
-                    } else {
-                        Modifier.optimizedHazeEffect(
-                            state = hazeState,
-                            style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
-                        )
-                    },
+        AlertCard(
+            material = if (reduceDynamicBlur || !frosted) {
+                Modifier.background(MaterialTheme.colorScheme.surface)
+            } else {
+                Modifier.optimizedHazeEffect(
+                    state = hazeState,
+                    style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                 )
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = {},
-                ),
+            },
             content = content,
         )
+    }
+}
+
+/** The alert's card alone, filled by [material]. */
+@Composable
+private fun AlertCard(material: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(ALERT_WIDTH)
+            .clip(RoundedCornerShape(ALERT_CORNER))
+            .then(material)
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {},
+            ),
+        content = content,
+    )
+}
+
+/**
+ * An alert in a window of its own, needed whenever what prompted it can be in
+ * another window (the player and the track menu are bottom-sheet dialogs).
+ * Haze reads only its own window, so here the window is just the card, and the
+ * platform dims and frosts what's behind it. Frosting needs API 31+, a device
+ * that allows blur across windows, and "reduce dynamic blur" off; otherwise the
+ * card is the plain surface.
+ */
+@Composable
+internal fun OwnWindowAlert(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val frost = !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        context.getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            scrimAlpha = SCRIM_COLOR.alpha,
+            windowShape = RoundedCornerShape(ALERT_CORNER),
+            backgroundBlurRadius = if (frost) 24.dp else 0.dp,
+        ),
+    ) {
+        // Without platform width the window spans the screen, and the blur and
+        // shape are the window's: hold it to the card so only the card frosts.
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val cardWidth = with(LocalDensity.current) { ALERT_WIDTH.roundToPx() }
+        SideEffect { window?.setLayout(cardWidth, WindowManager.LayoutParams.WRAP_CONTENT) }
+        val surface = MaterialTheme.colorScheme.surface
+        AlertCard(material = Modifier.background(if (frost) surface.copy(alpha = 0.72f) else surface), content = content)
     }
 }

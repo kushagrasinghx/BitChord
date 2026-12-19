@@ -58,8 +58,7 @@ import com.music.bitchord.data.model.editableSections
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.player.edgeScrollSpeed
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 
 /**
  * The listener's Home order and visibility, in one card: tick a row to keep it
@@ -75,7 +74,6 @@ import dev.chrisbanes.haze.materials.HazeMaterials
  * the drag measures itself against a fixed row pitch, and a lazy list would
  * recycle the row being dragged out from under the finger.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun HomeLayoutDialog(
     sections: List<HomeSectionPref>,

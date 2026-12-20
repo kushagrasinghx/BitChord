@@ -320,6 +320,9 @@ class WavrAppState(
         )
         com.music.bitchord.data.lyrics.LyricsTranslation.cacheDir = com.music.wavr.desktop.storage.DesktopPaths.cacheDir
         com.music.bitchord.data.aifilter.AiSongs.hide.value = persisted.settings.hideAiSongs
+        // The Connect device mints its bearer from this cookie; empty means no
+        // Spotify side at all, which is a supported state, not an error.
+        com.music.wavr.desktop.DesktopSpotifyAuth.install(persisted.settings.spotifySpdc)
         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
         DesktopPlayerHost.setAutomixEnabled(persisted.settings.automixEnabled)
         DesktopPlayerHost.setArtworkTransitions(
@@ -414,6 +417,11 @@ class WavrAppState(
             videoMode = _ui.value.settings.videoModeEnabled,
             volume = player.state.value.volume,
         )
+    }
+
+    fun setSpotifySpdc(cookie: String) {
+        updateSettings { it.copy(spotifySpdc = cookie.trim()) }
+        com.music.wavr.desktop.DesktopSpotifyAuth.install(cookie)
     }
 
     fun setHideAiSongs(enabled: Boolean) {

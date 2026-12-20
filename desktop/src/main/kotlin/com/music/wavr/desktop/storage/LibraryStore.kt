@@ -27,6 +27,8 @@ data class DesktopSettings(
     val gaplessEnabled: Boolean = true,
     val autoplayEnabled: Boolean = true,
     val hideAiSongs: Boolean = true,
+    /** Spotify sp_dc cookie: what the Connect device mints its bearer from. */
+    val spotifySpdc: String = "",
     val animatedArtworkEnabled: Boolean = true,
     val automixEnabled: Boolean = true,
     val automixFadeSeconds: Int = 10,

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Repeat
@@ -96,7 +97,7 @@ fun WavrSidebar(
         modifier = modifier
             .width(232.dp)
             .fillMaxHeight()
-            .background(colors.backgroundElevated)
+            .background(colors.backgroundElevated.copy(alpha = 0.55f))
             .padding(top = 24.dp, bottom = 14.dp),
     ) {
         WavrWordmark(
@@ -116,6 +117,12 @@ fun WavrSidebar(
             label = "Search",
             selected = activeTab == WavrTab.SEARCH,
             onClick = { onSelectTab(WavrTab.SEARCH) },
+        )
+        SidebarNavItem(
+            icon = Icons.Rounded.PhoneAndroid,
+            label = "Receive",
+            selected = activeTab == WavrTab.RECEIVE,
+            onClick = { onSelectTab(WavrTab.RECEIVE) },
         )
         SidebarNavItem(
             icon = Icons.Rounded.GridView,
@@ -152,6 +159,18 @@ fun WavrSidebar(
             label = "Spotify Import",
             selected = activeTab == WavrTab.SPOTIFY,
             onClick = { onSelectTab(WavrTab.SPOTIFY) },
+        )
+        if (ExtrasHost.togetherOn) SidebarNavItem(
+            icon = Icons.Rounded.PhoneAndroid,
+            label = "Listen Together",
+            selected = activeTab == WavrTab.TOGETHER,
+            onClick = { onSelectTab(WavrTab.TOGETHER) },
+        )
+        if (ExtrasHost.tasteOn) SidebarNavItem(
+            icon = Icons.Rounded.Album,
+            label = "Taste",
+            selected = activeTab == WavrTab.TASTE,
+            onClick = { onSelectTab(WavrTab.TASTE) },
         )
         Box(
             modifier = Modifier
@@ -390,6 +409,21 @@ fun WavrPlayerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    // Surface engine errors (e.g. mpv missing) and transient
+                    // status ("Resolving stream…") right in the bar; previously
+                    // they only rendered inside the Now Playing overlay, which
+                    // never opens on its own, so failures looked like a dead
+                    // play button.
+                    val barNotice = playback.errorMessage ?: playback.statusMessage
+                    if (!barNotice.isNullOrBlank()) {
+                        Text(
+                            text = barNotice,
+                            fontSize = 11.sp,
+                            color = if (playback.errorMessage != null) colors.error else colors.textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 IconButton(

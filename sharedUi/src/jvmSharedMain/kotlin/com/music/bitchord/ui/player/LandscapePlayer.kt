@@ -10,6 +10,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -35,13 +39,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,10 +62,15 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -128,6 +134,22 @@ private const val LANDSCAPE_PANE_FADE_IN_MS = 220
 private const val LANDSCAPE_PANE_FADE_IN_DELAY_MS = 90
 private const val LANDSCAPE_PANE_FADE_OUT_MS = 140
 
+/** Saturates the content away: reCover's grayscale artwork backdrop. A
+ *  saveLayer with a saturation-0 paint — portable to skiko's software
+ *  rasteriser, unlike blend-mode or RenderEffect tricks. */
+private val GRAYSCALE_MATRIX = androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
+
+private fun Modifier.grayscale(): Modifier = drawWithContent {
+    val paint = androidx.compose.ui.graphics.Paint().apply {
+        colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(GRAYSCALE_MATRIX)
+    }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), paint)
+        drawContent()
+        canvas.restore()
+    }
+}
+
 /** Which of its three things the player's content column is showing. */
 internal enum class PlayerPane { Main, Lyrics, Queue }
 
@@ -165,6 +187,12 @@ private val LANDSCAPE_HANDLE_STRIP = 24.dp
 internal fun LandscapePlayerLayout(
     pane: PlayerPane,
     background: @Composable (Modifier) -> Unit,
+    /** Full-bleed artwork for a lyrics theme that takes over the backdrop
+     *  (reCover): drawn over [background], under the scrim. Never called
+     *  unless [LyricsArtStyle.FULL_BLEED_FADE] is in force. */
+    fullBleedBackdrop: @Composable (Modifier) -> Unit = {},
+    /** The full-bleed theme's corner song card (reCover); shown only then. */
+    infoChip: @Composable () -> Unit = {},
     /** The sleeve; handed a modifier that already fixes its square size. */
     artwork: @Composable (Modifier) -> Unit,
     /** The row under the sleeve, emitted into its column. */
@@ -176,14 +204,10 @@ internal fun LandscapePlayerLayout(
     /** The sleeve slot holds a music video: it takes the video's 16:9 shape
      *  instead of the sleeve's square, as wide as the column allows. */
     videoActive: Boolean = false,
-    /** Build 2: the boxed expand/collapse button on the desktop lyric card. */
-    lyricsExpanded: Boolean = false,
-    onExpandToggle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         background(Modifier.fillMaxSize())
-
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -200,6 +224,65 @@ internal fun LandscapePlayerLayout(
             // panes switch one at a time exactly as they do on a tablet —
             // lyrics stay hidden until the toggle asks for the sheet.
             val stackedPanes = large && desktopStackedPlayerPanes
+            // A picked lyrics theme can take over the artwork: reCover fills
+            // the player edge to edge with the blurred sleeve and hides the
+            // separate pane. DEFAULT (and Android) draw exactly what they
+            // always did.
+            val lyricsTheme = LocalLyricsTheme.current
+            val fullBleedArt = stackedPanes && pane == PlayerPane.Lyrics &&
+                lyricsTheme.artStyle == LyricsArtStyle.FULL_BLEED_FADE
+
+            if (fullBleedArt) {
+                // reCover: the sleeve fills the player edge to edge, blurred,
+                // and fades toward the lyrics so the words stay readable.
+                // The sleeve draws square: size it to the LONGER axis and
+                // centre it, so it covers rather than letterboxes. Scaled a
+                // touch past the edges so the blur has no dark rim.
+                val coverSize = maxOf(maxWidth, maxHeight)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    fullBleedBackdrop(
+                        Modifier
+                            .size(coverSize)
+                            .graphicsLayer { scaleX = 1.12f; scaleY = 1.12f }
+                            // reCover's art is sharp, not blurred: the
+                            // grayscale is the treatment. wavr.noFx skips it
+                            // for capture runs whose rasteriser can't draw it.
+                            .then(
+                                if (lyricsTheme.grayscaleArt &&
+                                    System.getProperty("wavr.noFx") != "true"
+                                ) {
+                                    Modifier.grayscale()
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    )
+                }
+                // reCover barely darkens: the art stays bright on the left and
+                // the gradient only deepens where the words run.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0.0f to Color(0x00000000),
+                                0.35f to Color(0x59000000),
+                                0.55f to Color(0xB3000000),
+                                1.0f to Color(0xF2000000),
+                            ),
+                        ),
+                )
+                if (lyricsTheme.infoChip) {
+                    // reCover's corner card: top-left, over the artwork.
+                    Box(
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(20.dp),
+                    ) {
+                        infoChip()
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -225,6 +308,12 @@ internal fun LandscapePlayerLayout(
                     // the column's width on a big tablet, the height on
                     // anything shorter. Measured here rather than estimated,
                     // so the row under it can never be pushed off the bottom.
+                    // A full-bleed theme hides the sleeve: the artwork is
+                    // already the whole backdrop. The row under it keeps its
+                    // place at the bottom of the column.
+                    if (fullBleedArt) {
+                        Spacer(Modifier.weight(1f))
+                    } else {
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
@@ -257,9 +346,55 @@ internal fun LandscapePlayerLayout(
                                 ),
                             )
                         } else {
+                            val artSize = minOf(maxWidth, maxHeight)
+                            if (lyricsTheme.artStyle == LyricsArtStyle.CIRCLE_SPIN) {
+                                // Spinning Record: the sleeve is the label of
+                                // a vinyl disc — black record behind, round
+                                // cover turning slowly in the middle.
+                                val spinAngle by rememberInfiniteTransition()
+                                    .animateFloat(
+                                        initialValue = 0f,
+                                        targetValue = 360f,
+                                        animationSpec = infiniteRepeatable(
+                                            tween(14000, easing = LinearEasing),
+                                        ),
+                                    )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(artSize)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(Color(0xFF141414))
+                                            .border(
+                                                0.5.dp,
+                                                rimColor,
+                                                androidx.compose.foundation.shape.CircleShape,
+                                            ),
+                                    )
+                                    artwork(
+                                        Modifier
+                                            .size(artSize * 0.64f)
+                                            .graphicsLayer { rotationZ = spinAngle }
+                                            .clip(androidx.compose.foundation.shape.CircleShape),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .size(14.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(Color(0xFF0A0A0A))
+                                            .border(
+                                                1.dp,
+                                                rimColor,
+                                                androidx.compose.foundation.shape.CircleShape,
+                                            ),
+                                    )
+                                }
+                            } else {
                             artwork(
                                 Modifier
-                                    .size(minOf(maxWidth, maxHeight))
+                                    .size(artSize)
                                     .then(
                                         if (stackedPanes) {
                                             Modifier.border(
@@ -272,21 +407,12 @@ internal fun LandscapePlayerLayout(
                                         },
                                     ),
                             )
+                            }
                         }
+                    }
                     }
                     Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
                     actions()
-                    if (stackedPanes && pane == PlayerPane.Lyrics) {
-                        // Enlarged lyrics take the right column over: the
-                        // controls park on the left, under the sleeve.
-                        Spacer(Modifier.height(18.dp))
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            mainPane(compact, large)
-                        }
-                    }
                 }
 
                 val layoutPane = pane
@@ -307,68 +433,40 @@ internal fun LandscapePlayerLayout(
                     label = "landscapePane",
                 ) { shown ->
                     when {
-                        // Build 2 default: the lyric sheet rides on top of
-                        // the controls ("upar lyrics, niche pause stop"), not
-                        // hidden behind a toggle like Build 1.
-                        shown == PlayerPane.Main && stackedPanes -> Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = gutter),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(LANDSCAPE_ART_CORNER))
-                                    .background(chromeWhite(0.26f))
-                                    .border(
-                                        0.5.dp,
-                                        chromeWhite(0.34f),
-                                        RoundedCornerShape(LANDSCAPE_ART_CORNER),
-                                    )
-                                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                            ) {
-                                lyricsPane()
-                                if (onExpandToggle != null) {
-                                    LyricsExpandButton(
-                                        modifier = Modifier.align(Alignment.TopEnd),
-                                        expanded = lyricsExpanded,
-                                        onToggle = onExpandToggle,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(18.dp))
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                mainPane(compact, large)
-                            }
-                        }
                         shown == PlayerPane.Lyrics && stackedPanes -> Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = gutter)
-                                // Desktop glass: the lyric sheet sits on a frosted
-                                // card over the artwork wash, the way the phone's
-                                // sheets frost what's under them.
-                                .clip(RoundedCornerShape(LANDSCAPE_ART_CORNER))
-                                .background(chromeWhite(0.26f))
-                                .border(
-                                    0.5.dp,
-                                    chromeWhite(0.34f),
-                                    RoundedCornerShape(LANDSCAPE_ART_CORNER),
+                                // A full-bleed theme drops the frosted card:
+                                // its lyrics sit straight on the artwork.
+                                .then(
+                                    if (fullBleedArt) {
+                                        Modifier
+                                    } else {
+                                        // A flat-colour theme (Material 3's
+                                        // warm brown) swaps the frost for its
+                                        // own solid sheet.
+                                        val solidCard = (lyricsTheme.background as?
+                                            LyricsBackground.Solid)?.color
+                                        Modifier
+                                            // Desktop glass: the lyric sheet sits on a frosted
+                                            // card over the artwork wash, the way the phone's
+                                            // sheets frost what's under them.
+                                            .clip(RoundedCornerShape(LANDSCAPE_ART_CORNER))
+                                            .background(
+                                                solidCard?.copy(alpha = 0.94f)
+                                                    ?: chromeWhite(0.26f),
+                                            )
+                                            .border(
+                                                0.5.dp,
+                                                chromeWhite(0.34f),
+                                                RoundedCornerShape(LANDSCAPE_ART_CORNER),
+                                            )
+                                    },
                                 )
                                 .padding(horizontal = 18.dp, vertical = 12.dp),
                         ) {
                             lyricsPane()
-                            if (onExpandToggle != null) {
-                                LyricsExpandButton(
-                                    modifier = Modifier.align(Alignment.TopEnd),
-                                    expanded = lyricsExpanded,
-                                    onToggle = onExpandToggle,
-                                )
-                            }
                         }
                         shown == PlayerPane.Main -> Box(
                             modifier = Modifier
@@ -805,29 +903,5 @@ internal fun LandscapeLyricsPane(
         }
         }
         }
-    }
-}
-
-/** The boxed expand/collapse button on the desktop lyric card (Build 2). */
-@Composable
-private fun LyricsExpandButton(
-    modifier: Modifier,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(chromeWhite(0.30f))
-            .border(0.5.dp, chromeWhite(0.40f), RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggle)
-            .padding(6.dp),
-    ) {
-        Icon(
-            imageVector = if (expanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
-            contentDescription = if (expanded) "Shrink lyrics" else "Enlarge lyrics",
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }

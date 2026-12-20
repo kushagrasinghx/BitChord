@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +38,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.wavr.desktop.player.MpvStatus
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.music.bitchord.data.settings.AutomixPerformanceMode
+import com.music.wavr.desktop.automix.AutomixModelState
+import com.music.wavr.desktop.automix.AutomixModels
 import com.music.wavr.desktop.storage.DesktopSettings
 import com.music.wavr.desktop.storage.WavrThemeMode
 import com.music.wavr.desktop.theme.WavrFonts
@@ -46,12 +52,24 @@ import com.music.wavr.desktop.theme.WavrThemeTokens
 fun SettingsScreen(
     settings: DesktopSettings,
     mpvStatus: MpvStatus,
+    updateStatus: String = "",
+    onCheckUpdates: () -> Unit = {},
+    updateState: com.music.wavr.desktop.update.UpdateState = com.music.wavr.desktop.update.UpdateState.Idle,
+    onDownloadUpdate: (com.music.wavr.desktop.update.DesktopUpdate) -> Unit = {},
+    onInstallUpdate: (com.music.wavr.desktop.update.UpdateState.ReadyToInstall) -> Unit = {},
     onSelectTheme: (WavrThemeMode) -> Unit,
     onSelectQuality: (Int) -> Unit,
     onMpvPathChange: (String) -> Unit,
     onRedetectMpv: () -> Unit,
     onToggleGapless: (Boolean) -> Unit,
     onToggleAutoplay: (Boolean) -> Unit,
+    onToggleAnimatedArtwork: (Boolean) -> Unit = {},
+    onToggleAutomix: (Boolean) -> Unit = {},
+    onToggleAutomixArt: (Boolean) -> Unit = {},
+    onToggleAutomixMiniArt: (Boolean) -> Unit = {},
+    onSetAutomixPerformance: (String) -> Unit = {},
+    lyricsThemeId: String? = null,
+    onSelectLyricsTheme: (String?) -> Unit = {},
 ) {
     val colors = WavrThemeTokens.colors
 
@@ -88,6 +106,41 @@ fun SettingsScreen(
                         onClick = { onSelectTheme(WavrThemeMode.BONE) },
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+        }
+
+
+        // Lyrics themes: opt-in. "Default" keeps wavr's own look.
+        item {
+            SettingsCard(title = "Lyrics theme") {
+                Text(
+                    text = "Default keeps the current look. Pick a theme to restyle the lyrics view.",
+                    fontSize = 12.sp,
+                    color = colors.textSecondary,
+                )
+                Spacer(Modifier.height(10.dp))
+                val options = listOf<Pair<String?, String>>(null to "Default") +
+                    com.music.bitchord.ui.player.LYRICS_THEME_PRESETS.map { it.id to it.name }
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    options.forEach { (id, name) ->
+                        val sel = lyricsThemeId == id
+                        Text(
+                            text = name,
+                            fontSize = 12.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (sel) colors.accent else colors.textPrimary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (sel) colors.accentMuted else colors.backgroundElevated)
+                                .border(1.dp, if (sel) colors.accent else colors.divider, CircleShape)
+                                .clickable { onSelectLyricsTheme(id) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
                 }
             }
         }
@@ -207,8 +260,39 @@ fun SettingsScreen(
                     checked = settings.autoplayEnabled,
                     onCheckedChange = onToggleAutoplay,
                 )
+                SettingsSwitchRow(
+                    title = "Animated artwork",
+                    subtitle = "Looping motion art (Apple / Tidal / community canvas) behind Now Playing",
+                    checked = settings.animatedArtworkEnabled,
+                    onCheckedChange = onToggleAnimatedArtwork,
+                )
+                SettingsSwitchRow(
+                    title = "Automix [BETA]",
+                    subtitle = "Blend into the next track over its last ${settings.automixFadeSeconds}s; beat-matched plans arrive with analysis",
+                    checked = settings.automixEnabled,
+                    onCheckedChange = onToggleAutomix,
+                )
+                SettingsSwitchRow(
+                    title = "Art transition",
+                    subtitle = "Crossfade the Now Playing artwork as Automix hands over",
+                    checked = settings.automixArtTransition,
+                    onCheckedChange = onToggleAutomixArt,
+                )
+                SettingsSwitchRow(
+                    title = "Mini-player art transition",
+                    subtitle = "Crossfade the mini player artwork as Automix hands over",
+                    checked = settings.automixMiniArtTransition,
+                    onCheckedChange = onToggleAutomixMiniArt,
+                )
+                AutomixModelRow()
+                AutomixPerformanceRow(
+                    mode = settings.automixPerformanceMode,
+                    onSelect = onSetAutomixPerformance,
+                )
             }
         }
+
+        item { Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) { ExtrasSettingsCards() } }
 
         // Keyboard shortcuts
         item {
@@ -245,6 +329,75 @@ fun SettingsScreen(
             }
         }
 
+        // Software update: check GitHub releases from inside the app
+        item {
+            SettingsCard(title = "Software Update") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = updateStatus.ifBlank { "Not checked yet" },
+                            fontSize = 13.sp,
+                            color = colors.textPrimary,
+                        )
+                        Text(
+                            text = "Updates come from the flamex111/wavr GitHub releases; downloads are SHA-256 verified before installing.",
+                            fontSize = 11.sp,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.accentMuted)
+                            .border(1.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .clickable(onClick = onCheckUpdates)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text("Check for updates", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.accent)
+                    }
+                }
+                // The action for the current state, right here (the pop-up can be dismissed).
+                val st = updateState
+                val actionLabel = when (st) {
+                    is com.music.wavr.desktop.update.UpdateState.Available -> "Download and install update (v${st.update.version})"
+                    is com.music.wavr.desktop.update.UpdateState.ReadyToInstall -> "Install update (v${st.update.version}) and restart"
+                    is com.music.wavr.desktop.update.UpdateState.Failed -> "Try again"
+                    else -> null
+                }
+                if (st is com.music.wavr.desktop.update.UpdateState.Downloading) {
+                    Spacer(Modifier.height(10.dp))
+                    val frac = if (st.totalBytes > 0) (st.receivedBytes.toFloat() / st.totalBytes).coerceIn(0f, 1f) else 0f
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.accentMuted)) {
+                        Box(Modifier.fillMaxWidth(frac).height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.accent))
+                    }
+                }
+                if (actionLabel != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.accent)
+                            .clickable {
+                                when (st) {
+                                    is com.music.wavr.desktop.update.UpdateState.Available -> onDownloadUpdate(st.update)
+                                    is com.music.wavr.desktop.update.UpdateState.ReadyToInstall -> onInstallUpdate(st)
+                                    else -> onCheckUpdates()
+                                }
+                            }
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.background)
+                    }
+                }
+            }
+        }
+
         // About, GPL-3.0 & BitChord Credit
         item {
             SettingsCard(title = "About & License") {
@@ -253,7 +406,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     WavrWordmark(fontSize = 26.sp)
-                    Text("Desktop v1.10.1", fontSize = 13.sp, color = colors.textSecondary)
+                    Text("Desktop v${com.music.wavr.desktop.WAVR_VERSION}", fontSize = 13.sp, color = colors.textSecondary)
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -284,8 +437,8 @@ private fun SettingsCard(
             .widthIn(max = 760.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.divider, RoundedCornerShape(22.dp))
+            .glassFill()
+            .border(1.dp, glassEdge(), RoundedCornerShape(22.dp))
             .padding(22.dp),
     ) {
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
@@ -357,5 +510,76 @@ private fun SettingsSwitchRow(
                 uncheckedTrackColor = colors.pillBackground,
             ),
         )
+    }
+}
+
+/** The Automix analysis models: download with size, progress while fetching, delete when kept. */
+@Composable
+private fun AutomixModelRow() {
+    val colors = WavrThemeTokens.colors
+    val state by AutomixModels.manager.state.collectAsState()
+    val totalMb = AutomixModels.manifest.sumOf { it.size } / (1024 * 1024)
+    val (subtitle, action) = when (val current = state) {
+        AutomixModelState.NotInstalled -> "Not downloaded ($totalMb MB)" to "Download"
+        is AutomixModelState.Downloading -> {
+            val pct = if (current.total > 0) (current.completed * 100 / current.total).toInt() else 0
+            "Downloading… $pct% of ${current.total / (1024 * 1024)} MB" to null
+        }
+        AutomixModelState.Ready -> "Downloaded ($totalMb MB) - beat and vocal analysis for Automix" to "Delete"
+        is AutomixModelState.Failed -> "Download failed: ${current.reason}" to "Retry"
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Automix model", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            Text(subtitle, fontSize = 11.sp, color = colors.textSecondary)
+        }
+        if (action != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.pillBackground)
+                    .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
+                    .clickable { if (state is AutomixModelState.Ready) AutomixModels.manager.delete() else AutomixModels.manager.download() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(action, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            }
+        }
+    }
+}
+
+/** CPU budget for Automix's background analysis, cycling EFFICIENT / BALANCED / PERFORMANCE. */
+@Composable
+private fun AutomixPerformanceRow(mode: String, onSelect: (String) -> Unit) {
+    val colors = WavrThemeTokens.colors
+    val current = runCatching { AutomixPerformanceMode.valueOf(mode) }.getOrDefault(AutomixPerformanceMode.BALANCED)
+    val modes = AutomixPerformanceMode.entries
+    val next = modes[(modes.indexOf(current) + 1) % modes.size]
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Automix performance", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            Text(
+                "CPU budget for background analysis - ${current.name.lowercase()} (${current.inferenceThreads} threads)",
+                fontSize = 11.sp, color = colors.textSecondary,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.pillBackground)
+                .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
+                .clickable { onSelect(next.name) }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(current.name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+        }
     }
 }

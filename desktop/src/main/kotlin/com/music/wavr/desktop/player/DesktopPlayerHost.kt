@@ -26,6 +26,8 @@ import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.settings.SmartAnalysis
 import com.music.bitchord.data.settings.TransitionWindow
 import com.music.bitchord.ui.player.AudioOutputDevice
+import com.music.bitchord.ui.player.AutoMixArtworkPreferences
+import com.music.bitchord.ui.player.CanvasContentMode
 import com.music.bitchord.ui.player.CanvasVideoSpec
 import com.music.bitchord.ui.player.LyricsRomanizationResult
 import com.music.bitchord.ui.player.LyricsTranslationResult
@@ -49,8 +51,34 @@ object DesktopPlayerHost : PlayerHost {
     private val lyricsOffsetFlow = MutableStateFlow(0)
     private val volumeLevelFlow = MutableStateFlow(0.85f)
 
+    /** Settings -> sharedUi: whether animated artwork (canvas) is looked up. */
+    private val animatedCanvasFlow = MutableStateFlow(true)
+
+    /** Engine -> sharedUi: drives the "Mixing" label during a crossfade. */
+    private val mixingFlow = MutableStateFlow(false)
+    private val artworkPrefsFlow = MutableStateFlow(AutoMixArtworkPreferences())
+    private val automixSettingFlow = MutableStateFlow(false)
+
+    fun setAnimatedArtwork(on: Boolean) {
+        animatedCanvasFlow.value = on
+    }
+
+    fun setMixing(on: Boolean) {
+        mixingFlow.value = on
+    }
+
+    /** The Automix master switch, for the shared artwork gates. */
+    fun setAutomixEnabled(on: Boolean) {
+        automixSettingFlow.value = on
+    }
+
+    /** The artwork transitions the listener switched on in Automix settings. */
+    fun setArtworkTransitions(art: Boolean, mini: Boolean) {
+        artworkPrefsFlow.value = artworkPrefsFlow.value.copy(artTransition = art, miniPlayerTransition = mini)
+    }
+
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
-        override val animatedCanvas: StateFlow<Boolean> = MutableStateFlow(false)
+        override val animatedCanvas: StateFlow<Boolean> = animatedCanvasFlow
         override val audioQualityCellular: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
         override val audioQualityWifi: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
         override val canvasOverCellular: StateFlow<Boolean> = MutableStateFlow(false)
@@ -79,8 +107,9 @@ object DesktopPlayerHost : PlayerHost {
         override val showListenTogetherButton: StateFlow<Boolean> = MutableStateFlow(false)
         override val smartAnalysis: StateFlow<SmartAnalysis> = MutableStateFlow(SmartAnalysis())
         override val automixDetail: StateFlow<String?> = MutableStateFlow(null)
-        override val smartFadeEnabled: StateFlow<Boolean> = MutableStateFlow(false)
-        override val smartMixInProgress: StateFlow<Boolean> = MutableStateFlow(false)
+        override val smartFadeEnabled: StateFlow<Boolean> = automixSettingFlow
+        override val autoMixArtwork: StateFlow<AutoMixArtworkPreferences> = artworkPrefsFlow
+        override val smartMixInProgress: StateFlow<Boolean> = mixingFlow
         override val smartMixBlend: StateFlow<MixBlend?> = MutableStateFlow(null)
         override val smartMixView: StateFlow<MixTransitionView?> = MutableStateFlow(null)
         override val smartMixProgress: StateFlow<Float> = MutableStateFlow(0f)
@@ -102,11 +131,69 @@ object DesktopPlayerHost : PlayerHost {
         override fun setMixViewOpen(open: Boolean) = Unit
     }
 
-    override fun cachedCanvas(song: Song): CanvasArtwork? = null
-    override suspend fun canvasFor(song: Song): CanvasArtwork? = null
+    override fun cachedCanvas(song: Song): CanvasArtwork? =
+        DesktopCanvasRepository.cached(song)
+
+    override suspend fun canvasFor(song: Song): CanvasArtwork? =
+        DesktopCanvasRepository.canvasFor(song)
+
+    /**
+     * The animated artwork surface: a dedicated libmpv instance (separate from
+     * the music-video core) loops the canvas clip muted and free-running — a
+     * canvas has no audio clock to follow. Frames arrive as bitmaps through
+     * [MpvVideoCore]'s software render API, exactly like the music video.
+     */
+    private val canvasCore: MpvVideoCore by lazy { MpvVideoCore() }
 
     @Composable
-    override fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) = Unit
+    override fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
+        val core = canvasCore
+        var frame by remember(spec.canvas.url) { mutableStateOf<ImageBitmap?>(null) }
+        var announced by remember(spec.canvas.url) { mutableStateOf(false) }
+
+        LaunchedEffect(spec.canvas.url) {
+            announced = false
+            spec.onRenderedChanged(false)
+            frame = null
+            core.loadLooping(spec.canvas.url)
+        }
+
+        LaunchedEffect(spec.isPlaying) {
+            core.setPaused(!spec.isPlaying)
+        }
+
+        BoxWithConstraints(modifier) {
+            val w = constraints.maxWidth
+            val h = constraints.maxHeight
+            LaunchedEffect(w, h) {
+                core.setTargetSize(w, h)
+            }
+            val latest = core.latestFrame.value
+            LaunchedEffect(latest) {
+                if (latest != null) {
+                    frame = latest
+                    if (core.streamAspect > 0f) spec.onAspectRatioChanged(core.streamAspect)
+                    if (!announced) {
+                        announced = true
+                        spec.onRenderedChanged(true)
+                    }
+                }
+            }
+            frame?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null,
+                    contentScale = if (spec.contentMode == CanvasContentMode.CROP) {
+                        ContentScale.Crop
+                    } else {
+                        ContentScale.Fit
+                    },
+                    alpha = spec.presentationAlpha(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
 
     @Composable
     override fun rememberRemoteArtworkUrl(song: Song?): String? = song?.thumbnailUrl
@@ -257,5 +344,6 @@ object DesktopPlayerHost : PlayerHost {
 
     fun install() {
         PlayerPlatform.install(this)
+        com.music.bitchord.ui.AppUi.install(DesktopAppUiHost)
     }
 }

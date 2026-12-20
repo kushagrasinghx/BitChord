@@ -14,10 +14,85 @@ plugins {
 val isWindows = System.getProperty("os.name").contains("Windows", ignoreCase = true)
 val cmpDesktop = if (isWindows) "1.10.3" else "1.12.0"
 
+// fix10 fallback audio backend: JavaFX MediaPlayer (pure Java + bundled natives,
+// plays AAC/m4a when mpv cannot run). Platform classifier follows the build host,
+// same scheme as compose.desktop.currentOs, so CI's Windows runner gets :win.
+val javafxVersion = "21.0.4"
+val javafxPlatform = when {
+    isWindows -> "win"
+    System.getProperty("os.name").contains("Mac", ignoreCase = true) -> "mac"
+    else -> "linux"
+}
+
+// fix11 primary audio backend: FFmpeg decoding in-process via bytedeco bindings
+// (ported from BitChord-Desktop-Revived, GPL-3.0). No external mpv process, no IPC
+// pipe. The platform classifier follows the build host, same scheme as
+// compose.desktop.currentOs; the Windows jar carries ~26 MB of natives.
+val javacppVersion = "1.5.12"
+val ffmpegVersion = "7.1.1-1.5.12"
+val ffmpegPlatform = when {
+    isWindows -> "windows-x86_64"
+    System.getProperty("os.name").contains("Mac", ignoreCase = true) -> "macosx-arm64"
+    else -> "linux-x86_64"
+}
+
+// fix12c: ONNX Runtime for Automix analysis. Desktop installers only need the target
+// platform's natives, so the official jar is re-zipped without the other platforms
+// (same scheme as BitChord-Desktop-Revived's targetOnnxRuntime task, GPL-3.0).
+val ortVersion = "1.20.0"
+val ortArtifact = "com.microsoft.onnxruntime:onnxruntime:$ortVersion"
+val ortPlatform = when {
+    isWindows -> "win-x64"
+    System.getProperty("os.name").contains("Mac", ignoreCase = true) -> "osx-arm64"
+    else -> "linux-x64"
+}
+val ortDistribution by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val targetOnnxRuntime by tasks.registering(Zip::class) {
+    description = "Copies the official ONNX Runtime Java API and native binaries for $ortPlatform."
+    archiveFileName.set("onnxruntime-$ortVersion-$ortPlatform.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("onnxruntime"))
+    inputs.files(ortDistribution)
+    from({ zipTree(ortDistribution.singleFile) })
+    includeEmptyDirs = false
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    eachFile {
+        if (path.startsWith("ai/onnxruntime/native/") &&
+            !path.startsWith("ai/onnxruntime/native/$ortPlatform/")
+        ) {
+            exclude()
+        }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
+}
+
+// Bake the app version into the binary so the updater and Settings can read
+// it at runtime (single source: rootProject's bitchordVersionName).
+val wavrVersion = (rootProject.extra["bitchordVersionName"] as? String) ?: "0.0.0"
+val wavrVersionDir = layout.buildDirectory.dir("generated/wavr-version")
+val generateWavrVersion = tasks.register("generateWavrVersion") {
+    outputs.dir(wavrVersionDir)
+    doLast {
+        val out = wavrVersionDir.get().file("com/music/wavr/desktop/Version.kt").asFile
+        out.parentFile.mkdirs()
+        out.writeText(
+            "package com.music.wavr.desktop\n\nconst val WAVR_VERSION: String = \"$wavrVersion\"\n",
+        )
+    }
+}
+kotlin.sourceSets.named("main") {
+    kotlin.srcDir(wavrVersionDir)
+}
+tasks.named("compileKotlin") {
+    dependsOn(generateWavrVersion)
 }
 
 java {
@@ -43,6 +118,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Coil 3 network & SVG decoders on JVM Desktop
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
@@ -51,6 +127,28 @@ dependencies {
 
     // JNA for the embedded libmpv video surface (software render API)
     implementation("net.java.dev.jna:jna:5.14.0")
+
+    // fix10: JavaFX media for the fallback audio backend (JfxFallbackEngine)
+    implementation("org.openjfx:javafx-base:$javafxVersion:$javafxPlatform")
+    implementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxPlatform")
+    implementation("org.openjfx:javafx-media:$javafxVersion:$javafxPlatform")
+
+    // fix12: ONNX runtime for Automix track analysis (declared compileOnly in :shared).
+    // Compile against the official jar; ship only the host platform's natives (fix12c).
+    // -Pwavr.ort.fullJar=true keeps the full multi-platform jar instead.
+    add(ortDistribution.name, ortArtifact)
+    if (providers.gradleProperty("wavr.ort.fullJar").orNull == "true") {
+        implementation(ortArtifact)
+    } else {
+        compileOnly(ortArtifact)
+        testCompileOnly(ortArtifact)
+        runtimeOnly(files(targetOnnxRuntime))
+    }
+
+    // fix11: FFmpeg in-process decode for the primary audio backend (FfmpegAudioEngine)
+    implementation("org.bytedeco:javacpp:$javacppVersion")
+    implementation("org.bytedeco:ffmpeg:$ffmpegVersion")
+    implementation("org.bytedeco:ffmpeg:$ffmpegVersion:$ffmpegPlatform")
 
     // NewPipeExtractor runtime (declared compileOnly in :shared)
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
@@ -73,6 +171,29 @@ configurations.all {
             }
         }
     }
+}
+
+// FIX5 verification harness: `./gradlew :desktop:fix5Harness -Pfix5args="canvas"`
+// or `-Pfix5args="automix /path/a.mp3 /path/b.mp3"`. See Fix5Harness.kt.
+tasks.register<JavaExec>("fix5Harness") {
+    description = "Runs the FIX5 canvas/automix verification harness"
+    group = "verification"
+    mainClass.set("com.music.wavr.desktop.Fix5HarnessKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    (project.findProperty("fix5args") as? String)?.let { args(it.split(" ")) }
+}
+
+// Receive-from-phone verification harness:
+//   ./gradlew :desktop:handoffHarness -PhandoffArgs="desktop <server>"
+//   ./gradlew :desktop:handoffHarness -PhandoffArgs="desktopLocal <server> /path/tone.mp3"
+//   ./gradlew :desktop:handoffHarness -PhandoffArgs="phone <server> <CODE> <videoId> <positionMs>"
+// See HandoffHarness.kt.
+tasks.register<JavaExec>("handoffHarness") {
+    description = "Runs the Receive-from-phone verification harness against a live relay"
+    group = "verification"
+    mainClass.set("com.music.wavr.desktop.HandoffHarnessKt")
+    classpath = sourceSets["main"].runtimeClasspath
+    (project.findProperty("handoffArgs") as? String)?.let { args(it.split(" ")) }
 }
 
 compose.desktop {
@@ -141,4 +262,8 @@ compose.desktop {
             isEnabled.set(false)
         }
     }
+}
+
+tasks.register("printHandoffCp") {
+    doLast { println("CP=" + sourceSets["main"].runtimeClasspath.asPath) }
 }

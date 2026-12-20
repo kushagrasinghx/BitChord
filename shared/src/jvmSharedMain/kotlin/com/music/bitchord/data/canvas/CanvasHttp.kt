@@ -11,7 +11,7 @@ import okhttp3.Request
  * Shares [Http.client] with the rest of the app so these lookups reuse its
  * connection pool rather than standing up a second HTTP stack.
  */
-internal fun canvasGet(url: String, headers: Map<String, String> = emptyMap()): String? {
+fun canvasGet(url: String, headers: Map<String, String> = emptyMap()): String? {
     val request = Request.Builder().url(url).apply {
         headers.forEach { (name, value) -> header(name, value) }
     }.build()
@@ -27,7 +27,7 @@ internal fun canvasGet(url: String, headers: Map<String, String> = emptyMap()): 
  * few callers where "it wasn't a 2xx" needs to say *which* code, rather than
  * collapsing every kind of failure into the same null.
  */
-internal fun canvasGetWithStatus(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String?> {
+fun canvasGetWithStatus(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String?> {
     val request = Request.Builder().url(url).apply {
         headers.forEach { (name, value) -> header(name, value) }
     }.build()
@@ -39,6 +39,6 @@ internal fun canvasGetWithStatus(url: String, headers: Map<String, String> = emp
 }
 
 /** The browser UA these catalog endpoints expect; they 403 an unknown one. */
-internal const val CANVAS_UA =
+const val CANVAS_UA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/122.0.0.0 Safari/537.36"

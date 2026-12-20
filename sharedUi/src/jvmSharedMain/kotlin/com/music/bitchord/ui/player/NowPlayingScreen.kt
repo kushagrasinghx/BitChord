@@ -1056,6 +1056,9 @@ fun NowPlayingScreen(
     val fullCanvasWindow = playerFillsWindow(windowWidth)
     val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     val sessionCanvas = rememberCanvasArtwork(song)?.takeUnless { videoMode }
+        // wavr.noCanvas: verification-hook runs skip the canvas video — its
+        // mpv surface crashes headless software-rendered boxes.
+        ?.takeUnless { System.getProperty("wavr.noCanvas") == "true" }
         ?.nowPlayingRendition(fullCanvasWindow)
     val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
         coverOccurrence(song, queue, queueIndex)
@@ -1188,7 +1191,12 @@ fun NowPlayingScreen(
         if (!queueOpen || controlsLocked) queueSelection.clear()
     }
     var lyricsOpen by remember {
-        mutableStateOf(restoredPlayerScreen == LastPlayerScreen.LYRICS)
+        // wavr.showLyrics is a desktop screenshot/verification hook; Android
+        // never sets it, so the restored-screen behavior is untouched there.
+        mutableStateOf(
+            restoredPlayerScreen == LastPlayerScreen.LYRICS ||
+                System.getProperty("wavr.showLyrics") == "true"
+        )
     }
     val queueSlide = remember { mutableFloatStateOf(0f) }
     // Expensive, song-scoped preparation is deliberately staggered. The small
@@ -2385,8 +2393,6 @@ fun NowPlayingScreen(
                         queueOpen -> PlayerPane.Queue
                         else -> PlayerPane.Main
                     },
-                    lyricsExpanded = lyricsOpen,
-                    onExpandToggle = toggleLyrics,
                     background = { backgroundModifier ->
                         // The whole screen is the sheets' frost source: there is
                         // no full-bleed banner here to be it instead.
@@ -2396,6 +2402,59 @@ fun NowPlayingScreen(
                                 .hazeSource(playerHaze)
                                 .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier),
                         )
+                    },
+                    fullBleedBackdrop = { backdropModifier ->
+                        // A full-bleed lyrics theme's backdrop (reCover): the
+                        // sleeve's own renderer edge to edge — it is the one
+                        // painter this screen already knows draws, and it
+                        // brings the motion canvas with it when there is one.
+                        LandscapeArtwork(
+                            art = art,
+                            autoMixFrames = autoMixFrames,
+                            artLoaded = coverLoaded(),
+                            canvas = canvas,
+                            canvasPair = pair,
+                            canvasRendered = canvasRendered,
+                            isPlaying = isPlaying,
+                            onCanvasRenderedChange = { canvasSurfaceRendered = it },
+                            hideCanvas = true, // reCover shows the still cover (grayscale, faded); a looping clip full-bleed reads as heavy grain
+                            hiddenCanvasAlpha = { 0f },
+                            freezeCanvas = freezeOutgoingCanvas,
+                            transitionAlpha = dockFade,
+                            transitionStill = { still()?.image },
+                            transitionStillVisible = { dockMoving && stillTakesOver() },
+                            captureStill = dockMoving,
+                            onStillCaptured = onStillCaptured,
+                            onClipResumed = onClipResumed,
+                            pausedForTransition = dockMoving || overlayOpen.value,
+                            sleeveShape = landscapeArtShape,
+                            shadowFraction = dockT,
+                            modifier = backdropModifier,
+                        )
+                    },
+                    infoChip = {
+                        // reCover's corner card: the song, text only, floating
+                        // over the artwork's top corner.
+                        Column(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x59000000))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = song.title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = song.artist ?: "",
+                                fontSize = 11.sp,
+                                color = Color(0xB3FFFFFF),
+                                maxLines = 1,
+                            )
+                        }
                     },
                     artwork = { artworkModifier ->
                         LandscapeArtwork(

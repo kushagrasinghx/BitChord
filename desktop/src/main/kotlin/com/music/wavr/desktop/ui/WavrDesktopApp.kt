@@ -42,9 +42,15 @@ import kotlinx.coroutines.delay
 fun WavrDesktopApp(
     appState: WavrAppState,
     useHazeBlur: Boolean = true,
+    onExitApp: () -> Unit = {},
 ) {
     val ui by appState.ui.collectAsState()
+    ExtrasHost.app = appState
+    ExtrasHost.tasteOn = ui.settings.extras.tasteEnabled
+    ExtrasHost.togetherOn = ui.settings.extras.togetherEnabled
     val playback by appState.player.state.collectAsState()
+    val updateState by appState.updates.state.collectAsState()
+    val updateDismissed by appState.updateDismissed.collectAsState()
 
     LaunchedEffect(ui.toastMessage) {
         if (ui.toastMessage != null) {
@@ -53,7 +59,12 @@ fun WavrDesktopApp(
         }
     }
 
+    val lyricsThemeId by appState.lyricsThemeId.collectAsState()
+    val lyricsTheme = remember(lyricsThemeId) { com.music.wavr.desktop.theme.LyricsThemeFonts.resolve(lyricsThemeId) }
+
     WavrDesktopRoot(
+        handoffReceiver = appState.handoffReceiver,
+        lyricsTheme = lyricsTheme,
         ui = ui,
         playback = playback,
         playbackPosition = appState.player.playbackPosition,
@@ -107,22 +118,57 @@ fun WavrDesktopApp(
         onStartSpotifyImport = appState::startSpotifyImport,
         onSaveSpotifyPlaylist = appState::saveImportedSpotifyPlaylist,
         onSelectTheme = appState::setTheme,
+        lyricsThemeId = lyricsThemeId,
+        onSelectLyricsTheme = appState::setLyricsTheme,
         onSelectQuality = appState::setAudioQuality,
         onMpvPathChange = appState::setCustomMpvPath,
         onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
         onToggleGapless = appState::setGapless,
         onToggleAutoplay = appState::setAutoplay,
+        onToggleAnimatedArtwork = appState::setAnimatedArtwork,
+        onToggleAutomix = appState::setAutomix,
+        onToggleAutomixArt = appState::setAutomixArtTransition,
+        onToggleAutomixMiniArt = appState::setAutomixMiniArtTransition,
+        onSetAutomixPerformance = appState::setAutomixPerformanceMode,
+        updateStatus = updateStatusText(updateState, appState.updates.runningVersion),
+        onCheckUpdates = appState::checkForUpdates,
+        updateState = updateState,
+        onDownloadUpdate = appState::startUpdateDownload,
+        onInstallUpdate = { ready -> appState.installUpdate(ready, onExitApp) },
     )
+
+    // "Update available" prompt; driven by the silent launch check and by
+    // the Settings "Check for updates" button. Wrapped in WavrTheme: a
+    // Dialog composes outside the root's theme scope and would otherwise
+    // fall back to the default (dark) tokens in Bone mode.
+    if (!updateDismissed) {
+        WavrTheme(mode = ui.settings.theme) {
+            UpdateDialog(
+                state = updateState,
+                runningVersion = appState.updates.runningVersion,
+                onDownload = appState::startUpdateDownload,
+                onInstall = { ready -> appState.installUpdate(ready, onExitApp) },
+                onDismiss = appState::dismissUpdatePrompt,
+            )
+        }
+    }
 }
 
 @Composable
 fun WavrDesktopRoot(
+    handoffReceiver: com.music.wavr.desktop.party.HandoffReceiver? = null,
+    lyricsTheme: com.music.bitchord.ui.player.LyricsThemeSpec = com.music.bitchord.ui.player.LyricsThemeSpec.DEFAULT,
     ui: WavrUiState,
     playback: DesktopPlaybackState,
     playbackPosition: PlaybackPosition,
     useHazeBlur: Boolean = true,
     isLiked: (String) -> Boolean = { false },
     isAlbumSaved: (String) -> Boolean = { false },
+    updateStatus: String = "",
+    onCheckUpdates: () -> Unit = {},
+    updateState: com.music.wavr.desktop.update.UpdateState = com.music.wavr.desktop.update.UpdateState.Idle,
+    onDownloadUpdate: (com.music.wavr.desktop.update.DesktopUpdate) -> Unit = {},
+    onInstallUpdate: (com.music.wavr.desktop.update.UpdateState.ReadyToInstall) -> Unit = {},
     onBack: () -> Unit = {},
     onToggleTheme: () -> Unit = {},
     onSelectTab: (WavrTab) -> Unit = {},
@@ -167,20 +213,53 @@ fun WavrDesktopRoot(
     onStartSpotifyImport: () -> Unit = {},
     onSaveSpotifyPlaylist: (Boolean) -> Unit = {},
     onSelectTheme: (com.music.wavr.desktop.storage.WavrThemeMode) -> Unit = {},
+    lyricsThemeId: String? = null,
+    onSelectLyricsTheme: (String?) -> Unit = {},
     onSelectQuality: (Int) -> Unit = {},
     onMpvPathChange: (String) -> Unit = {},
     onRedetectMpv: () -> Unit = {},
     onToggleGapless: (Boolean) -> Unit = {},
     onToggleAutoplay: (Boolean) -> Unit = {},
+    onToggleAnimatedArtwork: (Boolean) -> Unit = {},
+    onToggleAutomix: (Boolean) -> Unit = {},
+    onToggleAutomixArt: (Boolean) -> Unit = {},
+    onToggleAutomixMiniArt: (Boolean) -> Unit = {},
+    onSetAutomixPerformance: (String) -> Unit = {},
 ) {
     WavrTheme(mode = ui.settings.theme) {
         val colors = WavrThemeTokens.colors
         val hazeState = remember { HazeState() }
 
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.music.bitchord.ui.player.LocalLyricsTheme provides lyricsTheme,
+        ) {
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.background),
+                .background(colors.background)
+                // Glass look: a soft warm colour wash behind the translucent
+                // panels (what the frosted surfaces show through).
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(
+                            colors.accent.copy(alpha = if (colors.isDark) 0.26f else 0.62f),
+                            androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(300f, 120f),
+                        radius = 1100f,
+                    ),
+                )
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(
+                            colors.accent.copy(alpha = if (colors.isDark) 0.16f else 0.50f),
+                            androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(1400f, 900f),
+                        radius = 1200f,
+                    ),
+                ),
         ) {
             // Desktop-native shell: left sidebar + content column under a glass player bar
             Row(modifier = Modifier.fillMaxSize()) {
@@ -203,8 +282,11 @@ fun WavrDesktopRoot(
                                 WavrTab.HOME -> "Home"
                                 WavrTab.LIBRARY -> "Library"
                                 WavrTab.SEARCH -> "Search"
+                                WavrTab.RECEIVE -> "Receive from Phone"
                                 WavrTab.SPOTIFY -> "Spotify Import"
                                 WavrTab.SETTINGS -> "Settings"
+                                WavrTab.TASTE -> "Taste Evaluation"
+                                WavrTab.TOGETHER -> "Listen Together"
                             },
                             showBack = ui.detailPage != null,
                             onBack = onBack,
@@ -269,6 +351,8 @@ fun WavrDesktopRoot(
                                 onAddToQueue = onAddToQueue,
                             )
 
+                            WavrTab.RECEIVE -> handoffReceiver?.let { ReceiveScreen(receiver = it) }
+
                             WavrTab.SPOTIFY -> SpotifyImportScreen(
                                 state = ui.spotifyImport,
                                 onUrlChange = onSpotifyUrlChange,
@@ -276,15 +360,31 @@ fun WavrDesktopRoot(
                                 onSavePlaylist = onSaveSpotifyPlaylist,
                             )
 
+                            WavrTab.TASTE -> TasteScreen()
+
+                            WavrTab.TOGETHER -> TogetherScreen()
+
                             WavrTab.SETTINGS -> SettingsScreen(
                                 settings = ui.settings,
                                 mpvStatus = playback.mpvStatus,
+                                updateStatus = updateStatus,
+                                onCheckUpdates = onCheckUpdates,
+                                updateState = updateState,
+                                onDownloadUpdate = onDownloadUpdate,
+                                onInstallUpdate = onInstallUpdate,
                                 onSelectTheme = onSelectTheme,
+                                lyricsThemeId = lyricsThemeId,
+                                onSelectLyricsTheme = onSelectLyricsTheme,
                                 onSelectQuality = onSelectQuality,
                                 onMpvPathChange = onMpvPathChange,
                                 onRedetectMpv = onRedetectMpv,
                                 onToggleGapless = onToggleGapless,
                                 onToggleAutoplay = onToggleAutoplay,
+                                onToggleAnimatedArtwork = onToggleAnimatedArtwork,
+                                onToggleAutomix = onToggleAutomix,
+                                onToggleAutomixArt = onToggleAutomixArt,
+                                onToggleAutomixMiniArt = onToggleAutomixMiniArt,
+                                onSetAutomixPerformance = onSetAutomixPerformance,
                             )
                         }
                     }
@@ -373,6 +473,7 @@ fun WavrDesktopRoot(
                     Text(msg, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
                 }
             }
+        }
         }
     }
 }

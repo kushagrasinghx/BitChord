@@ -164,7 +164,7 @@ fun SearchScreen(
                         color = colors.textSecondary,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(colors.surface)
+                            .glassFill()
                             .border(1.dp, colors.divider, CircleShape)
                             .clickable {
                                 onQueryChange(suggestion)
@@ -248,8 +248,9 @@ private fun SearchTrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (promoted) colors.surfaceElevated else colors.surface)
+            .glassFill()
             .border(1.dp, if (promoted) colors.glassBorder else colors.divider.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .hoverHighlight(RoundedCornerShape(14.dp))
             .clickable(onClick = onPlay)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -275,6 +276,7 @@ private fun SearchTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        SavedBadge(song.videoId)
         if (!song.durationText.isNullOrBlank()) {
             Text(song.durationText!!, fontSize = 12.sp, color = colors.textTertiary)
         }
@@ -302,8 +304,8 @@ private fun SearchBrowseRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.divider.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .glassFill()
+            .border(1.dp, glassEdge(), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

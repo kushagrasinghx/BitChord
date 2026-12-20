@@ -2148,7 +2148,8 @@ internal fun LyricsPanel(
             val blur by animateDpAsState(
                 targetValue = when {
                     !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
-                    else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)]
+                    else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)] *
+                        LocalLyricsTheme.current.blurScale
                 },
                 animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricBlur",
@@ -2252,20 +2253,40 @@ internal fun LyricsPanel(
                 }
             } else {
                 val alignEnd = duet && line.alignment == LyricAlignment.End
-                val style = if (isSynced) {
+                val lyricsTheme = LocalLyricsTheme.current
+                val baseStyle = if (isSynced) {
                     MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 34.sp,
-                        lineHeight = 41.sp,
+                        fontSize = (34f * lyricsTheme.fontScale).sp,
+                        lineHeight = (41f * lyricsTheme.fontScale).sp,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     )
                 } else {
                     MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 30.sp,
-                        lineHeight = 38.sp,
+                        fontSize = (30f * lyricsTheme.fontScale).sp,
+                        lineHeight = (38f * lyricsTheme.fontScale).sp,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     )
+                }
+                val style = run {
+                    // reCover: a soft shadow keeps words readable over the
+                    // full-bleed artwork; every other theme keeps the flat look.
+                    val shadowed = if (lyricsTheme.wordShadow) {
+                        baseStyle.copy(
+                            shadow = androidx.compose.ui.graphics.Shadow(
+                                color = Color(0x8C000000),
+                                blurRadius = 4f,
+                            ),
+                        )
+                    } else {
+                        baseStyle
+                    }
+                    lyricsTheme.fontFamily?.let { shadowed.copy(fontFamily = it) } ?: shadowed
+                }.let { styled ->
+                    // A theme accent tints the words (Material 3's peach on
+                    // warm brown); dimmed lines keep it at their own alpha.
+                    lyricsTheme.accent?.let { styled.copy(color = it) } ?: styled
                 }
                 // The stack sits fractionally back and the playing line comes
                 // forward to meet you, rather than the playing line swelling
@@ -2302,7 +2323,7 @@ internal fun LyricsPanel(
                 // the line rather than switching, so a handover is one line's
                 // light going down as the next one's comes up.
                 val glow by animateFloatAsState(
-                    targetValue = if (isActive && glowing) GLOW_ALPHA else 0f,
+                    targetValue = if (isActive && glowing) (lyricsTheme.glowAlpha ?: GLOW_ALPHA) else 0f,
                     animationSpec = tween(durationMillis = 420),
                     label = "lyricGlow",
                 )
@@ -2359,6 +2380,8 @@ internal fun LyricsPanel(
                         when {
                             index in picked -> Color.White.copy(alpha = 0.16f)
                             picking -> Color.White.copy(alpha = 0.05f)
+                            isActive && lyricsTheme.activeBackground != null ->
+                                Color.White.copy(alpha = lyricsTheme.activeBackground!!)
                             else -> Color.Transparent
                         },
                     )
@@ -2603,6 +2626,7 @@ private fun PanelVoice(
     rise: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val lyricsTheme = LocalLyricsTheme.current
     // Vazirmatn for Persian/Arabic-script lines; Latin lines keep the player's font.
     val arabicScript = remember(line.text) { usesArabicScript(line.text) }
     val lyricStyle = if (arabicScript) {
@@ -2620,7 +2644,7 @@ private fun PanelVoice(
         // popped up to meet the rest of it in a single frame. Animating the
         // tail instead lets a finished line close up as it dims away.
         val tail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
+            targetValue = if (sung) 1f else (lyricsTheme.upcomingAlpha ?: UNSUNG_ALPHA),
             label = "lyricTail",
         )
         SweptLyricLine(
@@ -2636,7 +2660,7 @@ private fun PanelVoice(
             alignEnd = alignEnd,
             laneLocked = laneLocked,
             translationProgress = translationProgress,
-            color = Color.White,
+            color = LocalLyricsTheme.current.accent ?: Color.White,
         )
     } else if (line.isWordSynced) {
         // Browsing: keep the sweep so sung lines stay fully lit and unsung
@@ -2644,7 +2668,7 @@ private fun PanelVoice(
         // browsing or picking; only the unfocused-row blur is removed there.
         // Non-active lines get the same dim tail as when not browsing.
         val tail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
+            targetValue = if (sung) 1f else (lyricsTheme.upcomingAlpha ?: UNSUNG_ALPHA),
             label = "lyricTail",
         )
         SweptLyricLine(
@@ -2660,7 +2684,7 @@ private fun PanelVoice(
             alignEnd = alignEnd,
             laneLocked = laneLocked,
             translationProgress = translationProgress,
-            color = Color.White,
+            color = LocalLyricsTheme.current.accent ?: Color.White,
         )
     } else {
         // No word timings, so there is no sweep to light the words as they are
@@ -2673,14 +2697,14 @@ private fun PanelVoice(
         // yet" looks like, or changing provider changes the panel rather than
         // the words. Lyrics with no timing at all are all "now", and stay lit.
         val lit by animateFloatAsState(
-            targetValue = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA,
+            targetValue = if (!synced || sung || isActive) 1f else (lyricsTheme.upcomingAlpha ?: UNSUNG_ALPHA),
             label = "lyricLit",
         )
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             text = line.text,
             style = lyricStyle,
-            color = Color.White.copy(alpha = lit),
+            color = (LocalLyricsTheme.current.accent ?: Color.White).copy(alpha = lit),
             onTextLayout = { layout = it },
             modifier = modifier.lyricParticles(layout, translationProgress, room).padding(room),
         )

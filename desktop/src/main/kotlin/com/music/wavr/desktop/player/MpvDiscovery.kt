@@ -17,15 +17,20 @@ object MpvDiscovery {
         val candidates = buildList {
             if (customPath.isNotBlank()) add(File(customPath.trim()))
 
-            // 1. Bundled inside Compose Desktop application resources
+            // 1. Bundled inside Compose Desktop application resources.
+            // CI packages per-OS binaries under resources/<os>/, so check
+            // both the resources root and the OS subfolder.
             DesktopPaths.bundledResourcesDir?.let { resDir ->
-                if (DesktopPaths.os == DesktopOs.WINDOWS) {
-                    add(File(resDir, "mpv.exe"))
-                    add(File(resDir, "mpv/mpv.exe"))
-                } else {
-                    add(File(resDir, "mpv"))
-                    add(File(resDir, "mpv/mpv"))
+                val osDir = when (DesktopPaths.os) {
+                    DesktopOs.WINDOWS -> "windows"
+                    DesktopOs.MACOS -> "macos"
+                    DesktopOs.LINUX -> "linux"
                 }
+                val exe = if (DesktopPaths.os == DesktopOs.WINDOWS) "mpv.exe" else "mpv"
+                add(File(resDir, exe))
+                add(File(resDir, "mpv/$exe"))
+                add(File(resDir, "$osDir/$exe"))
+                add(File(resDir, "$osDir/mpv/$exe"))
             }
 
             // 2. System PATH

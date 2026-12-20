@@ -26,10 +26,51 @@ data class DesktopSettings(
     val mpvCustomPath: String = "",
     val gaplessEnabled: Boolean = true,
     val autoplayEnabled: Boolean = true,
+    val animatedArtworkEnabled: Boolean = true,
+    val automixEnabled: Boolean = true,
+    val automixFadeSeconds: Int = 10,
+    val automixArtTransition: Boolean = false,
+    val automixMiniArtTransition: Boolean = false,
+    /** [com.music.bitchord.data.settings.AutomixPerformanceMode] name; persisted as text. */
+    val automixPerformanceMode: String = "BALANCED",
     val videoModeEnabled: Boolean = false,
     val libraryGridColumns: Int = 5,
     val librarySortOrder: LibrarySortOrder = LibrarySortOrder.RECENT,
     val volume: Int = 85,
+    val extras: ExtraSettings = ExtraSettings(),
+)
+
+/** Everything added from ytm-rs. All of it is OFF / neutral by default. */
+@Serializable
+data class ExtraSettings(
+    val eqEnabled: Boolean = false,
+    val eqPreset: String = "Flat",
+    val eqGains: List<Float> = List(10) { 0f },
+    val speed: Float = 1f,
+    val normalize: Boolean = false,
+    val monoDownmix: Boolean = false,
+    val skipSilence: Boolean = false,
+    val scrobbleEnabled: Boolean = false,
+    val lastfmApiKey: String = "",
+    val lastfmApiSecret: String = "",
+    val lastfmSession: String = "",
+    val listenbrainzToken: String = "",
+    val discordEnabled: Boolean = false,
+    val discordAppId: String = "",
+    val mediaKeys: Boolean = false,
+    val autostart: Boolean = false,
+    val keepAwake: Boolean = false,
+    val downloadsDir: String = "",
+    val downloadLyrics: Boolean = true,
+    val tasteEnabled: Boolean = false,
+    val togetherEnabled: Boolean = false,
+    val sponsorBlock: Boolean = false,
+    val uiZoomPercent: Int = 100,
+    val trayEnabled: Boolean = false,
+    val notifyOnTrack: Boolean = false,
+    val miniPlayer: Boolean = false,
+    val micaBackdrop: Boolean = false,
+    val smtc: Boolean = false,
 )
 
 @Serializable

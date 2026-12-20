@@ -6,6 +6,7 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.BrowseItem
+import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
@@ -32,13 +33,20 @@ import com.music.wavr.desktop.storage.WavrThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.music.wavr.desktop.party.HandoffReceiver
+import com.music.wavr.desktop.party.PartyIdentity
+import com.music.wavr.desktop.update.DesktopUpdate
+import com.music.wavr.desktop.update.UpdateManager
+import com.music.wavr.desktop.update.UpdateState
 import java.io.Closeable
 import java.util.UUID
 
@@ -46,8 +54,11 @@ enum class WavrTab {
     HOME,
     LIBRARY,
     SEARCH,
+    RECEIVE,
     SPOTIFY,
     SETTINGS,
+    TASTE,
+    TOGETHER,
 }
 
 enum class LibrarySegment {
@@ -117,15 +128,145 @@ class WavrAppState(
             recordHistory(song)
             loadLyricsFor(song)
         },
+        onPrefetchNext = { song -> prefetchNext(song) },
     )
+
+    val playLog = com.music.wavr.desktop.services.PlayLog(java.io.File(com.music.wavr.desktop.storage.DesktopPaths.dataDir, "plays.jsonl"))
+    val downloads = com.music.wavr.desktop.services.DownloadManager(
+        com.music.wavr.desktop.storage.DesktopPaths.dataDir,
+    ) {
+        val d = _ui.value.settings.extras.downloadsDir
+        if (d.isNotBlank()) java.io.File(d) else java.io.File(System.getProperty("user.home"), "Music/wavr")
+    }
+    val together = com.music.wavr.desktop.party.ListenTogether(
+        scope = scope,
+        identity = { partyIdentity() },
+        playback = { player.state.value },
+        playSong = { song, pos ->
+            player.playSingle(song)
+            scope.launch { delay(2500); player.seekTo(pos) }
+        },
+        seekTo = { player.seekTo(it) },
+        setPlaying = { want -> if (player.state.value.isPlaying != want) player.togglePlayPause() },
+    )
+    val connectionStatus = MutableStateFlow("")
+    val connections = com.music.wavr.desktop.services.ConnectionsService(
+        state = player.state,
+        settings = { _ui.value.settings.extras },
+        playLog = playLog,
+        onStatus = { connectionStatus.value = it },
+        seek = { player.seekTo(it) },
+    )
+    private var smtcJob: kotlinx.coroutines.Job? = null
+    private var smtc: com.music.wavr.desktop.services.WindowsIntegration.Smtc? = null
+    private var hotkeys: com.music.wavr.desktop.services.WindowsIntegration.Hotkeys? = null
 
     init {
         // The sharedUi player surfaces (video picture, video-mode choice)
         // read the engine through the host.
         DesktopPlayerHost.attach(player)
+        player.localPathFor = { downloads.localPathFor(it) }
         scope.launch {
             player.state.collect { DesktopPlayerHost.setVideoMode(it.videoMode) }
         }
+        // "Mixing" label in the shared player while a crossfade runs.
+        scope.launch {
+            player.mixing.collect { DesktopPlayerHost.setMixing(it) }
+        }
+    }
+
+    // --- In-app updates (GitHub releases: flamex111/wavr) -------------------
+
+    val updates = UpdateManager()
+
+    // --- Receive from phone (Listen Together handoff) ----------------------
+    // A private two-seat party on the relay; the phone hands its song over
+    // and keeps playing until this side acks an audible start.
+
+    private val partyConfig = DesktopConfigStore()
+
+    val handoffReceiver: HandoffReceiver by lazy {
+        HandoffReceiver(
+            scope = scope,
+            identity = partyIdentity(),
+            performer = object : HandoffReceiver.Performer {
+                override fun load(song: com.music.bitchord.data.model.Song, positionMs: Long) {
+                    player.playSingle(song)
+                }
+
+                override fun seek(positionMs: Long) = player.seekTo(positionMs)
+
+                override fun probe(): Triple<Boolean, Long, String?> {
+                    val s = player.state.value
+                    return Triple(s.isPlaying, s.positionMs, s.errorMessage)
+                }
+
+                override fun pause() {
+                    if (player.state.value.isPlaying) player.togglePlayPause()
+                }
+            },
+        )
+    }
+
+    // --- Lyrics themes (Better Lyrics community presets, via ytm-rs) -------
+
+    private val _lyricsThemeId = MutableStateFlow(partyConfig.getString("lyrics.themeId"))
+    val lyricsThemeId: StateFlow<String?> = _lyricsThemeId.asStateFlow()
+
+    fun setLyricsTheme(id: String?) {
+        if (id == null) partyConfig.putString("lyrics.themeId", "") else partyConfig.putString("lyrics.themeId", id)
+        _lyricsThemeId.value = id?.takeIf { it.isNotBlank() }
+        applyThemeMix()
+    }
+
+    /** Mixing is ON in every theme; each lyrics theme just sets its own crossfade length. Default look keeps the Settings value. */
+    fun applyThemeMix() {
+        val id = _lyricsThemeId.value
+        val sec = when {
+            id == null -> _ui.value.settings.automixFadeSeconds
+            Regex("record|vinyl|burn|darky|classic|recover").containsMatchIn(id) -> 12
+            Regex("apple|clarity|expressive|material|m3").containsMatchIn(id) -> 8
+            Regex("spicy|dynamic|colorful|eblp|nextgen|ad-").containsMatchIn(id) -> 6
+            else -> _ui.value.settings.automixFadeSeconds
+        }
+        player.setAutomixFade(sec)
+    }
+
+    private fun partyIdentity(): PartyIdentity {
+        var userId = partyConfig.getString("party.userId")
+        var deviceId = partyConfig.getString("party.deviceId")
+        if (userId == null) {
+            userId = UUID.randomUUID().toString()
+            partyConfig.putString("party.userId", userId)
+        }
+        if (deviceId == null) {
+            deviceId = UUID.randomUUID().toString()
+            partyConfig.putString("party.deviceId", deviceId)
+        }
+        val name = partyConfig.getString("party.displayName") ?: "wavr desktop"
+        return PartyIdentity(userId = userId, deviceId = deviceId, displayName = name)
+    }
+
+    private val _updateDismissed = MutableStateFlow(false)
+    val updateDismissed: StateFlow<Boolean> = _updateDismissed.asStateFlow()
+
+    fun dismissUpdatePrompt() {
+        if (updates.state.value is UpdateState.Failed) updates.reset()
+        _updateDismissed.value = true
+    }
+
+    fun checkForUpdates() {
+        _updateDismissed.value = false
+        updates.check(manual = true)
+    }
+
+    fun startUpdateDownload(update: DesktopUpdate) {
+        _updateDismissed.value = false
+        updates.download(update)
+    }
+
+    fun installUpdate(ready: UpdateState.ReadyToInstall, exitApp: () -> Unit) {
+        updates.install(ready, exitApp)
     }
 
 
@@ -139,6 +280,7 @@ class WavrAppState(
     private var spotifyJob: Job? = null
 
     init {
+        com.music.wavr.desktop.player.DesktopAppUiHost.bind(downloads.entries, ui)
         InnerTubeXResolver.init(
             filesDir = DesktopPaths.dataDir,
             store = DesktopConfigStore(),
@@ -163,10 +305,29 @@ class WavrAppState(
             autoplay = persisted.settings.autoplayEnabled,
             videoMode = persisted.settings.videoModeEnabled,
             volume = persisted.settings.volume,
+            automix = persisted.settings.automixEnabled,
+            automixFadeSeconds = persisted.settings.automixFadeSeconds,
         )
+        DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
+        DesktopPlayerHost.setAutomixEnabled(persisted.settings.automixEnabled)
+        DesktopPlayerHost.setArtworkTransitions(
+            persisted.settings.automixArtTransition,
+            persisted.settings.automixMiniArtTransition,
+        )
+        player.setAutomixPerformance(persisted.settings.automixPerformanceMode)
+        applyAudioFx()
+        applyWindowsExtras()
+        applyThemeMix()
+        connections.start()
 
         if (autoLoadNetwork) {
             refreshHome()
+            // Silent release check shortly after launch; only surfaces a
+            // prompt when a newer desktop installer is actually published.
+            scope.launch {
+                delay(8_000)
+                updates.check()
+            }
         }
     }
 
@@ -254,6 +415,81 @@ class WavrAppState(
             volume = player.state.value.volume,
         )
     }
+
+    fun setAnimatedArtwork(enabled: Boolean) {
+        updateSettings { it.copy(animatedArtworkEnabled = enabled) }
+        DesktopPlayerHost.setAnimatedArtwork(enabled)
+    }
+
+    fun setAutomix(enabled: Boolean) {
+        updateSettings { it.copy(automixEnabled = enabled) }
+        player.setAutomix(enabled)
+        DesktopPlayerHost.setAutomixEnabled(enabled)
+    }
+
+    fun setAutomixArtTransition(enabled: Boolean) {
+        updateSettings { it.copy(automixArtTransition = enabled) }
+        DesktopPlayerHost.setArtworkTransitions(enabled, _ui.value.settings.automixMiniArtTransition)
+    }
+
+    fun setAutomixMiniArtTransition(enabled: Boolean) {
+        updateSettings { it.copy(automixMiniArtTransition = enabled) }
+        DesktopPlayerHost.setArtworkTransitions(_ui.value.settings.automixArtTransition, enabled)
+    }
+
+    fun setAutomixPerformanceMode(mode: String) {
+        updateSettings { it.copy(automixPerformanceMode = mode) }
+        player.setAutomixPerformance(mode)
+    }
+
+    fun updateExtras(transform: (com.music.wavr.desktop.storage.ExtraSettings) -> com.music.wavr.desktop.storage.ExtraSettings) {
+        updateSettings { it.copy(extras = transform(it.extras)) }
+        applyAudioFx()
+        onExtrasChanged()
+    }
+
+    fun applyAudioFx() {
+        val x = _ui.value.settings.extras
+        player.setAudioFx(com.music.wavr.desktop.audio.AudioFx.filterChain(x), x.speed.toDouble())
+    }
+
+
+    /** Re-applies the opt-in Windows switches whenever Settings change. */
+    private fun applyWindowsExtras() {
+        val x = _ui.value.settings.extras
+        val w = com.music.wavr.desktop.services.WindowsIntegration
+        if (!w.isWindows) return
+        w.setKeepAwake(x.keepAwake)
+        if (x.smtc) {
+            if (smtc == null) smtc = com.music.wavr.desktop.services.WindowsIntegration.Smtc { b ->
+                when (b) { "Play", "Pause" -> player.togglePlayPause(); "Next" -> player.next(); "Previous" -> player.previous() }
+            }.also { it.start() }
+            if (smtcJob == null) smtcJob = scope.launch { player.state.collect { st -> st.currentTrack?.let { smtc?.update(it.title, it.artist, st.isPlaying) } } }
+        } else { smtc?.close(); smtc = null; smtcJob?.cancel(); smtcJob = null }
+        if (x.mediaKeys && hotkeys == null) {
+            hotkeys = com.music.wavr.desktop.services.WindowsIntegration.Hotkeys({ player.togglePlayPause() }, { player.next() }, { player.previous() }, { player.stop() }).also { it.start() }
+        }
+    }
+
+    fun setAutostart(on: Boolean) {
+        updateExtras { it.copy(autostart = on) }
+        com.music.wavr.desktop.services.WindowsIntegration.setAutostart(on)
+    }
+
+    /** Hook for the services (scrobbling, Discord, Windows integration) to re-read settings. */
+    var onExtrasChanged: () -> Unit = { applyWindowsExtras() }
+
+    fun downloadSong(song: Song) {
+        scope.launch {
+            downloads.message.value = "Downloading ${song.title}…"
+            downloads.download(song, _ui.value.settings.extras.downloadLyrics)
+                .onSuccess { downloads.message.value = "Saved ${song.title}" + if (it.lrcPath != null) " + synced lyrics" else "" }
+        }
+    }
+
+    fun downloadAllLiked() { _ui.value.likedSongs.forEach { s -> if (!downloads.isDownloaded(s.videoId)) scope.launch { downloads.download(s, _ui.value.settings.extras.downloadLyrics) } } }
+
+    fun runBg(block: suspend () -> Unit) { scope.launch { block() } }
 
     fun setVolume(vol: Int) {
         player.setVolume(vol)
@@ -611,6 +847,34 @@ class WavrAppState(
     fun isAlbumSaved(browseId: String): Boolean =
         _ui.value.savedAlbums.any { it.id == browseId || it.browseId == browseId }
 
+    private val lyricsPrefetch = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<LyricsRepository.Result?>>()
+
+    /** Warms the next track's cover (image cache) and lyrics while the current one still plays. */
+    fun prefetchNext(song: Song) {
+        runCatching {
+            val ctx = coil3.PlatformContext.INSTANCE
+            val loader = coil3.SingletonImageLoader.get(ctx)
+            listOf(1200, 600).mapNotNull { song.artworkAt(it) }.distinct().forEach { url ->
+                loader.enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).build())
+            }
+        }
+        if (lyricsPrefetch.size > 4) lyricsPrefetch.clear()
+        lyricsPrefetch.getOrPut(song.videoId) {
+            scope.async {
+                runCatching {
+                    LyricsRepository.lyrics(
+                        videoId = song.videoId,
+                        title = song.title,
+                        artist = song.artist,
+                        durationMs = song.durationMillis(),
+                        album = song.albumName,
+                        prioritizeSyllableSync = true,
+                    )
+                }.getOrNull()
+            }
+        }
+    }
+
     fun loadLyricsFor(song: Song) {
         lyricsJob?.cancel()
         _ui.update {
@@ -625,8 +889,14 @@ class WavrAppState(
             )
         }
         lyricsJob = scope.launch {
+            // A downloaded song's lyrics are kept on disk, so they show with no network.
+            com.music.wavr.desktop.services.OfflineLyrics.load(downloads.lyricsDir, song.videoId)?.takeIf { it.isNotEmpty() }?.let { saved ->
+                _ui.update { it.copy(lyrics = LyricsUiState(trackId = song.videoId, loading = false, lines = saved, source = null, error = null)) }
+                return@launch
+            }
             val dur = player.state.value.durationMs.takeIf { it > 0L } ?: song.durationMillis()
-            val result = runCatching {
+            val prefetched = lyricsPrefetch.remove(song.videoId)?.let { runCatching { it.await() }.getOrNull() }
+            val result = if (prefetched != null && prefetched.lines.isNotEmpty()) prefetched else runCatching {
                 LyricsRepository.lyrics(
                     videoId = song.videoId,
                     title = song.title,

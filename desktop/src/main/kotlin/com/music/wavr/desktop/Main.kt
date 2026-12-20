@@ -1,5 +1,10 @@
 package com.music.wavr.desktop
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.window.Tray
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -25,13 +30,31 @@ import com.music.wavr.desktop.state.WavrAppState
 import com.music.wavr.desktop.state.WavrTab
 import com.music.wavr.desktop.ui.WavrDesktopApp
 import java.io.File
+import kotlinx.coroutines.flow.first
 
 fun main(args: Array<String>) {
+    com.music.wavr.desktop.CrashLog.install()
     com.music.wavr.desktop.player.DesktopPlayerHost.install()
 
     // Live integration smoke test: YTM search + home + lyrics + StreamResolver + real mpv JSON IPC
     if (args.contains("--smoke-test")) {
         runSmokeTest(args)
+        return
+    }
+
+    // Headless update-check smoke: runs the real GitHub release check and prints the outcome.
+    if (args.contains("--check-update")) {
+        kotlinx.coroutines.runBlocking {
+            val mgr = com.music.wavr.desktop.update.UpdateManager()
+            mgr.check(manual = true)
+            val result = kotlinx.coroutines.withTimeoutOrNull(30_000) {
+                mgr.state.first {
+                    it !is com.music.wavr.desktop.update.UpdateState.Idle &&
+                        it !is com.music.wavr.desktop.update.UpdateState.Checking
+                }
+            }
+            println("[update] running=${mgr.runningVersion} result=${result ?: "TIMEOUT"}")
+        }
         return
     }
 
@@ -51,6 +74,7 @@ fun main(args: Array<String>) {
             .components {
                 add(OkHttpNetworkFetcherFactory())
                 add(SvgDecoder.Factory())
+                add(com.music.wavr.desktop.YouTubeThumbnailFallback())
             }
             .build()
     }
@@ -59,6 +83,45 @@ fun main(args: Array<String>) {
         val appState = remember { WavrAppState() }
         DisposableEffect(Unit) {
             onDispose { appState.close() }
+        }
+        // Screenshot/verification hooks: -Dwavr.startTab=RECEIVE opens a tab,
+        // -Dwavr.autoReceive=true starts the handoff receiver at launch.
+        LaunchedEffect(Unit) {
+            System.getProperty("wavr.startTab")?.let { name ->
+                runCatching { WavrTab.valueOf(name) }.getOrNull()?.let(appState::selectTab)
+            }
+            if (System.getProperty("wavr.theme") == "obsidian") {
+                // Bone is the default; one toggle lands on Obsidian.
+                appState.toggleTheme()
+            }
+            if (System.getProperty("wavr.autoReceive") == "true") {
+                appState.handoffReceiver.start()
+            }
+            // -Dwavr.lyricsTheme=<id> picks a lyrics theme; -Dwavr.demoSong=<videoId>|<title>|<artist>
+            // loads a track's lyrics and opens Now Playing for theme verification.
+            System.getProperty("wavr.lyricsTheme")?.let(appState::setLyricsTheme)
+            System.getProperty("wavr.demoSong")?.let { spec ->
+                val parts = spec.split("|")
+                val song = com.music.bitchord.data.model.Song(
+                    videoId = parts[0],
+                    title = parts.getOrElse(1) { "Demo" },
+                    artist = parts.getOrElse(2) { "" },
+                    // YouTube's thumbnail URL is deterministic, so the staged
+                    // track still gets its real cover without a metadata call.
+                    thumbnailUrl = parts.getOrElse(3) {
+                        "https://i.ytimg.com/vi/${parts[0]}/hqdefault.jpg"
+                    },
+                )
+                // wavr.demoPlay=false stages the track without starting mpv,
+                // so verification runs never touch the native video path.
+                if (System.getProperty("wavr.demoPlay") == "false") {
+                    appState.player.stageSingle(song)
+                } else {
+                    appState.player.playSingle(song)
+                }
+                appState.loadLyricsFor(song)
+                appState.setShowNowPlaying(true)
+            }
         }
 
         // The usable screen area (taskbar excluded). A window taller than this puts the
@@ -74,11 +137,57 @@ fun main(args: Array<String>) {
         )
 
         val icon = painterResource("icons/1-wavrmark.png")
+        val uiNow by appState.ui.collectAsState()
+        val playNow by appState.player.state.collectAsState()
+        val x = uiNow.settings.extras
+        var windowVisible by remember { mutableStateOf(true) }
+        val trayState = androidx.compose.ui.window.rememberTrayState()
+
+        // Opt-in tray: menu + hide-to-tray on close.
+        if (x.trayEnabled) {
+            Tray(
+                icon = icon, state = trayState, tooltip = "wavr",
+                onAction = { windowVisible = true },
+                menu = {
+                    Item("Show wavr", onClick = { windowVisible = true })
+                    Item(if (playNow.isPlaying) "Pause" else "Play", onClick = { appState.player.togglePlayPause() })
+                    Item("Next", onClick = { appState.player.next() })
+                    Item("Previous", onClick = { appState.player.previous() })
+                    Separator()
+                    Item("Quit", onClick = { appState.close(); exitApplication() })
+                },
+            )
+            LaunchedEffect(playNow.currentTrack?.videoId, x.notifyOnTrack) {
+                val t = playNow.currentTrack
+                if (x.notifyOnTrack && t != null && !windowVisible) {
+                    trayState.sendNotification(androidx.compose.ui.window.Notification(t.title, t.artist))
+                }
+            }
+        }
+
+        if (x.miniPlayer) {
+            androidx.compose.ui.window.Window(
+                onCloseRequest = { appState.updateExtras { it.copy(miniPlayer = false) } },
+                title = "wavr mini", alwaysOnTop = true, resizable = false,
+                state = rememberWindowState(size = DpSize(360.dp, 120.dp), position = WindowPosition.Aligned(Alignment.BottomEnd)),
+            ) {
+                com.music.wavr.desktop.theme.WavrTheme(mode = uiNow.settings.theme) {
+                    com.music.wavr.desktop.ui.MiniPlayer(
+                        title = playNow.currentTrack?.title ?: "Nothing playing",
+                        artist = playNow.currentTrack?.artist ?: "",
+                        playing = playNow.isPlaying,
+                        onPrev = { appState.player.previous() },
+                        onPlay = { appState.player.togglePlayPause() },
+                        onNext = { appState.player.next() },
+                    )
+                }
+            }
+        }
 
         Window(
+            visible = windowVisible,
             onCloseRequest = {
-                appState.close()
-                exitApplication()
+                if (x.trayEnabled) windowVisible = false else { appState.close(); exitApplication() }
             },
             title = "wavr",
             icon = icon,
@@ -137,7 +246,25 @@ fun main(args: Array<String>) {
                 minOf(940, workArea?.width ?: 940),
                 minOf(620, workArea?.height ?: 620),
             )
-            WavrDesktopApp(appState = appState)
+            LaunchedEffect(x.micaBackdrop, uiNow.settings.theme) {
+                if (x.micaBackdrop) com.music.wavr.desktop.services.WindowsIntegration.applyMica(
+                    runCatching { window.windowHandle }.getOrDefault(0L),
+                    uiNow.settings.theme == com.music.wavr.desktop.storage.WavrThemeMode.OBSIDIAN,
+                )
+            }
+            val base = androidx.compose.ui.platform.LocalDensity.current
+            val zoom = x.uiZoomPercent / 100f
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * zoom, base.fontScale),
+            ) {
+                WavrDesktopApp(
+                    appState = appState,
+                    onExitApp = {
+                        appState.close()
+                        exitApplication()
+                    },
+                )
+            }
         }
     }
 }

@@ -3,6 +3,8 @@ package com.music.wavr.desktop.player
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.music.bitchord.data.innertube.InnerTubeXResolver
+import com.music.wavr.desktop.storage.DesktopOs
+import com.music.wavr.desktop.storage.DesktopPaths
 import com.sun.jna.Callback
 import com.sun.jna.Library
 import com.sun.jna.Memory
@@ -91,7 +93,16 @@ class MpvVideoCore {
 
     /** The loaded stream's own aspect (w/h), or 0 while unknown. */
     @Volatile var streamAspect: Float = 0f
-        private set
+
+    /**
+     * The video currently loaded into the player, when there is one. Drives the
+     * instant-toggle path: a second [load] for the same id skips the resolve and
+     * the loadfile, so switching Audio -> Video only pays a seek and a frame.
+     */
+    @Volatile private var loadedVideoId: String? = null
+
+    /** True when [videoId] is already loaded and decoded frames are flowing. */
+    fun isLoaded(videoId: String): Boolean = loadedVideoId == videoId && mpv != null
 
     /** Set once the first real frame has been rendered for the current load. */
     @Volatile var renderedFrame: Boolean = false
@@ -120,17 +131,28 @@ class MpvVideoCore {
     fun init(): Boolean {
         if (mpv != null) return true
         if (closed) return false
+        com.music.wavr.desktop.CrashLog.log("libmpv init: loading")
         val loaded = runCatching {
-            val dirs = libraryDirs()
-            val previous = System.getProperty("jna.library.path").orEmpty()
-            val merged = (dirs + previous.split(File.pathSeparator).filter { it.isNotBlank() })
-                .distinct()
-                .joinToString(File.pathSeparator)
-            System.setProperty("jna.library.path", merged)
-            Native.load("mpv", MpvLib::class.java, emptyMap<String, Any>())
+            val bundled = bundledLibraryFile()
+            if (bundled != null) {
+                // The installer ships libmpv next to the mpv binary (CI places
+                // it under resources/<os>/mpv[/lib]). Load it by absolute
+                // path: JNA's name search would never guess "libmpv-2.dll".
+                Native.load(bundled.absolutePath, MpvLib::class.java, emptyMap<String, Any>())
+            } else {
+                val dirs = libraryDirs()
+                val previous = System.getProperty("jna.library.path").orEmpty()
+                val merged = (dirs + previous.split(File.pathSeparator).filter { it.isNotBlank() })
+                    .distinct()
+                    .joinToString(File.pathSeparator)
+                System.setProperty("jna.library.path", merged)
+                Native.load("mpv", MpvLib::class.java, emptyMap<String, Any>())
+            }
         }.getOrElse {
+            com.music.wavr.desktop.CrashLog.error("libmpv load failed", it)
             return false
         }
+        com.music.wavr.desktop.CrashLog.log("libmpv init: loaded, creating context")
         val handle = loaded.mpv_create() ?: return false
         fun opt(name: String, value: String) {
             val rc = loaded.mpv_set_option_string(handle, name, value)
@@ -158,6 +180,7 @@ class MpvVideoCore {
         }
         lib = loaded
         mpv = handle
+        com.music.wavr.desktop.CrashLog.log("libmpv init: initialized, creating render ctx")
         // Rule 1: the render context exists before any file loads.
         synchronized(mpvLock) { ensureRenderCtx(loaded) }
         startRenderLoop(loaded)
@@ -172,6 +195,10 @@ class MpvVideoCore {
     suspend fun load(videoId: String, localPath: String?, capHeight: Int = 720): Boolean =
         withContext(Dispatchers.IO) {
             if (!init()) return@withContext false
+            // Instant toggle: this video was pre-warmed (or is already showing),
+            // so the resolve and the loadfile both already happened. The caller's
+            // own seek puts the picture on the audio clock.
+            if (loadedVideoId == videoId) return@withContext true
             renderedFrame = false
             streamAspect = 0f
             val local = localPath?.takeIf { File(it).isFile }
@@ -208,8 +235,31 @@ class MpvVideoCore {
                 rc >= 0
             }
             if (!ok) return@withContext false
+            loadedVideoId = videoId
             true
         }
+
+    /**
+     * A plain URL played as an endless muted loop — the animated-artwork
+     * (canvas) case. Unlike [load] there is no resolver and no clock to
+     * follow: the clip is short, seamless, and free-runs until the next
+     * [loadLooping] (or [load]) replaces it. Never throws.
+     */
+    suspend fun loadLooping(url: String): Boolean = withContext(Dispatchers.IO) {
+        if (!init()) return@withContext false
+        renderedFrame = false
+        streamAspect = 0f
+        loadedVideoId = null
+        val l = lib ?: return@withContext false
+        val h = mpv ?: return@withContext false
+        // Rule 2: serialized against the render loop.
+        synchronized(mpvLock) {
+            l.mpv_set_property_string(h, "loop-file", "inf")
+            val rc = l.mpv_command_string(h, "loadfile \"$url\" replace")
+            skipRenderUntil = System.currentTimeMillis() + 250
+            rc >= 0
+        }
+    }
 
     fun setPaused(paused: Boolean) {
         val l = lib ?: return
@@ -387,6 +437,37 @@ class MpvVideoCore {
             add("/usr/local/lib")
             add("/usr/lib/x86_64-linux-gnu")
             add("/usr/lib")
+        }
+
+        /**
+         * The libmpv shipped inside the installer, if there is one. CI places
+         * it next to the bundled mpv binary (resources/<os>/mpv, mirroring
+         * [MpvDiscovery]); on macOS the dependency dylibs already live in
+         * resources/macos/mpv/lib, which is where its libmpv.dylib belongs.
+         * Absence is normal on builds without the video surface and just
+         * falls the loader back to a system libmpv.
+         */
+        private fun bundledLibraryFile(): File? {
+            val resDir = DesktopPaths.bundledResourcesDir ?: return null
+            val candidates = when (DesktopPaths.os) {
+                DesktopOs.WINDOWS -> listOf(
+                    File(resDir, "windows/mpv/libmpv-2.dll"),
+                    File(resDir, "windows/libmpv-2.dll"),
+                    File(resDir, "libmpv-2.dll"),
+                )
+                DesktopOs.MACOS -> listOf(
+                    File(resDir, "macos/mpv/lib/libmpv.dylib"),
+                    File(resDir, "macos/mpv/libmpv.dylib"),
+                    File(resDir, "macos/libmpv.dylib"),
+                    File(resDir, "libmpv.dylib"),
+                )
+                DesktopOs.LINUX -> listOf(
+                    File(resDir, "linux/mpv/libmpv.so"),
+                    File(resDir, "linux/libmpv.so"),
+                    File(resDir, "libmpv.so"),
+                )
+            }
+            return candidates.firstOrNull { it.isFile }
         }
     }
 }

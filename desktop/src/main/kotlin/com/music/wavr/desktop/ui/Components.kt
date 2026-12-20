@@ -1,5 +1,9 @@
 package com.music.wavr.desktop.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -239,7 +243,7 @@ fun QueueDrawer(
         modifier = modifier
             .width(340.dp)
             .fillMaxHeight()
-            .background(colors.surface)
+            .glassFill()
             .border(1.dp, colors.divider)
             .padding(20.dp),
     ) {
@@ -310,6 +314,7 @@ private fun QueueRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(if (active) colors.accentMuted else Color.Transparent)
+            .hoverHighlight(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -339,6 +344,7 @@ private fun QueueRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        SavedBadge(song.videoId)
         IconButton(onClick = onRemove, modifier = Modifier.size(26.dp)) {
             Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = colors.textTertiary, modifier = Modifier.size(14.dp))
         }
@@ -400,4 +406,48 @@ fun WavrThinSlider(
             )
         }
     }
+}
+
+
+/**
+ * Glass surface (Android-app style): a translucent panel with a soft top
+ * highlight so the app's colour wash shows through, instead of a flat fill.
+ * Pair with a hairline [glassEdge] border. Layout is unchanged.
+ */
+@androidx.compose.runtime.Composable
+fun Modifier.glassFill(): Modifier {
+    val c = WavrThemeTokens.colors
+    val top = if (c.isDark) Color.White.copy(alpha = 0.085f) else Color.White.copy(alpha = 0.88f)
+    val bottom = if (c.isDark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.50f)
+    return this.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom)))
+}
+
+/** Hairline brush for glass edges: bright on top, fading down. */
+@androidx.compose.runtime.Composable
+fun glassEdge(): androidx.compose.ui.graphics.Brush {
+    val c = WavrThemeTokens.colors
+    val hi = if (c.isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.95f)
+    val lo = if (c.isDark) Color.White.copy(alpha = 0.06f) else c.accent.copy(alpha = 0.40f)
+    return androidx.compose.ui.graphics.Brush.verticalGradient(listOf(hi, lo))
+}
+
+/** List polish: a soft highlight while the pointer is over a row. */
+@Composable
+fun Modifier.hoverHighlight(shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp)): Modifier {
+    val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    return this
+        .hoverable(source)
+        .background(if (hovered) WavrThemeTokens.colors.textPrimary.copy(alpha = 0.07f) else Color.Transparent, shape)
+}
+
+/** Small "saved" tag for songs that are downloaded for offline play. */
+@Composable
+fun SavedBadge(videoId: String) {
+    val app = ExtrasHost.app ?: return
+    val entries by app.downloads.entries.collectAsState()
+    if (entries.none { it.videoId == videoId }) return
+    val colors = WavrThemeTokens.colors
+    Text("SAVED", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = colors.accent,
+        modifier = Modifier.border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp))
 }

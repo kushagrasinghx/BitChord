@@ -63,8 +63,8 @@ fun SpotifyImportScreen(
                 .widthIn(max = 760.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.divider, RoundedCornerShape(22.dp))
+                .glassFill()
+                .border(1.dp, glassEdge(), RoundedCornerShape(22.dp))
                 .padding(24.dp),
         ) {
             Row(
@@ -195,7 +195,7 @@ fun SpotifyImportScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surface)
+                            .glassFill()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

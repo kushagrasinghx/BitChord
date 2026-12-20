@@ -96,7 +96,7 @@ class ConnectSessionCoordinator(
 
     private val deviceId: String = storage.getOrCreateDeviceId()
     private val observerId: String = storage.getOrCreateObserverId()
-    private val sessionId: String = SharedPreferencesConnectStorage.randomHex(16)
+    private val sessionId: String = PreferencesConnectStorage.randomHex(16)
     private val coreIds: Set<String> = setOf(deviceId, observerId)
 
     /** This phone's devices: its own Connect device, its observer and the play count page. */
@@ -842,7 +842,7 @@ class ConnectSessionCoordinator(
             val contextUri = resolveContextUri(snapshot, resolvedTrackId)
             activePlay = ActivePlay(
                 trackId = resolvedTrackId,
-                playbackIdHex = SharedPreferencesConnectStorage.randomHex(16),
+                playbackIdHex = PreferencesConnectStorage.randomHex(16),
                 contextUri = contextUri,
                 snapshot = snapshot,
                 positionTimestampMs = clockEpochMs(),

@@ -70,7 +70,7 @@ class PreferencesConnectStorage(
         return generated
     }
 
-    private companion object {
+    internal companion object {
         const val KEY_DEVICE_ID = "device_id"
         const val KEY_OBSERVER_ID = "observer_id"
         const val KEY_ENABLED = "connect_enabled"

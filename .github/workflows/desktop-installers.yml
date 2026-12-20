@@ -5,6 +5,7 @@ on:
     branches: [desktop-krishna]
     paths:
       - 'desktop/**'
+      - 'shared/**'
       - 'sharedUi/**'
       - 'gradle.properties'
       - '.github/workflows/desktop-installers.yml'

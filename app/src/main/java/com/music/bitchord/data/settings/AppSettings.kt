@@ -315,6 +315,19 @@ object AppSettings {
     val crossfadeSeconds = MutableStateFlow(0)
 
     /**
+     * Which planner Octave-style Automix asks for: `"automatic"` (Apple's
+     * analysis when the outgoing track has it, Octave's otherwise),
+     * `"apple"`, or `"legacy"` (Octave's own planner).
+     */
+    val automixStyle = MutableStateFlow("automatic")
+
+    /**
+     * Whether Automix may mix inside one album. Off by default, preserving the
+     * artist's intended segue between adjacent album tracks.
+     */
+    val automixSameAlbum = MutableStateFlow(false)
+
+    /**
      * Lets Automix's analyzer decide the transition's timing and length
      * from each track's tempo, energy and structure, replacing the fixed
      * [crossfadeSeconds] window rather than needing it set to anything first
@@ -1215,6 +1228,10 @@ object AppSettings {
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
+        automixStyle.value = prefs.getString(KEY_AUTOMIX_STYLE, null)
+            ?.takeIf { it in AUTOMIX_STYLES }
+            ?: "automatic"
+        automixSameAlbum.value = prefs.getBoolean(KEY_AUTOMIX_SAME_ALBUM, false)
         hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
         HapticsSettings.enabled = hapticFeedbackEnabled.value
         _autoMixArtwork.value = AutoMixArtworkPreferences(
@@ -1222,11 +1239,13 @@ object AppSettings {
             miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
         )
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
+        // Analyses have to be ready before a transition starts, so the default
+        // budget is the fastest one rather than the balanced one.
         automixPerformanceMode.value = runCatching {
             AutomixPerformanceMode.valueOf(
-                prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
+                prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.PERFORMANCE.name,
             )
-        }.getOrDefault(AutomixPerformanceMode.BALANCED)
+        }.getOrDefault(AutomixPerformanceMode.PERFORMANCE)
         skipSilence.value = prefs.getBoolean(KEY_SKIP_SILENCE, false)
         outputPcmMode.value = runCatching {
             OutputPcmMode.valueOf(
@@ -1574,6 +1593,17 @@ object AppSettings {
     fun setCrossfadeSeconds(value: Int) {
         crossfadeSeconds.value = value
         prefs.edit().putInt(KEY_CROSSFADE, value).apply()
+    }
+
+    fun setAutomixStyle(value: String) {
+        val sanitized = value.takeIf { it in AUTOMIX_STYLES } ?: "automatic"
+        automixStyle.value = sanitized
+        prefs.edit().putString(KEY_AUTOMIX_STYLE, sanitized).apply()
+    }
+
+    fun setAutomixSameAlbum(value: Boolean) {
+        automixSameAlbum.value = value
+        prefs.edit().putBoolean(KEY_AUTOMIX_SAME_ALBUM, value).apply()
     }
 
     fun setSmartFadeEnabled(value: Boolean) {
@@ -2721,6 +2751,11 @@ object AppSettings {
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
     private const val KEY_CROSSFADE = "crossfade_seconds"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
+    private const val KEY_AUTOMIX_STYLE = "automix_style"
+    private const val KEY_AUTOMIX_SAME_ALBUM = "automix_same_album"
+
+    /** The style tokens the Octave planner understands. */
+    val AUTOMIX_STYLES = setOf("automatic", "apple", "legacy")
     private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"
     private const val KEY_AUTOMIX_ART_TRANSITION = "automix_art_transition"
     private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"

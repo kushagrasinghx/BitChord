@@ -243,6 +243,8 @@ fun SettingsScreen(
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+    val automixStyle by AppSettings.automixStyle.collectAsStateWithLifecycle()
+    val automixSameAlbum by AppSettings.automixSameAlbum.collectAsStateWithLifecycle()
     val hapticFeedback by AppSettings.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
@@ -825,16 +827,57 @@ fun SettingsScreen(
                     )
                 }
             }
-            // Automix decides its own length from each pair of tracks —
-            // tempo, key, structure — so it replaces the manual slider rather
-            // than needing it set to anything first.
-            if (!smartFade) {
-                val crossfadeTitle = stringResource(R.string.crossfade)
-                row(crossfadeTitle, "fade", "gapless") {
-                    BypassedByBitPerfect(bitPerfectReady) {
+            // One selector for the three states Octave exposes: Off,
+            // Crossfade and AutoMix. Crossfade keeps the manual slider;
+            // AutoMix plans its own length from each pair of tracks.
+            val transitionMode = when {
+                smartFade -> 2
+                crossfade > 0 -> 1
+                else -> 0
+            }
+            val transitionsTitle = stringResource(R.string.song_transitions)
+            val transitionLabels = listOf(
+                stringResource(R.string.off),
+                stringResource(R.string.crossfade),
+                stringResource(R.string.automix),
+            )
+            val transitionSubtitles = listOf(
+                stringResource(R.string.song_transitions_off_subtitle),
+                stringResource(R.string.song_transitions_crossfade_subtitle, crossfade),
+                stringResource(R.string.song_transitions_automix_subtitle),
+            )
+            val artTransitionTitle = stringResource(R.string.automix_art_transition)
+            val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
+            row(
+                transitionsTitle, "crossfade", "smart fade", "mix", "gapless",
+                artTransitionTitle.takeIf { transitionMode == 2 },
+                miniArtTransitionTitle.takeIf { transitionMode == 2 },
+            ) {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.Waves,
+                        title = transitionsTitle,
+                        badge = if (transitionMode == 2) stringResource(R.string.beta) else null,
+                        subtitle = transitionSubtitles[transitionMode],
+                        value = transitionLabels[transitionMode],
+                        onClick = {
+                            when ((transitionMode + 1) % 3) {
+                                0 -> {
+                                    AppSettings.setSmartFadeEnabled(false)
+                                    AppSettings.setCrossfadeSeconds(0)
+                                }
+                                1 -> {
+                                    AppSettings.setSmartFadeEnabled(false)
+                                    if (crossfade == 0) AppSettings.setCrossfadeSeconds(6)
+                                }
+                                else -> AppSettings.setSmartFadeEnabled(true)
+                            }
+                        },
+                    )
+                    if (transitionMode == 1) {
                         SliderRow(
                             icon = SfIcons.Waves,
-                            title = crossfadeTitle,
+                            title = stringResource(R.string.crossfade),
                             subtitle = stringResource(R.string.crossfade_subtitle),
                             value = if (crossfade == 0) stringResource(R.string.off) else "${crossfade}s",
                             sliderValue = crossfade.toFloat(),
@@ -843,32 +886,7 @@ fun SettingsScreen(
                             steps = 11,
                         )
                     }
-                }
-            }
-            val automixTitle = stringResource(R.string.automix)
-            val artTransitionTitle = stringResource(R.string.automix_art_transition)
-            val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
-            row(
-                automixTitle, "crossfade", "smart fade", "mix", "beta",
-                artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
-            ) {
-                BypassedByBitPerfect(bitPerfectReady) {
-                    SettingsRow(
-                        icon = SfIcons.AutoAwesome,
-                        title = automixTitle,
-                        badge = stringResource(R.string.beta),
-                        subtitle = stringResource(
-                            if (smartFade) R.string.automix_enabled_subtitle else R.string.automix_disabled_subtitle,
-                        ),
-                        trailing = {
-                            IosSwitch(
-                                checked = smartFade,
-                                onCheckedChange = AppSettings::setSmartFadeEnabled,
-                            )
-                        },
-                        onClick = { AppSettings.setSmartFadeEnabled(!smartFade) },
-                    )
-                    if (smartFade) {
+                    if (transitionMode == 2) {
                         val artwork by AppSettings.autoMixArtwork.collectAsStateWithLifecycle()
                         SettingsSubRow(
                             title = artTransitionTitle,
@@ -883,6 +901,37 @@ fun SettingsScreen(
                             subtitle = stringResource(R.string.automix_mini_art_transition_subtitle),
                             checked = artwork.miniPlayerTransition,
                             onCheckedChange = AppSettings::setAutoMixMiniPlayerTransition,
+                            enabled = !bitPerfectReady,
+                            titleMaxLines = 2,
+                            subtitleEndPadding = 12.dp,
+                        )
+                        // The planner style cycles on tap: Automatic → Apple → Octave.
+                        val styleTokens = listOf("automatic", "apple", "legacy")
+                        val styleNames = listOf(
+                            R.string.automix_style_automatic,
+                            R.string.automix_style_apple,
+                            R.string.automix_style_legacy,
+                        )
+                        val styleSubtitles = listOf(
+                            R.string.automix_style_automatic_subtitle,
+                            R.string.automix_style_apple_subtitle,
+                            R.string.automix_style_legacy_subtitle,
+                        )
+                        val styleIndex = styleTokens.indexOf(automixStyle).coerceAtLeast(0)
+                        SettingsRow(
+                            title = stringResource(R.string.automix_style),
+                            subtitle = stringResource(styleSubtitles[styleIndex]),
+                            value = stringResource(styleNames[styleIndex]),
+                            enabled = !bitPerfectReady,
+                            onClick = {
+                                AppSettings.setAutomixStyle(styleTokens[(styleIndex + 1) % styleTokens.size])
+                            },
+                        )
+                        SettingsSubRow(
+                            title = stringResource(R.string.automix_same_album),
+                            subtitle = stringResource(R.string.automix_same_album_subtitle),
+                            checked = automixSameAlbum,
+                            onCheckedChange = AppSettings::setAutomixSameAlbum,
                             enabled = !bitPerfectReady,
                             titleMaxLines = 2,
                             subtitleEndPadding = 12.dp,

@@ -2545,6 +2545,7 @@ class PlaybackService : MediaLibraryService() {
                     trackAnalyzer.request(item.mediaId, uri, durationMs / 1000.0)
                 }
             },
+            focusAnalysis = trackAnalyzer::focus,
             // "Incoming" and "outgoing" here are session roles, not players:
             // the session player's sink and the spare's. The controller maps
             // its two tracks onto them according to which side of the
@@ -2567,6 +2568,12 @@ class PlaybackService : MediaLibraryService() {
 
                 override fun outgoingEcho(delaySeconds: Float, send: Float, dry: Float) =
                     spareFilter.setEcho(delaySeconds, send, dry)
+
+                override fun incomingRack(values: Map<String, Double>) =
+                    activeFilter.applyRack(values)
+
+                override fun outgoingRack(values: Map<String, Double>) =
+                    spareFilter.applyRack(values)
 
                 override fun parkEchoes() {
                     transitionFilterA.parkEcho()

@@ -64,18 +64,6 @@ data class TransitionTrackInfo(
     val albumId: String = "",
 )
 
-/**
- * Four bars. Overlaps are counted in beats because that is what the ear
- * hears; the seconds values are rails for tempi where four bars would be
- * absurd, not the primary control. Eight to sixteen beats is the range the
- * automatic-DJ literature reports for stable dance material, and less for
- * dense pop.
- */
-private const val AUTO_TRANSITION_MAX_BEATS = 16.0
-private const val AUTO_MIN_SECONDS = 4.0
-private const val AUTO_FAST_TRACK_MIN_SECONDS = 6.0
-private const val AUTO_TRANSITION_MAX_SECONDS = 12.0
-private const val AUTO_FALLBACK_SECONDS = 8.0
 
 /**
  * The Automix window: a mix lives entirely within the last 30 s of the outgoing track and the first
@@ -86,8 +74,6 @@ private const val MIX_WINDOW_SECONDS = 30.0
 /** Below this a track would spend too much of itself transitioning to be worth planning. */
 private const val MIN_SMART_DURATION_SECONDS = 45.0
 
-/** Leave enough incoming material after a calibrated handoff to avoid landing in its outro. */
-private const val MIN_INCOMING_CLEARANCE_SECONDS = 5.0
 
 private val KEY_INDEX = mapOf(
     "C" to 0, "C♯" to 1, "D♭" to 1, "D" to 2, "D♯" to 3, "E♭" to 3,
@@ -247,6 +233,12 @@ data class TransitionPlan(
     val echoSeconds: Double = 0.0,
     /** Why the policy landed where it did, when it declined to be more ambitious. */
     val policyReasons: List<String> = emptyList(),
+    /**
+     * The Octave render-style id this plan was built from, when the Octave
+     * planner chose it. The engine reads its automation from
+     * [OCTAVE_STYLE_CATALOG] instead of the generic sweep constants.
+     */
+    val octaveStyleId: Int? = null,
 ) {
     /** Convenience for the engine, which schedules in milliseconds. */
     val fadeMs: Long get() = (fadeSeconds * 1000).roundToLong()
@@ -268,53 +260,8 @@ private fun itemText(track: TransitionTrackInfo?): String =
         .filter { it.isNotBlank() }
         .joinToString(" ")
 
-/**
- * Tempi no speed-up can meet, plus a key clash or a vocal on both sides. Any
- * overlap of such a pair is two unsynced kicks under two clashing songs, so it
- * gets a plain crossfade at the content end rather than a mix.
- */
-private fun isUnmixablePair(analysis: TrackAnalysis, nextAnalysis: TrackAnalysis): Boolean {
-    val currentBpm = analysis.bpm.orZero()
-    val nextBpm = nextAnalysis.bpm.orZero()
-    if (currentBpm <= 0 || nextBpm <= 0) return false
-    if (stretchReachable(currentBpm, nextBpm)) return false
-    val left = trustedKey(analysis)
-    val right = trustedKey(nextAnalysis)
-    val keyClash = left.isNotEmpty() && right.isNotEmpty() && !harmonicallyCompatible(left, right)
-    val vocalConflict = analysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY &&
-        nextAnalysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY
-    return keyClash || vocalConflict
-}
 
-/** Low-band level, against the track's own loud end, at which a passage counts as carrying a kick. */
-private const val KICK_PRESENT = 0.5
 
-/**
- * The gesture for an unmatched-tempo filter ride, chosen from the material
- * either side of the join. Two kicks at the join want the one-kick bass
- * handoff; anything else gets the sweep. Deterministic, because the analysis is.
- * [FilterTransitionVariant.ECHO_RIDE] is never chosen: a beat echo at the
- * outgoing tempo flams over an incoming track at another one.
- */
-private fun fallbackVariantFor(
-    analysis: TrackAnalysis,
-    nextAnalysis: TrackAnalysis,
-    exitAt: Double,
-    beatSeconds: Double,
-): FilterTransitionVariant {
-    val window = ENERGY_WINDOW_BEATS * (beatSeconds.takeIf { it > 0 } ?: 0.5)
-    val entry = incomingStartPoint(nextAnalysis)
-    val outReference = lowEnergyReference(analysis.lowEnergyCurve) ?: return FilterTransitionVariant.SWEEP
-    val inReference = lowEnergyReference(nextAnalysis.lowEnergyCurve) ?: return FilterTransitionVariant.SWEEP
-    val out = averageEnergy(analysis.lowEnergyCurve, exitAt - window, exitAt) ?: return FilterTransitionVariant.SWEEP
-    val into = averageEnergy(nextAnalysis.lowEnergyCurve, entry, entry + window)
-        ?: return FilterTransitionVariant.SWEEP
-    return if (out / outReference >= KICK_PRESENT && into / inReference >= KICK_PRESENT) {
-        FilterTransitionVariant.BASS_HANDOFF
-    } else {
-        FilterTransitionVariant.SWEEP
-    }
-}
 
 /**
  * Gapless is for an album being played through, not for any two songs that
@@ -457,26 +404,6 @@ fun latestIncomingCue(length: Double): Double =
     return within(pickup)
 }
 
-/**
- * [plan] with its incoming side pulled back to within [latestIncomingCue] of
- * [nextLength], by whole incoming bars so a beat-aligned entry stays aligned.
- * The backstop behind the capped candidate choice above, for every path —
- * an arrangement overlap or a stretch can still carry a cue past the line.
- */
-private fun capIncomingSkip(plan: TransitionPlan, nextAnalysis: TrackAnalysis, nextLength: Double): TransitionPlan {
-    val latest = latestIncomingCue(nextLength)
-    if (plan.incomingCueTime <= latest) return plan
-    val beat = nextAnalysis.beatInterval.orZero().takeIf { it > 0 }
-        ?: if (nextAnalysis.bpm.orZero() > 0) 60 / nextAnalysis.bpm else 0.0
-    val over = plan.incomingCueTime - latest
-    val shift = if (beat > 0) ceil(over / (4 * beat)) * 4 * beat else over
-    val cue = max(0.0, plan.incomingCueTime - shift)
-    val moved = plan.incomingCueTime - cue
-    return plan.copy(
-        incomingCueTime = cue,
-        incomingHandoffTime = max(cue, plan.incomingHandoffTime - moved),
-    )
-}
 
 /** Where the incoming track first makes sound, so the fade is not cued into its lead-in silence. */
 private fun incomingStartPoint(analysis: TrackAnalysis): Double =
@@ -487,166 +414,9 @@ private fun incomingStartPoint(analysis: TrackAnalysis): Double =
 // Apple-style Automix: fixed-length phrase mixes (8 or 16 bars)
 // ---------------------------------------------------------------------------
 
-/** The two phrase lengths the listener may fix; see [planTransition]'s `phraseBars`. */
-const val PHRASE_BARS_SHORT = 8
-const val PHRASE_BARS_LONG = 16
 
-/** Beats per bar in the 4/4 grid every phrase length is counted on. */
-private const val BEATS_PER_BAR = 4
 
-/**
- * A ceiling on the whole phrase overlap in seconds, well above the adaptive
- * planner's [MAX_OVERLAP_SECONDS]: sixteen bars of a slow 70 BPM track run
- * past 50s, and the point of this mode is that the length is musical, not
- * bounded by wall-clock. It still has to fit inside both tracks, which the
- * caller checks.
- */
-private const val MAX_PHRASE_OVERLAP_SECONDS = 64.0
 
-/**
- * Plans one fixed-length phrase mix: an overlap of exactly [phraseBars] bars of
- * the outgoing track's own 4/4 grid, both edges snapped onto its beat grid.
- *
- * Deliberately separate from [mixPlan] rather than a flag on it. That planner
- * sizes the overlap from how well the pair agrees and clamps it to
- * [MAX_OVERLAP_SECONDS]; this one takes the length as given and lets it run as
- * long as the bars need, which is the whole reason a listener picks it.
- *
- * Returns null whenever the evidence cannot carry a bar-aligned mix of that
- * length — no trusted tempo, or a track too short to fit it — so [planTransition]
- * falls through to the adaptive plan instead of forcing a ragged one.
- */
-private fun phraseBarPlan(
-    analysis: TrackAnalysis,
-    nextAnalysis: TrackAnalysis,
-    length: Double,
-    nextLength: Double,
-    phraseBars: Int,
-    mixAnchor: Double,
-    advanced: Boolean,
-): TransitionPlan? {
-    val outgoingBpm = analysis.bpm.orZero()
-    if (outgoingBpm < MIN_BPM || outgoingBpm > MAX_BPM) return null
-    val beatSeconds = analysis.beatInterval.orZero().takeIf { it > 0 } ?: (60.0 / outgoingBpm)
-    if (beatSeconds <= 0) return null
-
-    val overlapBeats = phraseBars * BEATS_PER_BAR
-    val requestedOverlap = overlapBeats * beatSeconds
-    if (requestedOverlap <= 0 || requestedOverlap > MAX_PHRASE_OVERLAP_SECONDS) return null
-
-    // End the mix on the outgoing grid near the analyzed exit, so the incoming
-    // track's first bar lands on a downbeat rather than mid-phrase.
-    val contentEnd = analysis.contentEndTime.orZero().takeIf { it != 0.0 } ?: length
-    val anchor = min(mixAnchor, contentEnd).coerceAtMost(length)
-    val gridTrusted = analysis.beatConfidence.orZero() >= MIN_DJ_CONFIDENCE
-    val mixEnd = if (gridTrusted) onDownbeatBefore(analysis, anchor, BEATS_PER_BAR * beatSeconds) else anchor
-    if (mixEnd <= 0) return null
-
-    // Both edges on the grid: snap the start to a phrase boundary or downbeat at
-    // or before the target, then run exactly [requestedOverlap] from it, so the
-    // end lands on the grid too and the overlap is the length that was asked for.
-    val latestStart = mixEnd - requestedOverlap
-    if (latestStart < MIN_CLEARANCE_SECONDS) return null
-    val transitionStart = if (gridTrusted) {
-        alignedTransitionStart(
-            analysis,
-            latestStart,
-            mixEnd - 0.05,
-            preferEarlier = true,
-            minimum = MIN_CLEARANCE_SECONDS,
-        )
-    } else {
-        latestStart
-    }
-    val transitionEnd = transitionStart + requestedOverlap
-    if (transitionEnd > length + 0.05) return null
-    val overlapSeconds = transitionEnd - transitionStart
-    if (overlapSeconds <= 0) return null
-
-    // Tempo handling mirrors the adaptive blend: fold the incoming tempo into
-    // the outgoing octave, stretch only what a speed-up can meet, and never slow
-    // the incoming deck under Advanced.
-    val policy = assessTransitionTier(analysis, nextAnalysis, advanced)
-    val beatmatched = policy.tier == TransitionTier.BEATMATCHED
-    val nextBpm = nextAnalysis.bpm.orZero()
-    val alignedIncomingBpm = alignTempoOctave(outgoingBpm, nextBpm)
-    val tempoFar = nextBpm > 0 && !stretchReachable(outgoingBpm, nextBpm)
-    val mediaRatio =
-        if (nextBpm > 0 && !tempoFar) roundRate(1.0 / normalizedTempoRatio(outgoingBpm, nextBpm)) else 1.0
-    val incomingPlaybackRate = incomingRateFor(mediaRatio, advanced)
-    val outgoingPlaybackRate = outgoingRateFor(mediaRatio, advanced)
-    val incomingBeatSeconds = if (alignedIncomingBpm > 0) 60.0 / alignedIncomingBpm else beatSeconds
-
-    val audibleStart = incomingStartPoint(nextAnalysis)
-    val incomingDropTime = incomingCuePoint(nextAnalysis, latestIncomingCue(nextLength))
-    // A fixed-length phrase mix runs the incoming track from its first audible beat under the
-    // outgoing one for the whole overlap, so the incoming downbeat lines up with the transition
-    // start. The drop point is carried for the renderer's handoff marker but does not gate the cue:
-    // a 16-bar mix must not require an intro as long as itself, which backing the cue off from the
-    // drop would.
-    val finalIncomingCueTime = audibleStart
-    val incomingHandoffTime =
-        if (nextLength > 0) {
-            min(incomingDropTime, nextLength - MIN_INCOMING_CLEARANCE_SECONDS).coerceAtLeast(finalIncomingCueTime)
-        } else {
-            incomingDropTime
-        }
-    val incomingResume = finalIncomingCueTime + overlapSeconds * incomingPlaybackRate
-    if (nextLength > 0 && incomingResume + MIN_INCOMING_CLEARANCE_SECONDS > nextLength) return null
-
-    val vocalOverlap = plannedVocalOverlap(
-        analysis = analysis,
-        nextAnalysis = nextAnalysis,
-        transitionStart = transitionStart,
-        transitionEnd = transitionEnd,
-        incomingCueTime = finalIncomingCueTime,
-        incomingPlaybackRate = incomingPlaybackRate,
-    )
-    val bassSwapFraction = bassSwapFractionFor(
-        analysis = analysis,
-        nextAnalysis = nextAnalysis,
-        transitionStart = transitionStart,
-        incomingCueTime = finalIncomingCueTime,
-        outgoingBeatSeconds = beatSeconds,
-        incomingBeatSeconds = incomingBeatSeconds,
-        overlapSeconds = overlapSeconds,
-        overlapBeats = overlapBeats,
-    )
-    val hasBassContent = analysis.lowEnergyCurve.isNotEmpty() || nextAnalysis.lowEnergyCurve.isNotEmpty()
-
-    return TransitionPlan(
-        markerVisible = true,
-        transitionStart = transitionStart,
-        transitionEnd = transitionEnd,
-        fadeSeconds = overlapSeconds,
-        handoffStartSeconds = 0.0,
-        handoffDuration = overlapSeconds,
-        incomingCueTime = finalIncomingCueTime,
-        incomingHandoffTime = incomingHandoffTime,
-        incomingPlaybackRate = incomingPlaybackRate,
-        outgoingPlaybackRate = outgoingPlaybackRate,
-        pickupSeconds = audibleStart,
-        transitionBeats = overlapBeats,
-        bassSwap = beatmatched || hasBassContent,
-        handoffFraction = HANDOFF_FRACTION,
-        bedPosition = BED_POSITION,
-        bassSwapFraction = bassSwapFraction,
-        // A matched pair hands the low end over on a beat and stays open; an
-        // unmatched pair has no shared grid, so it rides the closing low-pass —
-        // the same split [mixPlan] makes.
-        filterSweep = if (beatmatched) 0.0 else FILTER_SWEEP,
-        filterVariant = FilterTransitionVariant.SWEEP,
-        vocalOverlap = vocalOverlap,
-        outgoingBpm = outgoingBpm,
-        incomingBpm = alignedIncomingBpm,
-        beatSeconds = if (gridTrusted) beatSeconds else 0.0,
-        // Tempo is fixed once either deck is audible; see [mixPlan].
-        phaseLock = false,
-        echoSeconds = 0.0,
-        transitionStyle = if (beatmatched) TransitionStyle.DJ_BLEND else TransitionStyle.DJ_FILTER,
-        reason = "smart-phrase-bars",
-    )
-}
 
 // ---------------------------------------------------------------------------
 // WSOLA-style beat-matched phrase-switch plan (ported from WsolaPlanner.kt)
@@ -1056,81 +826,6 @@ fun planWsolaTransition(
     )
 }
 
-/**
- * The most ambitious move available: run the incoming track's instrumental
- * intro underneath the outgoing one and close on its drop. A refusal is a
- * routing decision, not an error: the caller falls back to the adaptive
- * overlap below, which degrades further on its own.
- */
-private fun phraseSwitch(
-    analysis: TrackAnalysis,
-    nextAnalysis: TrackAnalysis,
-    length: Double,
-    nextLength: Double,
-    advanced: Boolean,
-): TransitionPlan? {
-    if (!harmonicallyCompatible(trustedKey(analysis), trustedKey(nextAnalysis))) return null
-
-    val planned = planWsolaTransition(
-        analysis = analysis,
-        nextAnalysis = nextAnalysis,
-        duration = length,
-        nextDuration = nextLength,
-        advanced = advanced,
-    ) as? WsolaPlanResult.Planned ?: return null
-    // The incoming song is slowed by at most 10% and sped up by at most 25%;
-    // the audible outgoing song is never retimed. A phrase switch that needs
-    // more degrades to the vocal-aware filter planner below.
-    if (planned.stretchRatio !in MIN_INCOMING_RATE..MAX_INCOMING_RATE) return null
-
-    val overlap = planned.transitionEnd - planned.transitionStart
-    val renderedIncomingRate = incomingRateFor(planned.stretchRatio, advanced)
-    return TransitionPlan(
-        markerVisible = true,
-        transitionStart = planned.transitionStart,
-        transitionEnd = planned.transitionEnd,
-        fadeSeconds = overlap,
-        handoffStartSeconds = 0.0,
-        handoffDuration = overlap,
-        incomingCueTime = planned.incomingCueTime,
-        incomingHandoffTime = planned.incomingHandoffTime,
-        incomingPlaybackRate = renderedIncomingRate,
-        outgoingPlaybackRate = outgoingRateFor(planned.stretchRatio, advanced),
-        pickupSeconds = incomingAudibleStart(nextAnalysis),
-        transitionBeats = planned.beats,
-        bassSwap = true,
-        handoffFraction = planned.handoffFraction,
-        bedPosition = planned.bedPosition,
-        bassSwapFraction = planned.bassSwapFraction,
-        // Deliberately not `planned.filterSweep`. A phrase switch is the one
-        // case where both decks are genuinely on the same grid, and the move
-        // there is to hand the low end over on a beat, not to hide the outgoing
-        // track behind a filter — filtering a blend this well aligned would
-        // throw away the reason it was worth aligning. The renderer reads a
-        // nonzero sweep as "ride the filter instead", so this says zero.
-        filterSweep = 0.0,
-        // The separation this style *does* need, and the one it cannot get from
-        // alignment. Two tracks on a shared grid are the worst case for
-        // overlapping voices precisely because nothing about the arrangement
-        // pulls them apart — they sit in the same bar, in the same range, for the
-        // whole blend. The renderer uses this to deepen the entry high-pass and
-        // the exit low-pass without turning the blend into a filter ride.
-        vocalOverlap = plannedVocalOverlap(
-            analysis = analysis,
-            nextAnalysis = nextAnalysis,
-            transitionStart = planned.transitionStart,
-            transitionEnd = planned.transitionEnd,
-            incomingCueTime = planned.incomingCueTime,
-            incomingPlaybackRate = renderedIncomingRate,
-        ),
-        outgoingBpm = planned.outgoingBpm,
-        incomingBpm = planned.incomingBpm,
-        beatSeconds = 60 / planned.outgoingBpm,
-        // Playback speed remains fixed once either deck is audible.
-        phaseLock = false,
-        transitionStyle = TransitionStyle.DJ_BLEND,
-    )
-}
 
 private data class Overlap(
     val overlap: Double,
@@ -1164,28 +859,12 @@ private const val VOCAL_CONFLICT_PROBABILITY = 0.62
 // it falls through to the classic plan unchanged.
 // ---------------------------------------------------------------------------
 
-/** Longest overlap a calm-into-calm pair may stretch to, in beats and in seconds. */
-private const val MAX_ADVANCED_BEATS = 32
-private const val CALM_MAX_SECONDS = 16.0
 
-/** How much of each side's edge is averaged to judge its energy. */
-private const val ENERGY_WINDOW_BEATS = 8
 
-/** A window below this fraction of its own track's mean energy is calm. */
-private const val CALM_ENERGY = 0.7
 
-/** A planned overlap singing over itself this much is worth trying another exit for. */
-private const val VOCAL_REROUTE_OVERLAP = 0.3
 
-/** At this overlap, musical variety yields to keeping only one lead vocal prominent. */
-private const val VOCAL_SAFE_FALLBACK_THRESHOLD = 0.18
 
-/** Conservative overlap used when both tracks look sung but a timed vocal mask is unavailable. */
-private const val VOCAL_MASK_MISSING_PROTECTION = 0.55
 
-/** ...and an alternative is taken only if it at least halves the collision. */
-private const val VOCAL_REROUTE_GAIN = 0.5
-private const val MAX_REROUTE_CANDIDATES = 3
 
 /**
  * What an advanced plan needs to know about a pair beyond its tempo. Built
@@ -1229,28 +908,6 @@ private fun meanEnergy(curve: List<EnergySample>): Double {
     return if (count > 0) sum / count else 0.0
 }
 
-/**
- * How the energy either side of the join scales the overlap: 2 for a quiet
- * outro into a quiet intro, which wants a long blend, and 1 otherwise or
- * without evidence. Only ever lengthens: halving two peaks meeting made
- * blends noticeably shorter than classic Automix, which read as a regression.
- */
-private fun energyScale(
-    analysis: TrackAnalysis,
-    nextAnalysis: TrackAnalysis,
-    traits: PairTraits,
-    exitAt: Double,
-    beatSeconds: Double,
-): Double {
-    if (beatSeconds <= 0 || traits.outgoingMeanEnergy <= 0 || traits.incomingMeanEnergy <= 0) return 1.0
-    val window = ENERGY_WINDOW_BEATS * beatSeconds
-    val entry = incomingStartPoint(nextAnalysis)
-    val out = averageEnergy(analysis.energyCurve, exitAt - window, exitAt) ?: return 1.0
-    val into = averageEnergy(nextAnalysis.energyCurve, entry, entry + window) ?: return 1.0
-    val outLevel = out / traits.outgoingMeanEnergy
-    val inLevel = into / traits.incomingMeanEnergy
-    return if (outLevel < CALM_ENERGY && inLevel < CALM_ENERGY) 2.0 else 1.0
-}
 
 /**
  * [seconds] rounded to the nearest whole bar, or down to one when the nearest
@@ -1268,69 +925,6 @@ private fun wholeBars(seconds: Double, beatSeconds: Double, maximum: Double): Do
 private fun onDownbeatBefore(analysis: TrackAnalysis, time: Double, tolerance: Double): Double =
     timedValueNearOrBefore(analysis.downbeats, time, tolerance) ?: time
 
-/**
- * How long a mix should run when the tracks are related but not phrase-switchable.
- *
- * With [traits] (Advanced Automix) the length follows how well the pair
- * agrees: a key or vocal clash is mixed in 8 beats rather than drawn out, any
- * other pair earns 16, a calm join doubles either, and the result is whole
- * bars. Without it this is the classic rule, which gave *clashing* keys the
- * longer overlap.
- */
-private fun adaptiveOverlap(
-    analysis: TrackAnalysis,
-    nextAnalysis: TrackAnalysis,
-    traits: PairTraits? = null,
-    energy: Double = 1.0,
-    filterVariant: FilterTransitionVariant = FilterTransitionVariant.SWEEP,
-): Overlap {
-    val currentBpm = analysis.bpm.orZero()
-    val nextBpm = nextAnalysis.bpm.orZero()
-    if (currentBpm <= 0 || nextBpm <= 0) {
-        return Overlap(AUTO_FALLBACK_SECONDS, 0, 1.0)
-    }
-
-    val ratio = normalizedTempoRatio(currentBpm, nextBpm)
-    val transitionBeats = if (traits == null) {
-        val distance = keyDistance(trustedKey(analysis), trustedKey(nextAnalysis))
-        val vocalConflict = analysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY &&
-            nextAnalysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY
-        if (!vocalConflict && (abs(1 - ratio) > 0.07 || (distance != null && distance > 4))) 16 else 8
-    } else {
-        // Tempo alone keeps the long ride: the one-kick bass handover is what
-        // stops two unmatched grids flamming. Unmatched fallbacks deliberately
-        // stay compact and vary by gesture; the old 10-12 second sweep made
-        // every fallback sound like the same ordinary crossfade.
-        val base = if (traits.tempoFar) {
-            when (filterVariant) {
-                FilterTransitionVariant.SWEEP -> 12
-                FilterTransitionVariant.BASS_HANDOFF,
-                FilterTransitionVariant.ECHO_RIDE -> 8
-            }
-        } else if (traits.keyClash || traits.vocalConflict) {
-            8
-        } else {
-            16
-        }
-        (base * energy).roundToInt().coerceIn(MIN_FADE_BEATS, MAX_ADVANCED_BEATS)
-    }
-    val beatSeconds = 60 / currentBpm
-    val minimumOverlap = if (currentBpm >= 140) AUTO_FAST_TRACK_MIN_SECONDS else AUTO_MIN_SECONDS
-    val maximumOverlap = if (traits != null && energy > 1) CALM_MAX_SECONDS else AUTO_TRANSITION_MAX_SECONDS
-    val overlap = clamp(transitionBeats * beatSeconds, minimumOverlap, maximumOverlap)
-
-    return Overlap(
-        overlap = if (traits != null) wholeBars(overlap, beatSeconds, maximumOverlap) else overlap,
-        transitionBeats = transitionBeats,
-        // The timeline ratio the blend runs at; [mixPlan] splits it between
-        // the two players. Advanced stretches anything a speed-up can meet.
-        incomingPlaybackRate = when {
-            traits != null -> if (traits.tempoFar) 1.0 else roundRate(1 / ratio)
-            1 / ratio in MIN_INCOMING_RATE..MAX_INCOMING_RATE -> roundRate(1 / ratio)
-            else -> 1.0
-        },
-    )
-}
 
 /**
  * How many times an echo repeats before it is inaudible. The renderer's
@@ -1394,13 +988,6 @@ private fun analysisReadyForTrack(analysis: TrackAnalysis, track: TransitionTrac
  *   of up to 10% to beat-match, an echo out where the outgoing track leaves
  *   singing, and another exit tried when the planned one sings over the
  *   incoming track. Off leaves every plan exactly as before.
- * @param phraseBars Apple-style Automix phrase length: `8` or `16` asks for a
- *   mix whose overlap is exactly that many bars of the outgoing track's own
- *   4/4 grid, both edges snapped onto phrase boundaries or downbeats. `0` (the
- *   default) leaves the adaptive overlap above in charge. A pair that cannot
- *   support a bar-aligned mix of that length — no trusted tempo, or too short
- *   to fit it — falls back to the ordinary smart plan rather than forcing a
- *   ragged one.
  * @param mixWindow Confine the mix to the last and first [MIX_WINDOW_SECONDS] of the pair — see
  *   [clampToMixWindow]. The desktop asks for it; the phone leaves it off, so its plans are
  *   unchanged.
@@ -1417,8 +1004,9 @@ fun planTransition(
     mode: CrossfadeMode = CrossfadeMode.STANDARD,
     albumSequential: Boolean = false,
     advanced: Boolean = false,
-    phraseBars: Int = 0,
     mixWindow: Boolean = false,
+    automixStyle: OctaveAutomixStyle = OctaveAutomixStyle.AUTOMATIC,
+    automixSameAlbum: Boolean = false,
 ): TransitionPlan {
     val plan = planTransitionInner(
         analysis = analysis,
@@ -1432,7 +1020,8 @@ fun planTransition(
         mode = mode,
         albumSequential = albumSequential,
         advanced = advanced,
-        phraseBars = phraseBars,
+        automixStyle = automixStyle,
+        automixSameAlbum = automixSameAlbum,
     )
     if (!mixWindow) return plan
     return clampToMixWindow(
@@ -1480,7 +1069,8 @@ private fun planTransitionInner(
     mode: CrossfadeMode = CrossfadeMode.STANDARD,
     albumSequential: Boolean = false,
     advanced: Boolean = false,
-    phraseBars: Int = 0,
+    automixStyle: OctaveAutomixStyle = OctaveAutomixStyle.AUTOMATIC,
+    automixSameAlbum: Boolean = false,
 ): TransitionPlan {
     val length = max(duration.orZero(), trackDurationSeconds(currentTrack))
     val playbackTime = max(0.0, currentTime.orZero())
@@ -1491,25 +1081,11 @@ private fun planTransitionInner(
         return standardTransition(length, playbackTime, standardFade, minFadeSeconds)
     }
 
-    if (length < MIN_SMART_DURATION_SECONDS) {
-        return blocked("short-duration-guard", transitionStart = length, transitionEnd = length)
-    }
-
-    val analyzedContentEnd = analysis.contentEndTime.orZero().takeIf { it != 0.0 } ?: length
-    val finalMixAnchor = if (analyzedContentEnd > 0 && analyzedContentEnd <= length) {
-        analyzedContentEnd
-    } else {
-        length
-    }
-    // Ranked once and kept: the best is the anchor (what [resolveMixOutAnchor]
-    // answers), and the rest are where an advanced plan looks for a vocal-free exit.
-    val rankedMixOuts = rankMixOutCandidates(analysis, finalMixAnchor, length)
-    val mixOutAnchor = rankedMixOuts.firstOrNull()
-        ?.let { MixOutAnchor(it.time, it.type, it.discardedMusicSeconds) }
-        ?: MixOutAnchor(finalMixAnchor, "content_end", 0.0)
-    val hasInteriorMixOut = mixOutAnchor.time < finalMixAnchor - 1
-
-    if (albumSequential && sameAlbum(currentTrack, nextTrack) && !hasInteriorMixOut) {
+    // BitChord-specific guards. Octave expresses these as settings (same-album
+    // mixing, spoken-word refusal) rather than inside the planner.
+    // Same-album pairs are left as an intended segue unless the listener
+    // explicitly allows mixing inside an album.
+    if (albumSequential && !automixSameAlbum && sameAlbum(currentTrack, nextTrack)) {
         val transitionStart = max(0.0, length - 0.45)
         val started = playbackTime >= transitionStart
         return TransitionPlan(
@@ -1522,11 +1098,9 @@ private fun planTransitionInner(
             reason = if (started) "same-album-gapless" else "before-gapless-window",
         )
     }
-
     if (isSpokenOrLive(currentTrack) || isSpokenOrLive(nextTrack)) {
         return blocked("blocked-speech-or-live")
     }
-
     if (!analysisReadyForTrack(analysis, currentTrack) ||
         !analysisReadyForTrack(nextAnalysis, nextTrack)
     ) {
@@ -1538,331 +1112,120 @@ private fun planTransitionInner(
             "smart-analysis-fallback",
         )
     }
-
-    val preferredMixAnchor = min(length, mixOutAnchor.time)
-    val mixAnchor =
-        if (playbackTime >= preferredMixAnchor - 0.05 && preferredMixAnchor < finalMixAnchor - 1) {
-            finalMixAnchor
-        } else {
-            preferredMixAnchor
-        }
-
-    val policy = assessTransitionTier(analysis, nextAnalysis, advanced)
-    if (policy.tier == TransitionTier.PLAIN_CROSSFADE) {
-        val transitionStart = max(0.0, mixAnchor - standardFade)
-        val started = playbackTime >= transitionStart
-        return TransitionPlan(
-            shouldStart = started,
-            markerVisible = true,
-            transitionStart = transitionStart,
-            transitionEnd = mixAnchor,
-            fadeSeconds = mixAnchor - transitionStart,
-            transitionStyle = TransitionStyle.EQUAL_POWER,
-            incomingCueTime = incomingStartPoint(nextAnalysis),
-            policyReasons = policy.reasons,
-            reason = if (started) "smart-plain-crossfade" else "before-plain-crossfade-window",
-        )
+    if (length < MIN_SMART_DURATION_SECONDS) {
+        return blocked("short-duration-guard", transitionStart = length, transitionEnd = length)
     }
 
-    val nextLength = max(nextAnalysis.duration.orZero(), trackDurationSeconds(nextTrack))
-
-    // A pair no speed-up can match that also clashes in key or sings on both
-    // sides has nothing a DJ gesture can fix: every one of them put two loud,
-    // unsynced songs on top of each other mid-arrangement. The listener's own
-    // crossfade at the real end of the song, into the incoming intro, is what
-    // sounds right for these.
-    if (isUnmixablePair(analysis, nextAnalysis)) {
-        val transitionStart = max(0.0, finalMixAnchor - standardFade)
-        val incomingCueTime = incomingStartPoint(nextAnalysis)
-        val started = playbackTime >= transitionStart
-        return TransitionPlan(
-            shouldStart = started,
-            markerVisible = true,
-            transitionStart = transitionStart,
-            transitionEnd = finalMixAnchor,
-            fadeSeconds = finalMixAnchor - transitionStart,
-            transitionStyle = TransitionStyle.EQUAL_POWER,
-            incomingCueTime = incomingCueTime,
-            incomingHandoffTime = incomingCueTime,
-            vocalOverlap = plannedVocalOverlap(
-                analysis = analysis,
-                nextAnalysis = nextAnalysis,
-                transitionStart = transitionStart,
-                transitionEnd = finalMixAnchor,
-                incomingCueTime = incomingCueTime,
-                incomingPlaybackRate = 1.0,
-            ),
-            policyReasons = policy.reasons + "unmixable-pair",
-            reason = if (started) "smart-unmixable-crossfade" else "before-unmixable-crossfade",
-        )
-    }
-
-    // Apple-style Automix: when the listener fixed the phrase length, a
-    // bar-aligned mix of exactly that many bars takes priority. A null answer
-    // means the evidence will not support it, so the adaptive plan below runs
-    // unchanged.
-    if (phraseBars == PHRASE_BARS_SHORT || phraseBars == PHRASE_BARS_LONG) {
-        phraseBarPlan(
-            analysis = analysis,
-            nextAnalysis = nextAnalysis,
-            length = length,
-            nextLength = nextLength,
-            phraseBars = phraseBars,
-            mixAnchor = mixAnchor,
-            advanced = advanced,
-        )?.let { plan ->
-            if (playbackTime < plan.transitionEnd) {
-                val started = playbackTime >= plan.transitionStart
-                return capIncomingSkip(
-                    plan.copy(
-                        shouldStart = started,
-                        policyReasons = policy.reasons,
-                        reason = if (started) "smart-phrase-$phraseBars-bar" else "before-phrase-$phraseBars-bar",
-                    ),
-                    nextAnalysis,
-                    nextLength,
-                )
-            }
-        }
-    }
-
-    phraseSwitch(analysis, nextAnalysis, length, nextLength, advanced)
-        ?.takeIf { playbackTime < it.transitionEnd }
-        ?.let { plan ->
-            val started = playbackTime >= plan.transitionStart
-            return capIncomingSkip(
-                plan.copy(
-                    shouldStart = started,
-                    policyReasons = policy.reasons,
-                    reason = if (started) "smart-phrase-switch" else "before-phrase-switch",
-                ),
-                nextAnalysis,
-                nextLength,
-            )
-        }
-
-    val traits = if (advanced) PairTraits(analysis, nextAnalysis) else null
-    val primary = mixPlan(analysis, nextAnalysis, mixAnchor, mixOutAnchor.type, nextLength, traits)
-    // An exit where the outgoing track is still singing over the incoming one
-    // is worth trading for another the analysis ranked, if one halves the
-    // collision. Only planned while it could still be taken: once the playhead
-    // is past a start, that plan has already been armed or lost.
-    val plan = if (traits != null &&
-        primary.vocalOverlap > VOCAL_REROUTE_OVERLAP &&
-        playbackTime < primary.transitionStart
-    ) {
-        rankedMixOuts.asSequence()
-            .filter { abs(it.time - mixAnchor) > 1.0 && it.time <= length }
-            .take(MAX_REROUTE_CANDIDATES)
-            .map { mixPlan(analysis, nextAnalysis, it.time, it.type, nextLength, traits) }
-            .filter { playbackTime < it.transitionStart }
-            .minByOrNull { it.vocalOverlap }
-            ?.takeIf { it.vocalOverlap <= primary.vocalOverlap * VOCAL_REROUTE_GAIN }
-            ?: primary
-    } else {
-        primary
-    }
-    val started = playbackTime >= plan.transitionStart
-    return capIncomingSkip(
-        plan.copy(
-            shouldStart = started,
-            policyReasons = policy.reasons,
-            reason = if (started) plan.reason else "before-${plan.reason}",
+    // Automix is now Octave's planner. `advanced` doubles as Octave's
+    // bass-swap request: the controller always enables it, while tests can
+    // exercise the simplified path with `advanced = false`.
+    val octavePlan = OctaveAutomixPlanner.plan(
+        OctaveInputs(
+            out = analysis.toOctaveAnalysis(),
+            incoming = nextAnalysis.toOctaveAnalysis(),
+            positionSec = playbackTime,
+            durationSec = length,
+            baseSeconds = standardFade,
+            bassSwap = advanced,
+            selfLoop = false,
+            incomingReady = true,
+            activeLevel = 0f,
+            automixStyle = automixStyle,
+            outId = currentTrack?.id,
+            inId = nextTrack?.id,
+            // BitChord plans continuously from the idle tick (marker and
+            // arming), which is Octave's preview entry point rather than its
+            // just-in-time one.
+            preview = true,
         ),
-        nextAnalysis,
-        nextLength,
+    ) ?: return standardTransition(
+        length,
+        playbackTime,
+        standardFade,
+        minFadeSeconds,
+        "octave-no-plan",
+    )
+
+    return octavePlan.toTransitionPlan(
+        length = length,
+        playbackTime = playbackTime,
+        incomingLength = max(
+            nextAnalysis.duration.orZero(),
+            (nextTrack?.durationMs ?: 0L) / 1000.0,
+        ),
     )
 }
 
 /**
- * The adaptive overlap ending at [mixAnchor]: a beat-matched blend when the
- * tempi agree, a filter ride when they don't. Timing only; the caller
- * decides whether it has started.
+ * Projects Octave's plan onto the [TransitionPlan] the renderer consumes.
+ *
+ * Octave's style catalog is richer than BitChord's renderer, so the style is
+ * folded onto the closest [TransitionStyle]: tempo automation plus filtering
+ * is a filter ride, tempo automation alone is a beat-matched blend, filtering
+ * alone is a filter ride, and everything else is an equal-power fade.
  */
-private fun mixPlan(
-    analysis: TrackAnalysis,
-    nextAnalysis: TrackAnalysis,
-    mixAnchor: Double,
-    mixOutType: String,
-    nextLength: Double,
-    traits: PairTraits?,
+private fun OctavePlan.toTransitionPlan(
+    length: Double,
+    playbackTime: Double,
+    incomingLength: Double = 0.0,
 ): TransitionPlan {
-    val currentBpm = analysis.bpm.orZero()
-    val nextBpm = nextAnalysis.bpm.orZero()
-    val gridBeatSeconds = if (traits?.outgoingGrid == true) 60 / currentBpm else 0.0
-    val filterVariant = if (traits != null) {
-        fallbackVariantFor(analysis, nextAnalysis, mixAnchor, if (currentBpm > 0) 60 / currentBpm else 0.0)
-    } else {
-        FilterTransitionVariant.SWEEP
-    }
-    val energy = if (traits != null) {
-        energyScale(analysis, nextAnalysis, traits, mixAnchor, gridBeatSeconds)
-    } else {
-        1.0
-    }
-    val (overlap, transitionBeats, incomingPlaybackRate) = adaptiveOverlap(
-        analysis, nextAnalysis, traits, energy, filterVariant,
-    )
-    val handoffBpm = if (currentBpm > 0) currentBpm else nextBpm
-    // Advanced also blends any pair a speed-up matches on two trusted grids —
-    // the 5-10% apart that used to be left to a filter ride.
-    val sameBeatBlend = (traits == null || incomingPlaybackRate >= 1.0) && (
-        currentBpm > 0 && nextBpm > 0 &&
-            abs(1 - normalizedTempoRatio(currentBpm, nextBpm)) <= 0.05 &&
-            (analysis.beatConfidence.orZero() >= 0.2 || nextAnalysis.beatConfidence.orZero() >= 0.2) ||
-            traits?.phaseLockable == true
-        )
-    val outgoingArrangementOverlap =
-        if (sameBeatBlend && mixOutType == "content_end") {
-            min(ARRANGEMENT_OVERLAP_BEATS * 60 / currentBpm, MAX_DISCARDED_MUSIC_SECONDS)
-        } else {
-            0.0
-        }
-    val arrangementEnd = max(0.0, mixAnchor - outgoingArrangementOverlap)
-    // Advanced: the exit pulled back onto a downbeat, so whatever the incoming
-    // track lands on at the end of the overlap lands on the one.
-    val mixEnd = if (gridBeatSeconds > 0) {
-        onDownbeatBefore(analysis, arrangementEnd, 4 * gridBeatSeconds)
-    } else {
-        arrangementEnd
-    }
-    val maxBeats = if (traits != null) MAX_ADVANCED_BEATS.toDouble() else AUTO_TRANSITION_MAX_BEATS
-    val fallbackMaxSeconds = when (filterVariant) {
-        FilterTransitionVariant.SWEEP -> 8.0
-        FilterTransitionVariant.BASS_HANDOFF -> 7.0
-        FilterTransitionVariant.ECHO_RIDE -> 7.0
-    }
-    val maxSeconds = when {
-        traits != null && !sameBeatBlend -> fallbackMaxSeconds
-        traits != null && energy > 1 -> CALM_MAX_SECONDS
-        else -> AUTO_TRANSITION_MAX_SECONDS
-    }
-    val maximumOverlap = minOf(
-        if (handoffBpm > 0) (maxBeats * 60) / handoffBpm else maxSeconds,
-        maxSeconds,
-        mixEnd * 0.4,
-        if (nextLength > 0) nextLength * 0.4 else maxSeconds,
-    )
-    val handoffBeats = if (sameBeatBlend) 8 else 4
-    val beatSeconds = if (handoffBpm > 0) 60 / handoffBpm else 0.5
-    val handoffSeconds = if (handoffBpm > 0) {
-        clamp((handoffBeats * 60) / handoffBpm, 2.0, if (sameBeatBlend) 6.0 else 5.0)
-    } else {
-        4.0
-    }
-    val analyzedPickup = nextAnalysis.audibleStartTime ?: nextAnalysis.pickupTime
-    val pickupSeconds = if (analyzedPickup != null && analyzedPickup.isFinite() && analyzedPickup >= 0) {
-        analyzedPickup
-    } else {
-        0.0
-    }
-    val incomingDropTime = incomingCuePoint(nextAnalysis, latestIncomingCue(nextLength))
-    val alignedIncomingBpm = alignTempoOctave(currentBpm, nextBpm)
-    val requestedIncomingHandoff =
-        if (sameBeatBlend && alignedIncomingBpm > 0) {
-            incomingDropTime + ARRANGEMENT_OVERLAP_BEATS * 60 / alignedIncomingBpm
-        } else {
-            incomingDropTime
-        }
-    val maxIncomingHandoff = nextLength - MIN_INCOMING_CLEARANCE_SECONDS
-    val incomingHandoffTime =
-        if (maxIncomingHandoff >= incomingDropTime) {
-            min(requestedIncomingHandoff, maxIncomingHandoff)
-        } else {
-            incomingDropTime
-        }
-    val rawIncomingCueTime = incomingStartPoint(nextAnalysis)
+    val start = fireAtSec.coerceIn(0.0, max(0.0, length - OctaveAutomixPlanner.MIN_REMAINING))
+    val started = playbackTime >= start
+    // Never cue past a quarter of the incoming song: an Octave entry can sit
+    // deep in the arrangement, and on a short track that would skip most of it.
+    val cue = (startOffsetMs / 1000.0)
+        .coerceAtLeast(0.0)
+        .coerceAtMost(latestIncomingCue(incomingLength))
 
-    val finalIncomingCueTime: Double
-    val transitionStart: Double
-
-    if (sameBeatBlend && beatSeconds > 0) {
-        val introDropTime = incomingHandoffTime / max(0.8, incomingPlaybackRate)
-        val clamped = clamp(introDropTime, min(12.0, maximumOverlap), maximumOverlap)
-        val totalOverlap = if (traits != null) wholeBars(clamped, beatSeconds, maximumOverlap) else clamped
-        val targetStart = max(0.0, mixEnd - totalOverlap)
-        val earliestTransitionStart = max(0.0, mixEnd - maximumOverlap)
-        transitionStart = alignedTransitionStart(
-            analysis,
-            targetStart,
-            mixEnd - 0.05,
-            preferEarlier = true,
-            minimum = earliestTransitionStart,
+    // A style that "doesn't mix" (Octave's Gapless) is still a timed overlap
+    // here: only a planner-decided SEAM, or a zero-length fade, is a seam.
+    if (kind == OctaveTransitionKind.SEAM || fadeSeconds <= 0f) {
+        return TransitionPlan(
+            shouldStart = started,
+            markerVisible = true,
+            transitionStart = start,
+            transitionEnd = start,
+            fadeSeconds = 0.12,
+            transitionStyle = TransitionStyle.GAPLESS,
+            incomingCueTime = cue,
+            reason = if (started) "octave-seam" else "before-octave-seam-window",
         )
-        finalIncomingCueTime =
-            max(0.0, incomingHandoffTime - (mixEnd - transitionStart) * incomingPlaybackRate)
-    } else {
-        val clamped = clamp(overlap, min(handoffSeconds, maximumOverlap), maximumOverlap)
-        val actualOverlap = if (traits != null) wholeBars(clamped, beatSeconds, maximumOverlap) else clamped
-        val targetStart = max(0.0, mixEnd - actualOverlap)
-        val earliestTransitionStart = max(0.0, mixEnd - maximumOverlap)
-        transitionStart = alignedTransitionStart(
-            analysis,
-            targetStart,
-            mixEnd - 0.05,
-            preferEarlier = false,
-            minimum = earliestTransitionStart,
-        )
-        // No shared grid to land the incoming arrangement on, so the overlap
-        // sits over the incoming intro instead: cueing an unmatched song at its
-        // drop put two full arrangements on top of each other.
-        finalIncomingCueTime = rawIncomingCueTime
     }
 
-    val alignedOverlap = mixEnd - transitionStart
-    val hasBassContent = analysis.lowEnergyCurve.isNotEmpty() || nextAnalysis.lowEnergyCurve.isNotEmpty()
-    val measuredVocalOverlap = plannedVocalOverlap(
-        analysis = analysis,
-        nextAnalysis = nextAnalysis,
-        transitionStart = transitionStart,
-        transitionEnd = mixEnd,
-        incomingCueTime = finalIncomingCueTime,
-        incomingPlaybackRate = incomingPlaybackRate,
-    )
-    // A missing time mask must not mean "instrumental". Whole-track vocal
-    // likelihood is less precise, but it is a safe fallback when either side
-    // has not produced its mask yet.
-    val vocalOverlap = max(
-        measuredVocalOverlap,
-        if (
-            traits?.vocalConflict == true &&
-            (analysis.vocalActivityMask.isEmpty() || nextAnalysis.vocalActivityMask.isEmpty())
-        ) VOCAL_MASK_MISSING_PROTECTION else 0.0,
-    )
-    val vocalSafeFallback = !sameBeatBlend && vocalOverlap >= VOCAL_SAFE_FALLBACK_THRESHOLD
-    // No echo out: the only plans that ever asked for one were these unmatched
-    // pairs, where repeats on the outgoing beat flam against the incoming grid
-    // and the dry kill under them was heard as the song cutting out.
-    val echoSeconds = 0.0
-    val resolvedFilterVariant = if (vocalSafeFallback) FilterTransitionVariant.SWEEP else filterVariant
+    val style = decision?.style
+    val profile = style?.renderProfile()
+        ?: OctaveRenderProfile(TransitionStyle.EQUAL_POWER, 0.5, FilterTransitionVariant.SWEEP, 0.0)
+    val end = min(length, start + fadeSeconds)
+    val rate = beatmatchRatio?.toDouble()
+
     return TransitionPlan(
+        shouldStart = started,
         markerVisible = true,
-        transitionStart = transitionStart,
-        transitionEnd = mixEnd,
-        fadeSeconds = alignedOverlap,
-        handoffStartSeconds = 0.0,
-        handoffDuration = alignedOverlap,
-        incomingCueTime = finalIncomingCueTime,
-        incomingHandoffTime = incomingHandoffTime,
-        incomingPlaybackRate = incomingRateFor(incomingPlaybackRate, traits != null),
-        outgoingPlaybackRate = outgoingRateFor(incomingPlaybackRate, traits != null),
-        pickupSeconds = pickupSeconds,
-        transitionBeats = transitionBeats,
-        bassSwap = sameBeatBlend || hasBassContent,
-        transitionStyle = if (sameBeatBlend) TransitionStyle.DJ_BLEND else TransitionStyle.DJ_FILTER,
-        // The two styles are alternatives, not a scale: a matched pair hands the
-        // low end over on a beat and otherwise stays open, while an unmatched
-        // pair has no shared grid to hand anything over on and instead pulls the
-        // outgoing track behind a closing low-pass. Left at zero on the blend
-        // branch so the renderer doesn't do both at once.
-        filterSweep = if (sameBeatBlend) 0.0 else FILTER_SWEEP,
-        filterVariant = if (sameBeatBlend) FilterTransitionVariant.SWEEP else resolvedFilterVariant,
-        vocalOverlap = vocalOverlap,
-        beatSeconds = gridBeatSeconds,
-        // Tempo is fixed while audible. Live phase-lock pulses changed
-        // AudioTrack playback parameters mid-buffer and cracked on some phones.
+        transitionStart = start,
+        transitionEnd = end,
+        fadeSeconds = max(0.0, end - start),
+        transitionStyle = profile.style,
+        incomingCueTime = cue,
+        incomingHandoffTime = cue,
+        incomingPlaybackRate = rate ?: 1.0,
+        outgoingPlaybackRate = 1.0,
+        bassSwap = bassSwap,
+        bassSwapFraction = profile.bassSwapFraction,
+        filterSweep = profile.filterSweep,
+        filterVariant = profile.filterVariant,
+        outgoingBpm = outBpm,
+        incomingBpm = inBpm,
+        beatSeconds = if (outBpm > 0) 60.0 / outBpm else 0.0,
+        // Tempo is fixed while audible, as in the old planner: live phase-lock
+        // pulses changed AudioTrack playback parameters mid-buffer.
         phaseLock = false,
-        echoSeconds = echoSeconds,
-        reason = "smart-duration",
+        echoSeconds = 0.0,
+        reason = "octave-${decision?.strategy ?: kind.name.lowercase()}",
+        policyReasons = listOfNotNull(
+            decision?.gate?.name?.lowercase(),
+            decision?.substitute,
+            style?.let { "octave-style-${it.id}" },
+        ),
+        octaveStyleId = style?.id,
     )
 }

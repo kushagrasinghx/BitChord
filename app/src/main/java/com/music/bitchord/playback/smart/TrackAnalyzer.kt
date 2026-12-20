@@ -155,6 +155,19 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
 
     private val results = ConcurrentHashMap<String, TrackAnalysis>()
     private val running = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * The tracks the session is on right now: the one playing and the one
+     * queued after it. Queued work for anything else is dropped at execution
+     * time, which is how a backlog left by skipping drains without reaching
+     * into the executor's queue.
+     */
+    @Volatile private var focusedTracks: Set<String> = emptySet()
+
+    /** Points analysis at the tracks that matter now; empty means "no filter". */
+    fun focus(trackIds: Set<String>) {
+        focusedTracks = trackIds
+    }
     private val sourceAnalysisUris = ConcurrentHashMap<String, Uri>()
     private val sourceResolutions = ConcurrentHashMap.newKeySet<String>()
     private val sourceResolutionAttempted = ConcurrentHashMap.newKeySet<String>()
@@ -433,6 +446,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 // task behind that one turns into this return, which drains the
                 // backlog without needing to reach into the executor's queue.
                 if (stopped) return@execute
+                // Skipping through tracks queues each one for analysis, so the
+                // backlog is mostly songs the listener has already left. Only
+                // measure what the session is actually on, or the track playing
+                // now reaches its own transition still unanalysed.
+                val focus = focusedTracks
+                if (focus.isNotEmpty() && trackId !in focus) return@execute
                 if (usableComplete) {
                     val outcome = analyze(trackId, analysisUri, durationSeconds)
                     val whole = outcome.analysis

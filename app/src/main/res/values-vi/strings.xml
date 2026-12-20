@@ -1649,4 +1649,17 @@
     <string name="connect_addon_already">%1$s đã có ở đây</string>
     <string name="connect_addon_failed">Không thể thêm %1$s</string>
     <string name="connect_footer">Hoạt động trên cùng mạng Wi-Fi hoặc Ethernet, qua điểm phát sóng của điện thoại này và chia sẻ kết nối qua USB. Máy tính đã ghép đôi sẽ tự kết nối lại, kể cả sau khi khởi động lại hoặc đổi địa chỉ IP.</string>
+    <string name="song_transitions">Song transitions</string>
+    <string name="song_transitions_off_subtitle">No crossfade between songs (gapless still removes silence).</string>
+    <string name="song_transitions_crossfade_subtitle">Equal-power blend over %1$d s.</string>
+    <string name="song_transitions_automix_subtitle">DJ-style transitions — longer beat-length blends with a bass swap, matched loudness and trimmed silence.</string>
+    <string name="automix_style">Mixing style</string>
+    <string name="automix_style_automatic">Automatic</string>
+    <string name="automix_style_apple">Apple</string>
+    <string name="automix_style_legacy">Octave</string>
+    <string name="automix_style_automatic_subtitle">Uses Apple\'s planner whenever Apple\'s analysis exists for the song, and Octave\'s otherwise.</string>
+    <string name="automix_style_apple_subtitle">Apple Music\'s planner — eight-bar beat-matched blends that run out through the song\'s own ending, from Apple\'s authored analysis.</string>
+    <string name="automix_style_legacy_subtitle">Octave\'s original DJ blend — shorter four-bar phrases, section-aware exits and the bass swap.</string>
+    <string name="automix_same_album">Mix within the same album</string>
+    <string name="automix_same_album_subtitle">Off (default) preserves the artist\'s intended segue between adjacent album tracks — a plain gapless seam instead of a DJ blend. Turn on to mix everywhere.</string>
 </resources>

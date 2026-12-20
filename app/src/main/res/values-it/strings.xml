@@ -1682,4 +1682,27 @@
     <string name="connect_addon_already">%1$s è già presente</string>
     <string name="connect_addon_failed">Impossibile aggiungere %1$s</string>
     <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
+    <string name="home_playlist_source">Playlist della home</string>
+    <string name="home_playlist_source_subtitle">Da dove provengono le righe delle playlist nella home</string>
+    <string name="home_source_youtube">YouTube</string>
+    <string name="home_source_both">Entrambi</string>
+    <string name="home_source_listenbrainz">ListenBrainz</string>
+    <string name="home_listenbrainz_generated">Creati per te su ListenBrainz</string>
+    <string name="home_listenbrainz_needs_token">Imposta il tuo token ListenBrainz nelle impostazioni per caricare la home</string>
+    <string name="home_listenbrainz_own">Le tue playlist ListenBrainz</string>
+    <string name="home_listenbrainz_untitled">Playlist senza titolo</string>
+    <string name="home_listenbrainz_weekly_jams">Jams settimanali</string>
+    <string name="home_listenbrainz_weekly_exploration">Esplorazione settimanale</string>
+    <string name="home_listenbrainz_daily_jams">Jams giornalieri</string>
+    <string name="import_history_title">Importa cronologia di ascolto</string>
+    <string name="import_history_subtitle">Unisci la cronologia di Spotify, Last.fm o CSV alle tue statistiche</string>
+    <string name="import_history_running">Importazione… %1$d/%2$d</string>
+    <string name="import_history_done">Importate %1$d riproduzioni in %2$d mesi</string>
+    <string name="import_history_empty">Nessuna riproduzione trovata nei file selezionati</string>
+    <string name="import_history_failed">Importazione non riuscita: %1$s</string>
+    <string name="sync_loved_title">Sync loved tracks</string>
+    <string name="sync_loved_subtitle">Send Liked Music to %1$s</string>
+    <string name="sync_loved_running">Syncing… %1$d/%2$d</string>
+    <string name="sync_loved_done">Loved %1$d tracks · %2$d skipped · %3$d failed</string>
+    <string name="sync_loved_failed">Sync failed: %1$s</string>
 </resources>

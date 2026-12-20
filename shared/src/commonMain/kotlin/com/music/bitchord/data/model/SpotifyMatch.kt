@@ -19,6 +19,9 @@ const val LISTENBRAINZ_PAGE_PREFIX = "lb:playlist:"
 const val LISTENBRAINZ_PENDING_PREFIX = "lb-pending:"
 const val LISTENBRAINZ_MISSING_PREFIX = "lb-missing:"
 
+/** A catalogue row from a synced list (Last.fm) with no YouTube Music match. */
+const val EXTERNAL_MISSING_PREFIX = "ext-missing:"
+
 /** Still looking for the YouTube Music version of this catalogue track. */
 val Song.isMatchPending: Boolean
     get() = videoId.startsWith(SPOTIFY_PENDING_PREFIX) ||
@@ -27,7 +30,8 @@ val Song.isMatchPending: Boolean
 /** Looked, and there is no YouTube Music version to play. */
 val Song.isMatchMissing: Boolean
     get() = videoId.startsWith(SPOTIFY_MISSING_PREFIX) ||
-        videoId.startsWith(LISTENBRAINZ_MISSING_PREFIX)
+        videoId.startsWith(LISTENBRAINZ_MISSING_PREFIX) ||
+        videoId.startsWith(EXTERNAL_MISSING_PREFIX)
 
 /**
  * A row of an external catalogue playlist that has no playable video id yet.

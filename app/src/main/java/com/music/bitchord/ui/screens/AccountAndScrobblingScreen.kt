@@ -24,6 +24,15 @@ import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import com.music.bitchord.data.scrobbling.LastFM
+import com.music.bitchord.data.sync.ExternalHistorySync
+import com.music.bitchord.data.sync.LovedSync
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
@@ -76,6 +85,12 @@ fun AccountAndScrobblingScreen(
     val discordRpcEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val youtubePremiumAudio by AppSettings.youtubePremiumAudio.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var lbHistoryStatus by remember { mutableStateOf<String?>(null) }
+    var lbLovedStatus by remember { mutableStateOf<String?>(null) }
+    var lastfmHistoryStatus by remember { mutableStateOf<String?>(null) }
+    var lastfmLovedStatus by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
@@ -209,6 +224,69 @@ fun AccountAndScrobblingScreen(
                         onClick = { AppSettings.setListenBrainzPrimaryArtistOnly(!listenBrainzPrimaryArtistOnly) },
                     )
                 }
+                if (listenBrainzToken.isNotBlank()) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.History,
+                        title = stringResource(R.string.import_history_title) + " · ListenBrainz",
+                        subtitle = lbHistoryStatus ?: stringResource(R.string.import_history_subtitle),
+                        onClick = {
+                            lbHistoryStatus = context.getString(R.string.import_history_running, 0, 0)
+                            scope.launch {
+                                ExternalHistorySync.importListenBrainz(context) { done, total ->
+                                    scope.launch {
+                                        lbHistoryStatus = context.getString(R.string.import_history_running, done, total)
+                                    }
+                                }.fold(
+                                    onSuccess = { result ->
+                                        lbHistoryStatus = if (result.plays == 0) {
+                                            context.getString(R.string.import_history_empty)
+                                        } else {
+                                            context.getString(R.string.import_history_done, result.plays, result.months)
+                                        }
+                                    },
+                                    onFailure = {
+                                        lbHistoryStatus = context.getString(
+                                            R.string.import_history_failed,
+                                            it.message ?: context.getString(R.string.unknown_error),
+                                        )
+                                    },
+                                )
+                            }
+                        },
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.Heart,
+                        title = stringResource(R.string.sync_loved_title) + " · ListenBrainz",
+                        subtitle = lbLovedStatus ?: stringResource(R.string.sync_loved_subtitle, "ListenBrainz"),
+                        onClick = {
+                            lbLovedStatus = context.getString(R.string.sync_loved_running, 0, 0)
+                            scope.launch {
+                                LovedSync.pushToListenBrainz(context) { done, total ->
+                                    scope.launch {
+                                        lbLovedStatus = context.getString(R.string.sync_loved_running, done, total)
+                                    }
+                                }.fold(
+                                    onSuccess = { result ->
+                                        lbLovedStatus = context.getString(
+                                            R.string.sync_loved_done,
+                                            result.pushed,
+                                            result.skipped,
+                                            result.failed,
+                                        )
+                                    },
+                                    onFailure = {
+                                        lbLovedStatus = context.getString(
+                                            R.string.sync_loved_failed,
+                                            it.message ?: context.getString(R.string.unknown_error),
+                                        )
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
                 RowDivider()
                 SettingsRow(
                     icon = SfIcons.History,
@@ -281,6 +359,71 @@ fun AccountAndScrobblingScreen(
                             )
                         },
                         onClick = { AppSettings.setLastfmNowPlaying(!lastfmNowPlayingEnabled) },
+                    )
+                }
+                if (lastfmUsername.isNotBlank() && LastFM.currentConfig().apiKey.isNotBlank()) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.History,
+                        title = stringResource(R.string.import_history_title) + " · Last.fm",
+                        subtitle = lastfmHistoryStatus ?: stringResource(R.string.import_history_subtitle),
+                        onClick = {
+                            lastfmHistoryStatus = context.getString(R.string.import_history_running, 0, 0)
+                            scope.launch {
+                                ExternalHistorySync.importLastFm(context) { done, total ->
+                                    scope.launch {
+                                        lastfmHistoryStatus = context.getString(R.string.import_history_running, done, total)
+                                    }
+                                }.fold(
+                                    onSuccess = { result ->
+                                        lastfmHistoryStatus = if (result.plays == 0) {
+                                            context.getString(R.string.import_history_empty)
+                                        } else {
+                                            context.getString(R.string.import_history_done, result.plays, result.months)
+                                        }
+                                    },
+                                    onFailure = {
+                                        lastfmHistoryStatus = context.getString(
+                                            R.string.import_history_failed,
+                                            it.message ?: context.getString(R.string.unknown_error),
+                                        )
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+                if (lastfmSessionKey.isNotBlank()) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.Heart,
+                        title = stringResource(R.string.sync_loved_title) + " · Last.fm",
+                        subtitle = lastfmLovedStatus ?: stringResource(R.string.sync_loved_subtitle, "Last.fm"),
+                        onClick = {
+                            lastfmLovedStatus = context.getString(R.string.sync_loved_running, 0, 0)
+                            scope.launch {
+                                LovedSync.pushToLastFm(context) { done, total ->
+                                    scope.launch {
+                                        lastfmLovedStatus = context.getString(R.string.sync_loved_running, done, total)
+                                    }
+                                }.fold(
+                                    onSuccess = { result ->
+                                        lastfmLovedStatus = context.getString(
+                                            R.string.sync_loved_done,
+                                            result.pushed,
+                                            result.skipped,
+                                            result.failed,
+                                        )
+                                    },
+                                    onFailure = {
+                                        lastfmLovedStatus = context.getString(
+                                            R.string.sync_loved_failed,
+                                            it.message ?: context.getString(R.string.unknown_error),
+                                        )
+                                    },
+                                )
+                            }
+                        },
                     )
                 }
                 RowDivider()

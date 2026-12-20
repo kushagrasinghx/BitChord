@@ -49,6 +49,7 @@ import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.HomePlaylistSource
+import com.music.bitchord.data.sync.ExternalLibrarySync
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.PlaybackTracker
@@ -1651,6 +1652,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
         }
         viewModelScope.launch {
+            // Library sync runs once per process; failed or signed-out
+            // sources simply do nothing.
+            runCatching { ExternalLibrarySync.syncAll() }
+        }
+        viewModelScope.launch {
+            AppSettings.listenBrainzToken.drop(1).collect {
+                runCatching { ExternalLibrarySync.syncAll(force = true) }
+            }
+        }
+        viewModelScope.launch {
+            AppSettings.lastfmUsername.drop(1).collect {
+                runCatching { ExternalLibrarySync.syncAll(force = true) }
+            }
+        }
+        viewModelScope.launch {
             // A source change redraws Home; the setting is read by loadHome,
             // not baked into the feed that is already on screen.
             AppSettings.homePlaylistSource.drop(1).collect { loadHome() }
@@ -1804,7 +1820,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 Feed.HOME -> _selectedHomeChip.value?.let { fetchHomeChip(it, identity, keepShown = true) }
                     ?: refreshHome(identity)
                 Feed.EXPLORE -> fetchExplore()
-                Feed.LIBRARY -> fetchLibrary(identity)
+                Feed.LIBRARY -> {
+                    fetchLibrary(identity)
+                    runCatching { ExternalLibrarySync.syncAll() }
+                }
                 Feed.MIXES -> fetchMixes(identity)
             }
             _refreshing.value = _refreshing.value - feed
@@ -3381,7 +3400,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun listenBrainzShelfTitles(): List<String> = listOf(
         text(R.string.home_listenbrainz_generated),
-        text(R.string.home_listenbrainz_own),
     )
 
     /** The token's ListenBrainz user, remembered for the session. */
@@ -3435,15 +3453,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.filter { it.isMadeForYou }
             ?.newestFirst(LISTENBRAINZ_SHELF_LIMIT)
             .orEmpty()
-        val own = listenBrainzPlaylists.playlists(user, token, LbPlaylistKind.USER)
-            .getOrNull()
-            ?.playlists
-            ?.filter { it.isUserCreated }
-            ?.newestFirst(LISTENBRAINZ_SHELF_LIMIT)
-            .orEmpty()
+        // Own playlists live on the Library screen (synced by
+        // ExternalLibrarySync); Home only offers what ListenBrainz generated.
         return buildList {
             if (generated.isNotEmpty()) add(listenBrainzShelf(R.string.home_listenbrainz_generated, generated, true))
-            if (own.isNotEmpty()) add(listenBrainzShelf(R.string.home_listenbrainz_own, own, false))
         }
     }
 
@@ -3547,6 +3560,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val candidates = withTimeoutOrNull(LISTENBRAINZ_MATCH_TIMEOUT_MS) {
             YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
         }.orEmpty()
+            .filterIsInstance<SearchResult.Track>()
+            .map { it.song }
         if (candidates.isEmpty()) return null
         return TrackMatcher.best(
             candidates,

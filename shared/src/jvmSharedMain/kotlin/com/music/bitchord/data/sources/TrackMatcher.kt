@@ -105,7 +105,7 @@ object TrackMatcher {
         parseTitle(title, artist).let { (it.words + it.versions).joinToString(" ") }
 
     /** The first credited artist — who a catalogue is most likely to file the track under. */
-    internal fun primaryArtist(artist: String): String {
+    fun primaryArtist(artist: String): String {
         val primary = normalize(artist).split(ARTIST_SEPARATORS).firstOrNull()?.trim().orEmpty()
         return primary.takeUnless { it in YOUTUBE_TYPE_LABELS }.orEmpty()
     }

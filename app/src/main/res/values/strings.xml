@@ -1631,4 +1631,15 @@
     <string name="home_listenbrainz_weekly_jams">Weekly Jams</string>
     <string name="home_listenbrainz_weekly_exploration">Weekly Exploration</string>
     <string name="home_listenbrainz_daily_jams">Daily Jams</string>
+    <string name="import_history_title">Import listening history</string>
+    <string name="import_history_subtitle">Merge Spotify, Last.fm or CSV history into your stats</string>
+    <string name="import_history_running">Importing\u2026 %1$d/%2$d</string>
+    <string name="import_history_done">Imported %1$d plays into %2$d months</string>
+    <string name="import_history_empty">No plays found in the selected files</string>
+    <string name="import_history_failed">Import failed: %1$s</string>
+    <string name="sync_loved_title">Sync loved tracks</string>
+    <string name="sync_loved_subtitle">Send Liked Music to %1$s</string>
+    <string name="sync_loved_running">Syncing… %1$d/%2$d</string>
+    <string name="sync_loved_done">Loved %1$d tracks · %2$d skipped · %3$d failed</string>
+    <string name="sync_loved_failed">Sync failed: %1$s</string>
 </resources>

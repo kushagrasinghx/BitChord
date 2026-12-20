@@ -1709,4 +1709,27 @@
     <string name="connect_addon_already">%1$s sudah ada di sini</string>
     <string name="connect_addon_failed">Tidak bisa menambahkan %1$s</string>
     <string name="connect_footer">Berfungsi di jaringan Wi-Fi atau Ethernet yang sama, di hotspot ponsel ini, dan lewat tethering USB. PC yang sudah tersambung akan terhubung kembali sendiri, bahkan setelah dimulai ulang atau berganti alamat IP.</string>
+    <string name="home_playlist_source">Playlist beranda</string>
+    <string name="home_playlist_source_subtitle">Sumber baris playlist di beranda</string>
+    <string name="home_source_youtube">YouTube</string>
+    <string name="home_source_both">Keduanya</string>
+    <string name="home_source_listenbrainz">ListenBrainz</string>
+    <string name="home_listenbrainz_generated">Dibuat untuk Anda di ListenBrainz</string>
+    <string name="home_listenbrainz_needs_token">Atur token ListenBrainz Anda di Pengaturan untuk memuat beranda</string>
+    <string name="home_listenbrainz_own">Playlist ListenBrainz Anda</string>
+    <string name="home_listenbrainz_untitled">Playlist tanpa judul</string>
+    <string name="home_listenbrainz_weekly_jams">Jam mingguan</string>
+    <string name="home_listenbrainz_weekly_exploration">Eksplorasi mingguan</string>
+    <string name="home_listenbrainz_daily_jams">Jam harian</string>
+    <string name="import_history_title">Impor riwayat mendengarkan</string>
+    <string name="import_history_subtitle">Gabungkan riwayat Spotify, Last.fm, atau CSV ke statistik Anda</string>
+    <string name="import_history_running">Mengimpor… %1$d/%2$d</string>
+    <string name="import_history_done">Mengimpor %1$d pemutaran ke %2$d bulan</string>
+    <string name="import_history_empty">Tidak ada pemutaran ditemukan dalam file yang dipilih</string>
+    <string name="import_history_failed">Gagal mengimpor: %1$s</string>
+    <string name="sync_loved_title">Sync loved tracks</string>
+    <string name="sync_loved_subtitle">Send Liked Music to %1$s</string>
+    <string name="sync_loved_running">Syncing… %1$d/%2$d</string>
+    <string name="sync_loved_done">Loved %1$d tracks · %2$d skipped · %3$d failed</string>
+    <string name="sync_loved_failed">Sync failed: %1$s</string>
 </resources>

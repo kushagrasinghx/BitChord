@@ -1748,4 +1748,27 @@
     <string name="connect_addon_already">%1$s כבר נמצא כאן</string>
     <string name="connect_addon_failed">לא ניתן להוסיף את %1$s</string>
     <string name="connect_footer">פועל באותה רשת Wi-Fi או Ethernet, בנקודה החמה של הטלפון ובשיתוף אינטרנט דרך USB. מחשב משויך מתחבר מחדש בעצמו, גם אחרי הפעלה מחדש או שינוי כתובת IP.</string>
+    <string name="home_playlist_source">פלייליסטים בדף הבית</string>
+    <string name="home_playlist_source_subtitle">מאיפה מגיעות שורות הפלייליסטים בדף הבית</string>
+    <string name="home_source_youtube">YouTube</string>
+    <string name="home_source_both">שניהם</string>
+    <string name="home_source_listenbrainz">ListenBrainz</string>
+    <string name="home_listenbrainz_generated">נוצר עבורך ב-ListenBrainz</string>
+    <string name="home_listenbrainz_needs_token">הגדר את אסימון ListenBrainz בהגדרות כדי לטעון את דף הבית</string>
+    <string name="home_listenbrainz_own">הפלייליסטים שלך ב-ListenBrainz</string>
+    <string name="home_listenbrainz_untitled">פלייליסט ללא כותרת</string>
+    <string name="home_listenbrainz_weekly_jams">ג\'אמים שבועיים</string>
+    <string name="home_listenbrainz_weekly_exploration">חקירה שבועית</string>
+    <string name="home_listenbrainz_daily_jams">ג\'אמים יומיים</string>
+    <string name="import_history_title">ייבוא היסטוריית האזנה</string>
+    <string name="import_history_subtitle">מזג היסטוריית Spotify, Last.fm או CSV לתוך הסטטיסטיקות שלך</string>
+    <string name="import_history_running">מייבא… %1$d/%2$d</string>
+    <string name="import_history_done">יובאו %1$d השמעות אל %2$d חודשים</string>
+    <string name="import_history_empty">לא נמצאו השמעות בקבצים שנבחרו</string>
+    <string name="import_history_failed">הייבוא נכשל: %1$s</string>
+    <string name="sync_loved_title">Sync loved tracks</string>
+    <string name="sync_loved_subtitle">Send Liked Music to %1$s</string>
+    <string name="sync_loved_running">Syncing… %1$d/%2$d</string>
+    <string name="sync_loved_done">Loved %1$d tracks · %2$d skipped · %3$d failed</string>
+    <string name="sync_loved_failed">Sync failed: %1$s</string>
 </resources>

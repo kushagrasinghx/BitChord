@@ -150,8 +150,13 @@ object ListenBrainzJspf {
     fun playlistMbid(identifier: String?): String? = identifier?.let { UUID.find(it)?.value }
 
     /** The first recording UUID in a track's identifier list. */
-    fun recordingMbid(identifiers: List<String>): String? =
-        identifiers.asSequence().mapNotNull { UUID.find(it)?.value }.firstOrNull()
+    fun recordingMbid(identifiers: List<String>): String? {
+        val recording = identifiers.firstOrNull { it.contains("/recording/") }
+        if (recording != null) return UUID.find(recording)?.value
+        // Some JSPF producers put the bare recording UUID in the identifier.
+        return identifiers.firstOrNull { !it.contains("musicbrainz.org/") }
+            ?.let { UUID.find(it)?.value }
+    }
 
     /** ListenBrainz has no playlist cover; the first track's release art does. */
     fun coverArtUrl(caaReleaseMbid: String?): String? =

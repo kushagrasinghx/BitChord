@@ -3,6 +3,7 @@ package com.music.bitchord.data.listenbrainz
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -34,7 +35,7 @@ class ListenBrainzPlaylistClientTest {
         )
 
     @Test
-    fun validatesTokenWithAuthAndUserAgent() {
+    fun validatesTokenWithAuthAndUserAgent() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"code":200,"user_name":"rob"}"""))
         assertEquals("rob", client().validateToken("tok").getOrThrow())
 
@@ -45,7 +46,7 @@ class ListenBrainzPlaylistClientTest {
     }
 
     @Test
-    fun encodesUserNameAndOmitsAuthWhenNoToken() {
+    fun encodesUserNameAndOmitsAuthWhenNoToken() = runBlocking {
         server.enqueue(
             MockResponse().setBody("""{"playlist_count":0,"count":0,"offset":0,"playlists":[]}"""),
         )
@@ -58,7 +59,7 @@ class ListenBrainzPlaylistClientTest {
     }
 
     @Test
-    fun honoursRateLimitResetAndRetries() {
+    fun honoursRateLimitResetAndRetries() = runBlocking {
         server.enqueue(
             MockResponse().setResponseCode(429).setHeader("X-RateLimit-Reset-In", "1"),
         )
@@ -76,7 +77,7 @@ class ListenBrainzPlaylistClientTest {
     }
 
     @Test
-    fun httpErrorsBecomeTypedFailures() {
+    fun httpErrorsBecomeTypedFailures() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
         val error = assertFailsWith<LbHttpException> {
             client().playlist("8357d30f-beac-4639-bdf3-b969d3a5c424", null).getOrThrow()
@@ -85,7 +86,7 @@ class ListenBrainzPlaylistClientTest {
     }
 
     @Test
-    fun playlistRequestsFullMetadata() {
+    fun playlistRequestsFullMetadata() = runBlocking {
         server.enqueue(
             MockResponse().setBody(
                 """
@@ -111,10 +112,11 @@ class ListenBrainzPlaylistClientTest {
     }
 
     @Test
-    fun unreadableBodyBecomesParseFailure() {
+    fun unreadableBodyBecomesParseFailure() = runBlocking {
         server.enqueue(MockResponse().setBody("not json"))
         assertFailsWith<LbParseException> {
             client().playlist("8357d30f-beac-4639-bdf3-b969d3a5c424", null).getOrThrow()
         }
+        Unit
     }
 }

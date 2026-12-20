@@ -565,6 +565,77 @@ object ListeningStats {
         }
     }
 
+    /**
+     * Adds [buckets] to the months already on disk instead of replacing them,
+     * for history imported on top of what this device recorded. A month absent
+     * locally is written as given; an existing month is summed entry by entry.
+     */
+    suspend fun mergeAll(buckets: List<StoredBucket>): Int {
+        if (!ready) return 0
+        flushAndAwait()
+        var merged = 0
+        synchronized(lock) {
+            open = null
+            dirty = false
+            buckets.forEach { incoming ->
+                val key = runCatching { YearMonth.parse(incoming.month).toString() }.getOrNull()
+                    ?: return@forEach
+                val existing = read(key)
+                val result = if (existing == null) incoming else mergeBuckets(existing, incoming)
+                runCatching {
+                    File(directory, "$key.json")
+                        .writeText(json.encodeToString(StoredBucket.serializer(), result))
+                    merged++
+                }.onFailure { Log.w(TAG, "Could not merge imported bucket $key", it) }
+            }
+            version++
+            cached = null
+        }
+        return merged
+    }
+
+    private fun mergeBuckets(a: StoredBucket, b: StoredBucket): StoredBucket {
+        val tracks = LinkedHashMap<String, TrackEntry>()
+        a.tracks.forEach { tracks[it.id] = it }
+        b.tracks.forEach { inc ->
+            val now = tracks[inc.id]
+            if (now != null) now.absorb(inc) else tracks[inc.id] = inc
+        }
+        fun mergeNames(first: List<NameEntry>, second: List<NameEntry>): List<NameEntry> {
+            val map = LinkedHashMap<String, NameEntry>()
+            (first + second).forEach { entry ->
+                val key = entry.name.lowercase() + "\u0000" + entry.sub.orEmpty().lowercase()
+                val now = map[key]
+                if (now != null) now.absorb(entry) else map[key] = entry
+            }
+            return map.values.sortedByDescending { it.ms }
+        }
+        fun mergeDays(first: Map<String, DayStats>?, second: Map<String, DayStats>?): Map<String, DayStats>? {
+            if (first == null && second == null) return null
+            val map = LinkedHashMap<String, DayStats>()
+            first?.forEach { (k, v) -> map[k] = DayStats(v.ms, v.plays) }
+            second?.forEach { (k, v) ->
+                val now = map[k]
+                if (now != null) { now.ms += v.ms; now.plays += v.plays } else map[k] = DayStats(v.ms, v.plays)
+            }
+            return map
+        }
+        return StoredBucket(
+            version = maxOf(a.version, b.version),
+            month = a.month,
+            tracks = tracks.values.sortedByDescending { it.ms },
+            artists = mergeNames(a.artists, b.artists),
+            albums = mergeNames(a.albums, b.albums),
+            hours = List(24) { a.hours.getOrElse(it) { 0L } + b.hours.getOrElse(it) { 0L } },
+            days = (a.days.keys + b.days.keys).associateWith { k ->
+                (a.days[k] ?: 0L) + (b.days[k] ?: 0L)
+            },
+            trackDays = mergeDays(a.trackDays, b.trackDays),
+            artistDays = mergeDays(a.artistDays, b.artistDays),
+            albumDays = mergeDays(a.albumDays, b.albumDays),
+        )
+    }
+
     // ── Shapes ──────────────────────────────────────────────────────────────
 
     /**

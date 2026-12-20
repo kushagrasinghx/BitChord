@@ -9,8 +9,9 @@ import kotlin.math.abs
  * importing both otherwise counts every play twice.
  */
 enum class ImportSource(val priority: Int) {
-    SPOTIFY_EXTENDED(4),
-    SPOTIFY_OLD(3),
+    SPOTIFY_EXTENDED(5),
+    SPOTIFY_OLD(4),
+    LISTENBRAINZ(3),
     LASTFM(2),
     GENERIC(1),
     EXPORTIFY(0),
@@ -35,6 +36,10 @@ data class ImportedPlay(
     val durationSec: Int? = null,
     val trackUri: String? = null,
     val recordingMbid: String? = null,
+    /** A YouTube Music id when the importer resolved this play before aggregating. */
+    val videoId: String? = null,
+    /** Artwork for the resolved track, when known. */
+    val art: String? = null,
 )
 
 data class DedupeResult(

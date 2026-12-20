@@ -323,6 +323,16 @@ class WavrAppState(
         // The Connect device mints its bearer from this cookie; empty means no
         // Spotify side at all, which is a supported state, not an error.
         com.music.wavr.desktop.DesktopSpotifyAuth.install(persisted.settings.spotifySpdc)
+        // Spotify Connect: register this desktop as a device the listener's
+        // other Spotify apps can see and control. A track the cluster names is
+        // only played when the queue already holds that Spotify id, so nothing
+        // here plays a different song under the right name.
+        com.music.wavr.desktop.connect.DesktopSpotifyConnect.init(
+            engine = player,
+            resolveSpotifyTrack = { spotifyId ->
+                player.state.value.queue.firstOrNull { it.spotifyId == spotifyId }?.videoId
+            },
+        )
         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
         DesktopPlayerHost.setAutomixEnabled(persisted.settings.automixEnabled)
         DesktopPlayerHost.setArtworkTransitions(

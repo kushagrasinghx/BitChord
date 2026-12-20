@@ -26,6 +26,7 @@ data class DesktopSettings(
     val mpvCustomPath: String = "",
     val gaplessEnabled: Boolean = true,
     val autoplayEnabled: Boolean = true,
+    val hideAiSongs: Boolean = true,
     val animatedArtworkEnabled: Boolean = true,
     val automixEnabled: Boolean = true,
     val automixFadeSeconds: Int = 10,

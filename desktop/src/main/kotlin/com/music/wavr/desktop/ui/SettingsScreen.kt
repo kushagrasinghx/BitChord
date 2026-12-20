@@ -63,6 +63,7 @@ fun SettingsScreen(
     onRedetectMpv: () -> Unit,
     onToggleGapless: (Boolean) -> Unit,
     onToggleAutoplay: (Boolean) -> Unit,
+    onToggleHideAiSongs: (Boolean) -> Unit = {},
     onToggleAnimatedArtwork: (Boolean) -> Unit = {},
     onToggleAutomix: (Boolean) -> Unit = {},
     onToggleAutomixArt: (Boolean) -> Unit = {},
@@ -259,6 +260,12 @@ fun SettingsScreen(
                     subtitle = "Extend queue with related YouTube Music tracks via QueueBuilder",
                     checked = settings.autoplayEnabled,
                     onCheckedChange = onToggleAutoplay,
+                )
+                SettingsSwitchRow(
+                    title = "Hide AI songs",
+                    subtitle = "Keeps songs from AI channels (AiSList) out of search, quick picks and radio, and marks the rest with an AI badge. Topic channels cannot be caught",
+                    checked = settings.hideAiSongs,
+                    onCheckedChange = onToggleHideAiSongs,
                 )
                 SettingsSwitchRow(
                     title = "Animated artwork",

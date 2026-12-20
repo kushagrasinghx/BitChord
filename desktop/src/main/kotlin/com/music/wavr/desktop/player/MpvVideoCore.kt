@@ -215,6 +215,13 @@ class MpvVideoCore {
                 } ?: run {
                     return@withContext false
                 }
+                // A catalogue track's "video" is its cover held still: nothing
+                // to watch, so the player says so and stops offering the switch.
+                if (!isRealVideo(stream.aspect)) {
+                    noPicture += videoId
+                    publishPicture(videoId, false)
+                    return@withContext false
+                }
                 url = stream.url
                 headers = stream.headers
                 streamAspect = stream.aspect
@@ -236,6 +243,7 @@ class MpvVideoCore {
             }
             if (!ok) return@withContext false
             loadedVideoId = videoId
+            publishPicture(videoId, true)
             true
         }
 
@@ -279,8 +287,31 @@ class MpvVideoCore {
         }
     }
 
+    /**
+     * Playback rate, for the drift nudge: a small offset is caught up (or
+     * waited out) over about a second at a few percent rather than with a
+     * seek. The core is muted, so the rate touches only the picture.
+     */
+    fun setSpeed(speed: Float) {
+        val l = lib ?: return
+        val h = mpv ?: return
+        synchronized(mpvLock) {
+            l.mpv_set_property_string(h, "speed", "%.3f".format(java.util.Locale.US, speed))
+        }
+    }
+
+    /** True while mpv is starved on the network (its own `paused-for-cache`). */
+    fun buffering(): Boolean = getFlag("paused-for-cache")
+
     fun positionSeconds(): Double = getDouble("time-pos")
     fun durationSeconds(): Double = getDouble("duration")
+
+    private fun getFlag(name: String): Boolean {
+        val l = lib ?: return false
+        val h = mpv ?: return false
+        val mem = Memory(4)
+        return if (l.mpv_get_property(h, name, MPV_FORMAT_FLAG, mem) == 0) mem.getInt(0) != 0 else false
+    }
 
     private fun getDouble(name: String): Double {
         val l = lib ?: return 0.0
@@ -415,6 +446,7 @@ class MpvVideoCore {
 
     companion object {
         private const val MPV_FORMAT_DOUBLE = 5
+        private const val MPV_FORMAT_FLAG = 1
         private const val MPV_RENDER_PARAM_INVALID = 0
         private const val MPV_RENDER_PARAM_API_TYPE = 1
         private const val MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 12
@@ -424,6 +456,35 @@ class MpvVideoCore {
         private const val MPV_RENDER_PARAM_SW_POINTER = 20
         private const val MPV_RENDER_UPDATE_FRAME = 1L
         private const val MAX_RENDER_WIDTH = 1280
+
+        /**
+         * Narrower than this is a cover held still, not a picture worth showing:
+         * the same rule the Android player uses before it offers the switch.
+         */
+        const val MIN_VIDEO_ASPECT = 1.2f
+
+        /** Tracks whose only "video" is a cover held still. */
+        private val noPicture = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+        /** Whether a resolved stream is a real picture rather than a still cover. */
+        internal fun isRealVideo(aspect: Float): Boolean = aspect >= MIN_VIDEO_ASPECT
+
+        private val _pictures = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
+        /**
+         * Every track's answered video check, filled in when its picture loads:
+         * true when a real video is behind it (the Audio/Video switch may be
+         * offered), false when its only "video" is a still cover. A missing key
+         * means the picture has not been resolved yet, and the switch is not
+         * offered on a guess.
+         */
+        val pictures: kotlinx.coroutines.flow.StateFlow<Map<String, Boolean>> = _pictures
+
+        private fun publishPicture(videoId: String, ok: Boolean) {
+            if (_pictures.value[videoId] != ok) {
+                _pictures.value = _pictures.value + (videoId to ok)
+            }
+        }
 
         /** One core for the whole app; the surface reuses it across songs. */
         val shared: MpvVideoCore by lazy { MpvVideoCore() }

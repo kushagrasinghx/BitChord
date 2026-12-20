@@ -38,6 +38,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -167,7 +169,15 @@ class WavrAppState(
         DesktopPlayerHost.attach(player)
         player.localPathFor = { downloads.localPathFor(it) }
         scope.launch {
-            player.state.collect { DesktopPlayerHost.setVideoMode(it.videoMode) }
+            player.state
+                .map { it.videoMode }
+                .distinctUntilChanged()
+                .collect { on ->
+                    DesktopPlayerHost.setVideoMode(on)
+                    // Video mode decides which lyrics may answer, so the panel
+                    // reloads on a flip rather than keeping the audio-mode set.
+                    player.state.value.currentTrack?.let { loadLyricsFor(it) }
+                }
         }
         // "Mixing" label in the shared player while a crossfade runs.
         scope.launch {
@@ -308,6 +318,8 @@ class WavrAppState(
             automix = persisted.settings.automixEnabled,
             automixFadeSeconds = persisted.settings.automixFadeSeconds,
         )
+        com.music.bitchord.data.lyrics.LyricsTranslation.cacheDir = com.music.wavr.desktop.storage.DesktopPaths.cacheDir
+        com.music.bitchord.data.aifilter.AiSongs.hide.value = persisted.settings.hideAiSongs
         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
         DesktopPlayerHost.setAutomixEnabled(persisted.settings.automixEnabled)
         DesktopPlayerHost.setArtworkTransitions(
@@ -402,6 +414,11 @@ class WavrAppState(
             videoMode = _ui.value.settings.videoModeEnabled,
             volume = player.state.value.volume,
         )
+    }
+
+    fun setHideAiSongs(enabled: Boolean) {
+        updateSettings { it.copy(hideAiSongs = enabled) }
+        com.music.bitchord.data.aifilter.AiSongs.hide.value = enabled
     }
 
     fun setAutoplay(enabled: Boolean) {
@@ -895,7 +912,18 @@ class WavrAppState(
                 return@launch
             }
             val dur = player.state.value.durationMs.takeIf { it > 0L } ?: song.durationMillis()
-            val prefetched = lyricsPrefetch.remove(song.videoId)?.let { runCatching { it.await() }.getOrNull() }
+            // While the picture plays, only lrc.red may answer: its stamps are
+            // written against the release audio the video carries, and a line
+            // from any other provider drifts against the picture. No lrc.red
+            // entry means no lyrics, never a source that would fall out of step.
+            // A prefetched answer is skipped then too: it was fetched under the
+            // audio-mode rules, so it may have come from any provider.
+            val videoOn = player.state.value.videoMode
+            val prefetched = if (videoOn) {
+                null
+            } else {
+                lyricsPrefetch.remove(song.videoId)?.let { runCatching { it.await() }.getOrNull() }
+            }
             val result = if (prefetched != null && prefetched.lines.isNotEmpty()) prefetched else runCatching {
                 LyricsRepository.lyrics(
                     videoId = song.videoId,
@@ -903,6 +931,8 @@ class WavrAppState(
                     artist = song.artist,
                     durationMs = dur,
                     album = song.albumName,
+                    sources = if (videoOn) setOf(LyricsSource.LRC_RED) else LyricsSource.entries.toSet(),
+                    order = if (videoOn) listOf(LyricsSource.LRC_RED) else LyricsSource.entries,
                     prioritizeSyllableSync = true,
                 )
             }.getOrNull()

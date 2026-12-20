@@ -20,6 +20,8 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +36,7 @@ import com.music.bitchord.ui.player.RepeatModes
 import com.music.wavr.desktop.player.DesktopPlaybackState
 import com.music.wavr.desktop.player.DesktopPlayerHost
 import com.music.wavr.desktop.player.DesktopRepeatMode
+import com.music.wavr.desktop.player.MpvVideoCore
 import com.music.wavr.desktop.state.LyricsUiState
 
 /**
@@ -123,8 +126,12 @@ fun AndroidNowPlayingOverlay(
             )
         }
         // Video / Audio choice, the Android player's own choice hosted on
-        // desktop: only offered on music videos, only where libmpv exists.
-        if (song.isVideo && DesktopPlayerHost.musicVideoSupported) {
+        // desktop: offered only once the track's own picture has confirmed it is
+        // a real video, so a catalogue track whose "video" is its cover held
+        // still never shows a switch that lands on a still frame. Still only
+        // where libmpv exists.
+        val pictures by MpvVideoCore.pictures.collectAsState()
+        if (song.isVideo && pictures[song.videoId] == true && DesktopPlayerHost.musicVideoSupported) {
             Row(
                 Modifier.align(Alignment.TopStart).padding(16.dp).height(36.dp)
                     .clip(RoundedCornerShape(50))

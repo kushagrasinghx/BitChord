@@ -22,6 +22,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -104,14 +105,20 @@ open class KizzyRPC(
             if (applicationId.isNullOrBlank()) {
                 null
             } else {
-                fetchExternalAsset(
-                    client = discordApiClient,
-                    applicationId = applicationId,
-                    token = token,
-                    imageUrl = image,
-                    userAgent = userAgent,
-                    superPropertiesBase64 = superPropertiesBase64,
-                )
+                // Bounded: mirroring the sleeve to Discord's CDN held the whole
+                // activity back - a device log showed "presence sending" and
+                // then "presence sent" 42 seconds later, with no card in between.
+                // A card without artwork beats a card that arrives late.
+                withTimeoutOrNull(2_500L) {
+                    fetchExternalAsset(
+                        client = discordApiClient,
+                        applicationId = applicationId,
+                        token = token,
+                        imageUrl = image,
+                        userAgent = userAgent,
+                        superPropertiesBase64 = superPropertiesBase64,
+                    )
+                }
             }
         }
 

@@ -1619,4 +1619,16 @@
     <string name="connect_addon_already">%1$s is already here</string>
     <string name="connect_addon_failed">Couldn\'t add %1$s</string>
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
+    <string name="home_playlist_source">Home playlists</string>
+    <string name="home_playlist_source_subtitle">Where the playlist rows on Home come from</string>
+    <string name="home_source_youtube">YouTube</string>
+    <string name="home_source_both">Both</string>
+    <string name="home_source_listenbrainz">ListenBrainz</string>
+    <string name="home_listenbrainz_generated">Made for you on ListenBrainz</string>
+    <string name="home_listenbrainz_needs_token">Set your ListenBrainz token in Settings to load Home</string>
+    <string name="home_listenbrainz_own">Your ListenBrainz playlists</string>
+    <string name="home_listenbrainz_untitled">Untitled playlist</string>
+    <string name="home_listenbrainz_weekly_jams">Weekly Jams</string>
+    <string name="home_listenbrainz_weekly_exploration">Weekly Exploration</string>
+    <string name="home_listenbrainz_daily_jams">Daily Jams</string>
 </resources>

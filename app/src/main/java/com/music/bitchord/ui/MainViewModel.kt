@@ -28,6 +28,15 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
+import com.music.bitchord.data.listenbrainz.LbPlaylistKind
+import com.music.bitchord.data.listenbrainz.LbPlaylistSummary
+import com.music.bitchord.data.listenbrainz.LbPlaylistTrack
+import com.music.bitchord.data.listenbrainz.ListenBrainzJspf
+import com.music.bitchord.data.listenbrainz.ListenBrainzPlaylistClient
+import com.music.bitchord.data.listenbrainz.newestFirst
+import com.music.bitchord.data.model.LISTENBRAINZ_MISSING_PREFIX
+import com.music.bitchord.data.model.LISTENBRAINZ_PAGE_PREFIX
+import com.music.bitchord.data.model.LISTENBRAINZ_PENDING_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
@@ -39,6 +48,7 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.HomePlaylistSource
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.PlaybackTracker
@@ -186,6 +196,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _homeRecentlyPlayedLoading = MutableStateFlow(false)
     val homeRecentlyPlayedLoading: StateFlow<Boolean> = _homeRecentlyPlayedLoading.asStateFlow()
     private val homeLoadGeneration = AtomicLong(0L)
+    private val listenBrainzPlaylists = ListenBrainzPlaylistClient()
+    private var listenBrainzHomeJob: Job? = null
+    private var listenBrainzUserCache: Pair<String, String>? = null
 
     /**
      * Home's "Top Picks for You" row: null until built, empty if there was
@@ -1638,6 +1651,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
         }
         viewModelScope.launch {
+            // A source change redraws Home; the setting is read by loadHome,
+            // not baked into the feed that is already on screen.
+            AppSettings.homePlaylistSource.drop(1).collect { loadHome() }
+        }
+        viewModelScope.launch {
+            // Signing in to ListenBrainz makes its shelves available without
+            // a restart, and clearing the token removes them.
+            AppSettings.listenBrainzToken.drop(1).collect {
+                if (homeShowsListenBrainz() ||
+                    AppSettings.homePlaylistSource.value == HomePlaylistSource.LISTENBRAINZ_ONLY
+                ) loadHome()
+            }
+        }
+        viewModelScope.launch {
             BoundedContextRequests.snapshot.collect { snapshot ->
                 snapshot?.let(::applyBoundedContextSnapshot)
             }
@@ -1908,14 +1935,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A new listener, or a retry: start from the whole feed again.
         clearHomeChip()
         _homeLoadingMore.value = false
-        _homeRecentlyPlayedLoading.value = _signedIn.value
+        val youtube = homeShowsYoutube()
+        val listenBrainz = homeShowsListenBrainz()
+        listenBrainzHomeJob?.cancel()
+        if (!youtube && !listenBrainz) {
+            _homeRecentlyPlayedLoading.value = false
+            _homePendingShelves.value = 0
+            _home.value = UiState.Error(text(R.string.home_listenbrainz_needs_token))
+            return
+        }
+        _homeRecentlyPlayedLoading.value = youtube && _signedIn.value
         // The core feed plus one browse per supplement. Recently played is left
         // out: it has its own skeleton at the head of the page rather than the
         // one at the tail.
-        _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
-        loadTopPicks(identity, rebuild = false)
+        _homePendingShelves.value = if (youtube) 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size else 0
+        if (youtube) {
+            loadTopPicks(identity, rebuild = false)
+        } else {
+            topPicksJob?.cancel()
+            _topPicksLoading.value = false
+            _homeChips.value = emptyList()
+        }
         viewModelScope.launch {
-            launch {
+            if (youtube) launch {
                 try {
                     YtMusicRepository.home()
                         .onSuccess { feed ->
@@ -1933,7 +1975,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     homeShelfRequestSettled(identity, generation)
                 }
             }
-            if (_signedIn.value) {
+            if (youtube && _signedIn.value) {
                 launch {
                     YtMusicRepository.homeRecentlyPlayed()
                         .onSuccess { shelf ->
@@ -1947,7 +1989,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                 }
             }
-            YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
+            if (youtube) YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
                 launch {
                     try {
                         YtMusicRepository.homeSupplement(browseId).onSuccess { shelves ->
@@ -1956,6 +1998,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     } finally {
                         homeShelfRequestSettled(identity, generation)
                     }
+                }
+            }
+            if (listenBrainz) {
+                listenBrainzHomeJob = launch {
+                    loadListenBrainzHome(identity, generation, failWhenEmpty = !youtube)
                 }
             }
         }
@@ -2101,6 +2148,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Refreshes the core feed without blanking the current Play page first. */
     private suspend fun refreshHome(identity: String?) = coroutineScope {
+        if (!homeShowsYoutube()) {
+            homeSeenTitles.clear()
+            loadListenBrainzHome(identity, homeLoadGeneration.get(), failWhenEmpty = true)
+            return@coroutineScope
+        }
         val recent = if (_signedIn.value) async { YtMusicRepository.homeRecentlyPlayed() } else null
         // Top Picks keeps to its hour; a pull refreshes the feed, not the
         // picks, unless the hour has already turned over.
@@ -2117,6 +2169,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         recent?.await()?.onSuccess { shelf ->
             if (identity == listenerKey()) shelf?.let { publishHomeShelves(listOf(it), prepend = true) }
         }
+        if (homeShowsListenBrainz()) {
+            launch { loadListenBrainzHome(identity, homeLoadGeneration.get(), failWhenEmpty = false) }
+        }
     }
 
     /**
@@ -2125,6 +2180,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * loaded — [homeContinuation] covers all three by construction.
      */
     fun loadMoreHome() {
+        if (!homeShowsYoutube()) return
         val token = homeContinuation ?: return
         if (_homeLoadingMore.value) return
         val identity = listenerKey()
@@ -2899,6 +2955,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** How many Spotify tracks are looked up on YouTube Music at once. */
         private const val SPOTIFY_MATCH_PARALLELISM = 6
 
+        /** How many ListenBrainz playlists each Home shelf shows. */
+        private const val LISTENBRAINZ_SHELF_LIMIT = 12
+
+        /** A ListenBrainz track's YouTube Music search gets this long. */
+        private const val LISTENBRAINZ_MATCH_TIMEOUT_MS = 8_000L
+
         /**
          * How long a keystroke waits before the typeahead is asked about it.
          *
@@ -3032,6 +3094,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.browseId == browseId && it.songs is UiState.Loading
             } == true
         ) return
+        if (browseId.startsWith(LISTENBRAINZ_PAGE_PREFIX)) {
+            openListenBrainzPage(browseId, title, subtitle, thumbnailUrl)
+            return
+        }
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
             return
@@ -3305,6 +3371,204 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private fun homeShowsYoutube(): Boolean =
+        AppSettings.homePlaylistSource.value != HomePlaylistSource.LISTENBRAINZ_ONLY
+
+    private fun homeShowsListenBrainz(): Boolean =
+        AppSettings.homePlaylistSource.value != HomePlaylistSource.YOUTUBE_ONLY &&
+            AppSettings.listenBrainzToken.value.isNotBlank()
+
+    private fun listenBrainzShelfTitles(): List<String> = listOf(
+        text(R.string.home_listenbrainz_generated),
+        text(R.string.home_listenbrainz_own),
+    )
+
+    /** The token's ListenBrainz user, remembered for the session. */
+    private suspend fun listenBrainzUser(): String? {
+        val token = AppSettings.listenBrainzToken.value
+        if (token.isBlank()) return null
+        listenBrainzUserCache?.let { (cachedToken, user) -> if (cachedToken == token) return user }
+        return listenBrainzPlaylists.validateToken(token).getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.also { listenBrainzUserCache = token to it }
+    }
+
+    /**
+     * Draws the ListenBrainz shelves, replacing any a previous draw left, so a
+     * refresh does not stack a second copy. In ListenBrainz-only mode an empty
+     * or failed fetch is a Home error; beside YouTube it simply adds nothing.
+     */
+    private suspend fun loadListenBrainzHome(identity: String?, generation: Long, failWhenEmpty: Boolean) {
+        val shelves = try {
+            fetchListenBrainzShelves()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("BitChord", "ListenBrainz playlists unavailable: ${e.message}")
+            null
+        }
+        if (!isCurrentHomeLoad(identity, generation)) return
+        val titles = listenBrainzShelfTitles()
+        val existing = (_home.value as? UiState.Success)?.data
+        if (existing != null) {
+            val kept = existing.filterNot { it.title in titles }
+            if (kept.size != existing.size) _home.value = UiState.Success(kept)
+        }
+        homeSeenTitles.removeAll(titles.map { it.lowercase(Locale.ROOT) }.toSet())
+        if (shelves.isNullOrEmpty()) {
+            if (failWhenEmpty && _home.value !is UiState.Success) {
+                _home.value = UiState.Error(text(R.string.failed))
+            }
+            return
+        }
+        publishHomeShelves(shelves)
+    }
+
+    private suspend fun fetchListenBrainzShelves(): List<HomeShelf> {
+        val token = AppSettings.listenBrainzToken.value
+        if (token.isBlank()) return emptyList()
+        val user = listenBrainzUser() ?: return emptyList()
+        val generated = listenBrainzPlaylists.playlists(user, token, LbPlaylistKind.CREATED_FOR)
+            .getOrNull()
+            ?.playlists
+            ?.filter { it.isMadeForYou }
+            ?.newestFirst(LISTENBRAINZ_SHELF_LIMIT)
+            .orEmpty()
+        val own = listenBrainzPlaylists.playlists(user, token, LbPlaylistKind.USER)
+            .getOrNull()
+            ?.playlists
+            ?.filter { it.isUserCreated }
+            ?.newestFirst(LISTENBRAINZ_SHELF_LIMIT)
+            .orEmpty()
+        return buildList {
+            if (generated.isNotEmpty()) add(listenBrainzShelf(R.string.home_listenbrainz_generated, generated, true))
+            if (own.isNotEmpty()) add(listenBrainzShelf(R.string.home_listenbrainz_own, own, false))
+        }
+    }
+
+    private fun listenBrainzShelf(titleRes: Int, playlists: List<LbPlaylistSummary>, generated: Boolean): HomeShelf =
+        HomeShelf(
+            title = text(titleRes),
+            items = playlists.map { playlist ->
+                ShelfItem(
+                    title = playlist.title.ifBlank { text(R.string.home_listenbrainz_untitled) },
+                    subtitle = if (generated) {
+                        listenBrainzSourceLabel(playlist.sourcePatch).ifBlank { playlist.creator }
+                    } else {
+                        playlist.creator
+                    },
+                    thumbnailUrl = null,
+                    videoId = null,
+                    browseId = LISTENBRAINZ_PAGE_PREFIX + playlist.mbid,
+                )
+            },
+        )
+
+    private fun listenBrainzSourceLabel(patch: String?): String = when {
+        patch == null -> ""
+        patch.startsWith("weekly-jams") -> text(R.string.home_listenbrainz_weekly_jams)
+        patch.startsWith("weekly-exploration") -> text(R.string.home_listenbrainz_weekly_exploration)
+        patch.startsWith("daily-jams") -> text(R.string.home_listenbrainz_daily_jams)
+        else -> patch.substringBefore(':').replace('-', ' ')
+            .replaceFirstChar { it.uppercase() }
+    }
+
+    /**
+     * A ListenBrainz playlist opened as an ordinary playlist page.
+     *
+     * The rows go up at once as still-waiting (see [isMatchPending]), in
+     * playlist order, and are swapped for their YouTube Music matches as the
+     * searches finish. A track with no match becomes missing (see
+     * [isMatchMissing]) rather than staying pending forever.
+     */
+    private fun openListenBrainzPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
+        _detailStack.value += DetailPage(
+            browseId = browseId,
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = thumbnailUrl,
+            songs = UiState.Loading,
+            type = BrowseType.PLAYLIST,
+        )
+        viewModelScope.launch {
+            val mbid = browseId.removePrefix(LISTENBRAINZ_PAGE_PREFIX)
+            val token = AppSettings.listenBrainzToken.value.takeIf { it.isNotBlank() }
+            val detail = listenBrainzPlaylists.playlist(mbid, token).getOrNull()
+            if (_detailStack.value.none { it.browseId == browseId }) return@launch
+            if (detail == null) {
+                _detailStack.value = _detailStack.value.map { page ->
+                    if (page.browseId == browseId) {
+                        page.copy(songs = UiState.Error(text(R.string.failed)))
+                    } else page
+                }
+                return@launch
+            }
+            val cover = detail.tracks.firstOrNull()
+                ?.let { ListenBrainzJspf.coverArtUrl(it.caaReleaseMbid) }
+                ?: thumbnailUrl
+            val pending = detail.tracks.mapIndexed { index, track -> track.asPendingSong(index) }
+            _detailStack.value = _detailStack.value.map { page ->
+                if (page.browseId == browseId) {
+                    page.copy(
+                        title = detail.summary.title.ifBlank { page.title },
+                        subtitle = detail.summary.creator.ifBlank { page.subtitle },
+                        thumbnailUrl = cover,
+                        songs = UiState.Success(pending),
+                    )
+                } else page
+            }
+            if (pending.isEmpty()) return@launch
+            val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
+            detail.tracks.forEachIndexed { index, track ->
+                launch {
+                    gate.withPermit {
+                        if (_detailStack.value.none { it.browseId == browseId }) return@withPermit
+                        val match = matchListenBrainzTrack(track)
+                        val found = match
+                            ?: track.asPendingSong(index).copy(
+                                videoId = LISTENBRAINZ_MISSING_PREFIX + (track.recordingMbid ?: index.toString()),
+                            )
+                        _detailStack.value = _detailStack.value.map { page ->
+                            val list = (page.songs as? UiState.Success<List<Song>>)?.data
+                            if (page.browseId == browseId && list != null && index < list.size) {
+                                page.copy(songs = UiState.Success(list.toMutableList().also { it[index] = found }))
+                            } else page
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun matchListenBrainzTrack(track: LbPlaylistTrack): Song? {
+        val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
+        if (query.isBlank()) return null
+        val candidates = withTimeoutOrNull(LISTENBRAINZ_MATCH_TIMEOUT_MS) {
+            YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
+        }.orEmpty()
+        if (candidates.isEmpty()) return null
+        return TrackMatcher.best(
+            candidates,
+            TrackMatcher.Target(
+                title = track.title,
+                artist = track.artist,
+                durationSec = track.durationMs?.takeIf { it > 0 }?.div(1000),
+                album = track.album,
+            ),
+        )
+    }
+
+    private fun LbPlaylistTrack.asPendingSong(index: Int) = Song(
+        videoId = LISTENBRAINZ_PENDING_PREFIX + (recordingMbid ?: index.toString()),
+        title = title,
+        artist = artist,
+        thumbnailUrl = ListenBrainzJspf.coverArtUrl(caaReleaseMbid),
+        durationText = durationMs?.takeIf { it > 0 }?.let { ms ->
+            "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+        },
+        albumName = album,
+    )
 
     private fun SpotifyTrack.asPendingSong() = Song(
         videoId = SPOTIFY_PENDING_PREFIX + id,

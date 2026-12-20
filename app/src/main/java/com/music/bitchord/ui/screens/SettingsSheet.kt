@@ -171,6 +171,7 @@ import com.music.bitchord.R
 import com.music.bitchord.data.sources.DeviceCodecs
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
+import com.music.bitchord.data.settings.HomePlaylistSource
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.PlayerTheme
@@ -323,6 +324,7 @@ fun SettingsScreen(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
+    val homePlaylistSource by AppSettings.homePlaylistSource.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
@@ -1124,6 +1126,24 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setHomeSpeedDial(!homeSpeedDial) },
+                )
+            }
+            val homeSourceTitle = stringResource(R.string.home_playlist_source)
+            row(homeSourceTitle, "home", "playlists", "listenbrainz", "youtube", "feed") {
+                SettingsRow(
+                    icon = SfIcons.Apps,
+                    title = homeSourceTitle,
+                    subtitle = stringResource(R.string.home_playlist_source_subtitle),
+                )
+                SegmentedControl(
+                    options = listOf(
+                        stringResource(R.string.home_source_youtube),
+                        stringResource(R.string.home_source_both),
+                        stringResource(R.string.home_source_listenbrainz),
+                    ),
+                    selectedIndex = HomePlaylistSource.entries.indexOf(homePlaylistSource),
+                    onSelect = { AppSettings.setHomePlaylistSource(HomePlaylistSource.entries[it]) },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
             val replaceVideosTitle = stringResource(R.string.prefer_music_only)

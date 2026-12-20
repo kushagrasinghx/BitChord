@@ -54,6 +54,13 @@ data class Song(
     val albumId: String? = null,
     /** Names the album page header, which [albumId] alone can't. */
     val albumName: String? = null,
+    /**
+     * The Spotify track this row is the same recording as, when the app knows
+     * it - a row imported from Spotify, or matched to it. Null on everything
+     * else, and the Connect device refuses to report a track Spotify has not
+     * given an id for rather than guess at one.
+     */
+    val spotifyId: String? = null,
     /** A music-video upload rather than the catalogue track. */
     val isVideo: Boolean = false,
     /**

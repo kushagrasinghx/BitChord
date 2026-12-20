@@ -144,7 +144,10 @@
     <string name="download_wifi_only">Unduh hanya lewat Wi-Fi</string>
     <string name="spatial_audio">Audio spasial</string>
     <string name="spatial_audio_subtitle">Melebarkan trek stereo untuk pengalaman yang lebih imersif</string>
-    <string name="spatial_audio_atmos_subtitle">Dijeda untuk lagu ini — Dolby Atmos sudah spasial</string>
+    <string name="spatial_audio_8d_subtitle">Memutar suara mengelilingi kepalamu. Paling enak pakai headphone</string>
+    <string name="spatial_audio_atmos_subtitle">Dijeda untuk lagu ini. Dolby Atmos sudah spasial</string>
+    <string name="eight_d_rotation_speed">Kecepatan putaran 8D</string>
+    <string name="eight_d_intensity">Intensitas 8D</string>
     <string name="animated_cover_cellular">Putar sampul animasi lewat data seluler</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Lagu, artis, album, dan genre teratas Anda</string>

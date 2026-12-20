@@ -166,7 +166,10 @@
     <string name="dolby_atmos_unavailable">Thiết bị này không hỗ trợ Atmos, các bài hát sẽ phát ở phiên bản thông thường</string>
     <string name="spatial_audio">Âm thanh không gian</string>
     <string name="spatial_audio_subtitle">Mở rộng âm trường stereo cho cảm giác đắm chìm hơn</string>
-    <string name="spatial_audio_atmos_subtitle">Tạm dừng ở bản nhạc này — Dolby Atmos vốn đã có âm thanh không gian</string>
+    <string name="spatial_audio_8d_subtitle">Xoay âm thanh quanh đầu bạn. Nghe bằng tai nghe là tốt nhất</string>
+    <string name="spatial_audio_atmos_subtitle">Tạm dừng ở bản nhạc này. Dolby Atmos vốn đã có âm thanh không gian</string>
+    <string name="eight_d_rotation_speed">Tốc độ xoay 8D</string>
+    <string name="eight_d_intensity">Cường độ 8D</string>
     <string name="animated_cover_cellular">Phát ảnh bìa động qua dữ liệu di động</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Bài hát, nghệ sĩ, album và thể loại hàng đầu của bạn</string>

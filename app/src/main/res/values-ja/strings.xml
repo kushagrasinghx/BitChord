@@ -144,7 +144,10 @@
     <string name="download_wifi_only">Wi-Fi接続時のみダウンロード</string>
     <string name="spatial_audio">空間オーディオ</string>
     <string name="spatial_audio_subtitle">よりイマーシブな体験のためにステレオトラックを広げます</string>
-    <string name="spatial_audio_atmos_subtitle">この曲では一時停止中 — Dolby Atmosはすでに空間オーディオです</string>
+    <string name="spatial_audio_8d_subtitle">音が頭の周りを回ります. ヘッドホン推奨</string>
+    <string name="spatial_audio_atmos_subtitle">この曲では一時停止中. Dolby Atmosはすでに空間オーディオです</string>
+    <string name="eight_d_rotation_speed">8D回転速度</string>
+    <string name="eight_d_intensity">8D強度</string>
     <string name="animated_cover_cellular">モバイルデータでアニメーションカバーを再生</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">よく聴いた曲、アーティスト、アルバム、ジャンル</string>

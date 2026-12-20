@@ -156,6 +156,7 @@ import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.settings.EqualizerMode
+import com.music.bitchord.data.settings.SpatialMode
 import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceResolver
@@ -8723,7 +8724,11 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
-            AppSettings.spatialAudio.collect { applySpatialAudioEnabled() }
+            combine(
+                AppSettings.spatialMode,
+                AppSettings.eightDRotationSeconds,
+                AppSettings.eightDIntensity,
+            ) { _, _, _ -> }.collect { applySpatialAudioEnabled() }
         }
         scope.launch {
             AppSettings.loudnessNormalization.collect {
@@ -8796,9 +8801,15 @@ class PlaybackService : MediaLibraryService() {
      * processors are kept in lockstep rather than tracking a role swap.
      */
     private fun applySpatialAudioEnabled() {
-        val enabled = AppSettings.spatialAudio.value && !activeTrackIsDolbyAtmos
-        spatialAudioProcessorA.enabled = enabled
-        spatialAudioProcessorB.enabled = enabled
+        val mode = if (activeTrackIsDolbyAtmos) SpatialMode.OFF else AppSettings.spatialMode.value
+        val rotationSeconds = AppSettings.eightDRotationSeconds.value.toDouble()
+        val intensity = AppSettings.eightDIntensity.value / 100f
+        spatialAudioProcessorA.mode = mode
+        spatialAudioProcessorB.mode = mode
+        spatialAudioProcessorA.eightDRotationSeconds = rotationSeconds
+        spatialAudioProcessorB.eightDRotationSeconds = rotationSeconds
+        spatialAudioProcessorA.eightDIntensity = intensity
+        spatialAudioProcessorB.eightDIntensity = intensity
     }
 
     /**

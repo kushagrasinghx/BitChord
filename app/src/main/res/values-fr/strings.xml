@@ -150,7 +150,10 @@
     <string name="download_wifi_only">Télécharger uniquement en Wi-Fi</string>
     <string name="spatial_audio">Audio spatial</string>
     <string name="spatial_audio_subtitle">Élargit les pistes stéréo pour une expérience plus immersive</string>
+    <string name="spatial_audio_8d_subtitle">Fait tourner le son autour de votre tête. Idéal avec un casque</string>
     <string name="spatial_audio_atmos_subtitle">En pause pour ce titre : le Dolby Atmos est déjà spatial</string>
+    <string name="eight_d_rotation_speed">Vitesse de rotation 8D</string>
+    <string name="eight_d_intensity">Intensité 8D</string>
     <string name="animated_cover_cellular">Lire la pochette animée avec les données mobiles</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Vos meilleures chansons, artistes, albums et genres</string>

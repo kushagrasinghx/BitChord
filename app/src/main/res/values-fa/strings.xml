@@ -209,7 +209,10 @@
     <string name="dolby_atmos_unavailable">این دستگاه از اتموس پشتیبانی نمی‌کند، بنابراین آهنگ‌ها با نسخهٔ معمولی پخش می‌شوند</string>
     <string name="spatial_audio">صدای فضایی</string>
     <string name="spatial_audio_subtitle">قطعات استریو را برای حس فراگیرتر گسترده‌تر می‌کند</string>
-    <string name="spatial_audio_atmos_subtitle">برای این قطعه متوقف شد — دالبی اتموس از قبل فضایی است</string>
+    <string name="spatial_audio_8d_subtitle">صدا را دور سرتان می‌چرخاند. با هدفون بهتر است</string>
+    <string name="spatial_audio_atmos_subtitle">برای این قطعه متوقف شد. دالبی اتموس از قبل فضایی است</string>
+    <string name="eight_d_rotation_speed">سرعت چرخش 8D</string>
+    <string name="eight_d_intensity">شدت 8D</string>
     <string name="animated_cover_cellular">پخش جلد متحرک از طریق دادهٔ همراه</string>
     <string name="replay">بازپخش</string>
     <string name="replay_subtitle">برترین آهنگ‌ها، هنرمندان، آلبوم‌ها و سبک‌های شما</string>

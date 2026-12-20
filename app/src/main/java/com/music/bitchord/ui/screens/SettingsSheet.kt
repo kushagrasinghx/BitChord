@@ -158,7 +158,6 @@ import com.music.bitchord.ui.performance.resolvePerformanceRefreshRate
 import com.music.bitchord.ui.performance.supportedPerformanceRefreshRates
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.LocalMediaRepository
-import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.OutputPcmMode
@@ -172,6 +171,8 @@ import com.music.bitchord.data.sources.DeviceCodecs
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.settings.ThemeMode
+import com.music.bitchord.data.NerdStats
+import com.music.bitchord.data.settings.SpatialMode
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.stats.Backup
@@ -254,7 +255,9 @@ fun SettingsScreen(
     // against a key that can never change — see [DeviceCodecs.playsDolbyAtmos],
     // which caches the codec-list walk for the life of the process.
     val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
-    val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
+    val spatialMode by AppSettings.spatialMode.collectAsStateWithLifecycle()
+    val eightDRotationSeconds by AppSettings.eightDRotationSeconds.collectAsStateWithLifecycle()
+    val eightDIntensity by AppSettings.eightDIntensity.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
     val listenTogetherButton by AppSettings.showListenTogetherButton.collectAsStateWithLifecycle()
@@ -1056,32 +1059,44 @@ fun SettingsScreen(
                 )
             }
             val spatialAudioTitle = stringResource(R.string.spatial_audio)
-            row(spatialAudioTitle, "surround", "3d") {
+            row(spatialAudioTitle, "surround", "3d", "8d") {
                 BypassedByBitPerfect(bitPerfectReady) {
                     SettingsRow(
                         icon = SfIcons.SurroundSound,
                         title = spatialAudioTitle,
-                        // Widening a JOC stream would fight the object-based mix
-                        // Dolby has already spatialized, so the service holds this
-                        // off for the duration of an Atmos track — see
-                        // `PlaybackService.applySpatialAudioEnabled`. Said on the
-                        // row because the switch stays where the listener left it,
-                        // and a switch reading "on" over an effect that is not
-                        // running is the same silent lie the equaliser screen used
-                        // to tell.
-                        subtitle = if (playingDolbyAtmos) {
-                            stringResource(R.string.spatial_audio_atmos_subtitle)
-                        } else {
-                            stringResource(R.string.spatial_audio_subtitle)
+                        subtitle = when {
+                            playingDolbyAtmos -> stringResource(R.string.spatial_audio_atmos_subtitle)
+                            spatialMode == SpatialMode.EIGHT_D -> stringResource(R.string.spatial_audio_8d_subtitle)
+                            else -> stringResource(R.string.spatial_audio_subtitle)
                         },
-                        trailing = {
-                            IosSwitch(
-                                checked = spatialAudio,
-                                onCheckedChange = AppSettings::setSpatialAudio,
-                            )
-                        },
-                        onClick = { AppSettings.setSpatialAudio(!spatialAudio) },
                     )
+                    SegmentedControl(
+                        options = SpatialMode.entries.map { it.label },
+                        selectedIndex = SpatialMode.entries.indexOf(spatialMode),
+                        onSelect = { AppSettings.setSpatialMode(SpatialMode.entries[it]) },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                    if (spatialMode == SpatialMode.EIGHT_D) {
+                        SliderRow(
+                            icon = SfIcons.Clock,
+                            title = stringResource(R.string.eight_d_rotation_speed),
+                            value = "${eightDRotationSeconds.roundToInt()}s",
+                            sliderValue = eightDRotationSeconds,
+                            onSliderValue = { AppSettings.setEightDRotationSeconds(it) },
+                            valueRange = AppSettings.MIN_EIGHT_D_ROTATION_SECONDS..
+                                AppSettings.MAX_EIGHT_D_ROTATION_SECONDS,
+                            steps = 15,
+                        )
+                        SliderRow(
+                            icon = SfIcons.Waves,
+                            title = stringResource(R.string.eight_d_intensity),
+                            value = "$eightDIntensity%",
+                            sliderValue = eightDIntensity.toFloat(),
+                            onSliderValue = { AppSettings.setEightDIntensity(it.roundToInt()) },
+                            valueRange = 0f..100f,
+                            steps = 99,
+                        )
+                    }
                 }
             }
             // The system panel is not listed here as well. A device with a

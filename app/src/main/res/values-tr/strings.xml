@@ -162,7 +162,10 @@
     <string name="revert_to_original">Orijinaline geri dön</string>
     <string name="spatial_audio">Uzamsal ses</string>
     <string name="spatial_audio_subtitle">Daha sürükleyici bir dinleme için stereo parçaları genişletir</string>
-    <string name="spatial_audio_atmos_subtitle">Bu parça için duraklatıldı — Dolby Atmos zaten uzamsal</string>
+    <string name="spatial_audio_8d_subtitle">Sesi başınızın etrafında döndürür. Kulaklıkla en iyisi</string>
+    <string name="spatial_audio_atmos_subtitle">Bu parça için duraklatıldı. Dolby Atmos zaten uzamsal</string>
+    <string name="eight_d_rotation_speed">8D dönüş hızı</string>
+    <string name="eight_d_intensity">8D yoğunluğu</string>
     <string name="animated_cover_cellular">Mobil veri ile hareketli kapağı oynat</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">En çok dinlediğin şarkılar, sanatçılar, albümler ve türler</string>

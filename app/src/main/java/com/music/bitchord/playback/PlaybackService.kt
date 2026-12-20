@@ -6272,7 +6272,7 @@ class PlaybackService : MediaLibraryService() {
             // fetch Automix makes that neither of those two gates, and a
             // megabyte pulled for an analysis that will not run is a megabyte
             // taken off the connection the party is syncing over.
-            if (!ListenTogether.state.value.inParty) {
+            if (!ListenTogether.state.value.inParty && !StreamContainer.isManifest(stream.url)) {
                 launch(Dispatchers.IO) {
                     AudioCache.warmRange(Uri.parse(upgradedUri), 0, ANALYSIS_HEAD_BYTES)
                 }
@@ -6557,7 +6557,9 @@ class PlaybackService : MediaLibraryService() {
         // ```
         if (buffered >= wantedThrough || audition.bufferedPercentage >= 100) {
             // Measured: "buffered through 23466ms" with 2.7kB actually cached, and the swap then looped.
-            if (bytesLoaded < MIN_PROVEN_LOAD_BYTES) return Audition.Waiting("transferred_bytes")
+            // Allow genuinely completed short tracks/tails (<1 MB) once fully buffered with real audio bytes.
+            val minBytes = if (audition.bufferedPercentage >= 100) 16L * 1024 else MIN_PROVEN_LOAD_BYTES
+            if (bytesLoaded < minBytes) return Audition.Waiting("transferred_bytes")
             return Audition.Ready(buffered)
         }
         return Audition.Waiting("buffer_coverage")

@@ -380,9 +380,16 @@ object LanConnect {
         if (server != null) return
         _enabled.value = true
         scope.launch {
+            // Probe synchronously before starting CIO: Ktor binds on an internal
+            // coroutine outside runCatching, so a port held by a side-by-side install
+            // (e.g. com.music.bitchord vs .patch) throws an uncaught BindException.
             val started = listOf(ConnectProtocol.DEFAULT_PORT, 0).firstNotNullOfOrNull { candidate ->
+                val availablePort = runCatching {
+                    java.net.ServerSocket(candidate, 1, java.net.InetAddress.getByName("0.0.0.0")).use { it.localPort }
+                }.onFailure { Log.w(TAG, "port $candidate unavailable: ${it.message}") }.getOrNull()
+                    ?: return@firstNotNullOfOrNull null
                 runCatching {
-                    embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
+                    embeddedServer(CIO, port = availablePort, host = "0.0.0.0") {
                         install(WebSockets) {
                             pingPeriod = 10.seconds
                             timeout = 25.seconds
@@ -397,7 +404,7 @@ object LanConnect {
                             }
                         }
                     }.also { it.start(wait = false) }
-                }.onFailure { Log.w(TAG, "port $candidate: ${it.message}") }.getOrNull()
+                }.onFailure { Log.w(TAG, "port $availablePort: ${it.message}") }.getOrNull()
             }
             if (started == null) {
                 _enabled.value = false

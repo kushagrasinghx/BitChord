@@ -383,7 +383,11 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         var authAllowed = true
         var rejectedToken: String? = null
         while (true) {
-            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
+            while (true) {
+                val waitMs = quietUntilMs - System.currentTimeMillis()
+                if (waitMs <= 0) break
+                delay(waitMs)
+            }
 
             val auth = if (authRequired && authAllowed) authHeaders(currentUrl, rejectedToken) else emptyMap()
             val request = Request.Builder().url(currentUrl)
@@ -427,7 +431,12 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                         response.code == 404 -> throw AddonNotFound()
                         response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
                         response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                        attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting BitChord")
+                        attempt >= MAX_RETRIES -> {
+                            val retryMs = retryAfterMs(response.header("Retry-After"), attempt)
+                            val next = System.currentTimeMillis() + retryMs
+                            if (next > quietUntilMs) quietUntilMs = next
+                            throw AddonUnavailable("This addon is rate limiting BitChord")
+                        }
                         else -> retryAfterMs(response.header("Retry-After"), attempt)
                     }
                 }
@@ -440,7 +449,8 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                 continue
             }
             if (wait == RETRY_NOW) continue
-            quietUntilMs = System.currentTimeMillis() + wait
+            val next = System.currentTimeMillis() + wait
+            if (next > quietUntilMs) quietUntilMs = next
             attempt++
         }
         @Suppress("UNREACHABLE_CODE")
@@ -472,10 +482,22 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         runCatching { authHeaders(baseUrl, rejectedToken = null); Unit }
             .onFailure { if (it is CancellationException) throw it }
 
-    /** How long to wait after a 429, from the header when it sent one. */
+    /** How long to wait after a 429, supporting delta-seconds and HTTP-date headers. */
     private fun retryAfterMs(header: String?, attempt: Int): Long {
-        val stated = header?.trim()?.toDoubleOrNull()?.times(1000)?.toLong()
-        return (stated ?: (BACKOFF_BASE_MS shl attempt)).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
+        val trimmed = header?.trim()
+        val delta = trimmed?.toDoubleOrNull()?.times(1000)?.toLong()
+        val httpDate = if (delta == null && !trimmed.isNullOrEmpty()) {
+            runCatching {
+                java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US)
+                    .apply { timeZone = java.util.TimeZone.getTimeZone("GMT") }
+                    .parse(trimmed)?.time?.minus(System.currentTimeMillis())
+            }.getOrNull()
+        } else {
+            null
+        }
+        val stated = delta ?: httpDate
+        if (stated != null && stated >= 0) return stated.coerceAtMost(BACKOFF_CAP_MS)
+        return (BACKOFF_BASE_MS shl attempt).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
@@ -609,7 +631,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         /** The `error="..."` parameter of a `WWW-Authenticate: BitChord` challenge. */
         private val AUTH_ERROR = Regex("""error="([^"]*)"""")
         private const val BACKOFF_BASE_MS = 500L
-        private const val BACKOFF_CAP_MS = 8_000L
+        private const val BACKOFF_CAP_MS = 60_000L
 
         private val USER_AGENT = "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}"
 

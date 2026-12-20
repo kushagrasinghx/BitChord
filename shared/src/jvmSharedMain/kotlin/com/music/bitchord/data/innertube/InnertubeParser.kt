@@ -750,7 +750,7 @@ object InnertubeParser {
         // artist alone against providers that key on runtime, and
         // [TrackMatcher] lost the one check that separates the album cut from
         // the extended mix sitting beside it in a source's search results.
-        val duration = parts.lastOrNull()?.takeIf { it.matches(DURATION) }
+        val duration = parts.lastOrNull { it.matches(DURATION) }
             ?: renderer.a("fixedColumns").orEmpty().firstNotNullOfOrNull { column ->
                 column.o("musicResponsiveListItemFixedColumnRenderer")
                     .o("text").runs().takeIf { it.matches(DURATION) }
@@ -922,7 +922,7 @@ object InnertubeParser {
         val subtitleRuns = renderer.o("subtitle").a("runs").orEmpty()
         val subtitle = subtitleRuns.joinToString("") { it.s("text").orEmpty() }
         val parts = subtitle.split(" • ").filter { it.isNotBlank() }
-        val duration = parts.lastOrNull()?.takeIf { it.matches(DURATION) }
+        val duration = parts.lastOrNull { it.matches(DURATION) }
         val rowType = parts.firstOrNull { it.lowercase(Locale.ROOT) in TYPE_WORDS }
             ?.lowercase(Locale.ROOT)
         val credits = creditsOf(subtitleRuns)
@@ -1846,7 +1846,7 @@ object InnertubeParser {
             }
         }
 
-    private val DURATION = Regex("""\d+:\d{2}""")
+    private val DURATION = Regex("""\d+:\d{2}(?::\d{2})?""")
     /** One unit of an episode's runtime — "2 hr", "43 min", "10 sec". */
     private val RUNTIME_PART = Regex("""(\d+)\s*(hours?|hr|min|sec)""", RegexOption.IGNORE_CASE)
     private val YEAR = Regex("""\d{4}""")

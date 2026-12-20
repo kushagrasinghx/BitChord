@@ -80,4 +80,21 @@ class SearchSuggestionsTest {
         assertEquals(listOf("ZVgHPSyEIqk", "9RfVp-GhKfs"), songs.map { it.videoId })
         assertEquals(listOf("Radiohead", "Radiohead"), songs.map { it.artist })
     }
+
+    @Test
+    fun entityRows_extractDurationWithHoursOrTrailingTally() {
+        val withDurations = json(
+            """
+            { "contents": [
+              { "searchSuggestionsSectionRenderer": { "contents": [
+                ${track("a1", "Long Mix", "Song • Artist • 1:02:03")},
+                ${track("b2", "Hit Song", "Song • Artist • 4:59 • 216M plays")}
+              ] } }
+            ] }
+            """,
+        )
+        val songs = InnertubeParser.parseSearchSuggestionEntities(withDurations)
+            .map { (it as SearchResult.Track).song }
+        assertEquals(listOf("1:02:03", "4:59"), songs.map { it.durationText })
+    }
 }

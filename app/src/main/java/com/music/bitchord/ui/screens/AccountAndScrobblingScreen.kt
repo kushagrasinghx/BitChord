@@ -231,13 +231,27 @@ fun AccountAndScrobblingScreen(
                         title = stringResource(R.string.import_history_title) + " · ListenBrainz",
                         subtitle = lbHistoryStatus ?: stringResource(R.string.import_history_subtitle),
                         onClick = {
-                            lbHistoryStatus = context.getString(R.string.import_history_running, 0, 0)
+                            lbHistoryStatus = context.getString(R.string.import_history_export_waiting)
                             scope.launch {
-                                ExternalHistorySync.importListenBrainz(context) { done, total ->
-                                    scope.launch {
-                                        lbHistoryStatus = context.getString(R.string.import_history_running, done, total)
-                                    }
-                                }.fold(
+                                ExternalHistorySync.importListenBrainz(
+                                    context = context,
+                                    onProgress = { done, total ->
+                                        scope.launch {
+                                            lbHistoryStatus = context.getString(R.string.import_history_running, done, total)
+                                        }
+                                    },
+                                    onStage = { stage ->
+                                        scope.launch {
+                                            lbHistoryStatus = when (stage) {
+                                                ExternalHistorySync.Stage.REQUESTING_EXPORT,
+                                                ExternalHistorySync.Stage.WAITING_EXPORT -> context.getString(R.string.import_history_export_waiting)
+                                                ExternalHistorySync.Stage.DOWNLOADING_EXPORT,
+                                                ExternalHistorySync.Stage.READING_EXPORT -> context.getString(R.string.import_history_export_reading)
+                                                ExternalHistorySync.Stage.IMPORTING -> context.getString(R.string.import_history_running, 0, 0)
+                                            }
+                                        }
+                                    },
+                                ).fold(
                                     onSuccess = { result ->
                                         lbHistoryStatus = if (result.plays == 0) {
                                             context.getString(R.string.import_history_empty)

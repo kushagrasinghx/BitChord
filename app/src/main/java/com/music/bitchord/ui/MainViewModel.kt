@@ -28,6 +28,7 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
+import com.music.bitchord.data.listenbrainz.LbPlaylistDetail
 import com.music.bitchord.data.listenbrainz.LbPlaylistKind
 import com.music.bitchord.data.listenbrainz.LbPlaylistSummary
 import com.music.bitchord.data.listenbrainz.LbPlaylistTrack
@@ -50,6 +51,8 @@ import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.HomePlaylistSource
 import com.music.bitchord.data.sync.ExternalLibrarySync
+import com.music.bitchord.data.sync.ExternalMatchResult
+import com.music.bitchord.data.sync.ExternalTrackMatcher
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.PlaybackTracker
@@ -200,6 +203,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val listenBrainzPlaylists = ListenBrainzPlaylistClient()
     private var listenBrainzHomeJob: Job? = null
     private var listenBrainzUserCache: Pair<String, String>? = null
+    private var listenBrainzShelvesCache: Triple<String, Long, List<HomeShelf>>? = null
+    private val listenBrainzDetailCache = HashMap<String, Pair<Long, LbPlaylistDetail>>()
 
     /**
      * Home's "Top Picks for You" row: null until built, empty if there was
@@ -2977,8 +2982,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** How many ListenBrainz playlists each Home shelf shows. */
         private const val LISTENBRAINZ_SHELF_LIMIT = 12
 
-        /** A ListenBrainz track's YouTube Music search gets this long. */
-        private const val LISTENBRAINZ_MATCH_TIMEOUT_MS = 8_000L
+        /** How many ListenBrainz playlist tracks are matched at once. */
+        private const val LISTENBRAINZ_MATCH_PARALLELISM = 8
+        private const val LISTENBRAINZ_SHELVES_CACHE_MS = 5L * 60 * 1000
+        private const val LISTENBRAINZ_DETAIL_CACHE_MS = 10L * 60 * 1000
 
         /**
          * How long a keystroke waits before the typeahead is asked about it.
@@ -3446,6 +3453,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun fetchListenBrainzShelves(): List<HomeShelf> {
         val token = AppSettings.listenBrainzToken.value
         if (token.isBlank()) return emptyList()
+        val now = System.currentTimeMillis()
+        listenBrainzShelvesCache?.let { (cachedToken, at, shelves) ->
+            if (cachedToken == token && now - at < LISTENBRAINZ_SHELVES_CACHE_MS) return shelves
+        }
         val user = listenBrainzUser() ?: return emptyList()
         val generated = listenBrainzPlaylists.playlists(user, token, LbPlaylistKind.CREATED_FOR)
             .getOrNull()
@@ -3455,9 +3466,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .orEmpty()
         // Own playlists live on the Library screen (synced by
         // ExternalLibrarySync); Home only offers what ListenBrainz generated.
-        return buildList {
+        val shelves = buildList {
             if (generated.isNotEmpty()) add(listenBrainzShelf(R.string.home_listenbrainz_generated, generated, true))
         }
+        listenBrainzShelvesCache = Triple(token, now, shelves)
+        return shelves
     }
 
     private fun listenBrainzShelf(titleRes: Int, playlists: List<LbPlaylistSummary>, generated: Boolean): HomeShelf =
@@ -3507,7 +3520,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val mbid = browseId.removePrefix(LISTENBRAINZ_PAGE_PREFIX)
             val token = AppSettings.listenBrainzToken.value.takeIf { it.isNotBlank() }
-            val detail = listenBrainzPlaylists.playlist(mbid, token).getOrNull()
+            val cacheKey = mbid + "|" + token.orEmpty()
+            val now = System.currentTimeMillis()
+            val detail = listenBrainzDetailCache[cacheKey]
+                ?.takeIf { now - it.first < LISTENBRAINZ_DETAIL_CACHE_MS }
+                ?.second
+                ?: listenBrainzPlaylists.playlist(mbid, token).getOrNull()?.also {
+                    listenBrainzDetailCache[cacheKey] = now to it
+                }
             if (_detailStack.value.none { it.browseId == browseId }) return@launch
             if (detail == null) {
                 _detailStack.value = _detailStack.value.map { page ->
@@ -3532,16 +3552,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } else page
             }
             if (pending.isEmpty()) return@launch
-            val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
+            val gate = Semaphore(LISTENBRAINZ_MATCH_PARALLELISM)
             detail.tracks.forEachIndexed { index, track ->
                 launch {
                     gate.withPermit {
                         if (_detailStack.value.none { it.browseId == browseId }) return@withPermit
-                        val match = matchListenBrainzTrack(track)
-                        val found = match
-                            ?: track.asPendingSong(index).copy(
+                        val match = ExternalTrackMatcher.match(
+                            title = track.title,
+                            artist = track.artist,
+                            album = track.album,
+                            durationMs = track.durationMs,
+                        )
+                        val found = when (match) {
+                            is ExternalMatchResult.Found -> match.song
+                            ExternalMatchResult.Missing,
+                            ExternalMatchResult.Failed -> track.asPendingSong(index).copy(
                                 videoId = LISTENBRAINZ_MISSING_PREFIX + (track.recordingMbid ?: index.toString()),
                             )
+                        }
                         _detailStack.value = _detailStack.value.map { page ->
                             val list = (page.songs as? UiState.Success<List<Song>>)?.data
                             if (page.browseId == browseId && list != null && index < list.size) {
@@ -3552,26 +3580,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-    }
-
-    private suspend fun matchListenBrainzTrack(track: LbPlaylistTrack): Song? {
-        val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
-        if (query.isBlank()) return null
-        val candidates = withTimeoutOrNull(LISTENBRAINZ_MATCH_TIMEOUT_MS) {
-            YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-        }.orEmpty()
-            .filterIsInstance<SearchResult.Track>()
-            .map { it.song }
-        if (candidates.isEmpty()) return null
-        return TrackMatcher.best(
-            candidates,
-            TrackMatcher.Target(
-                title = track.title,
-                artist = track.artist,
-                durationSec = track.durationMs?.takeIf { it > 0 }?.div(1000),
-                album = track.album,
-            ),
-        )
     }
 
     private fun LbPlaylistTrack.asPendingSong(index: Int) = Song(

@@ -45,30 +45,37 @@ object ListenBrainzListens {
         val listens = (payload["listens"] as? JsonArray).orEmpty()
         return LbListensPage(
             listens = listens.mapNotNull { element ->
-                val item = element as? JsonObject ?: return@mapNotNull null
-                val metadata = item["track_metadata"] as? JsonObject ?: return@mapNotNull null
-                val listenedAt = (item["listened_at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
-                    ?: return@mapNotNull null
-                val title = metadata.string("track_name") ?: return@mapNotNull null
-                val artist = metadata.string("artist_name") ?: return@mapNotNull null
-                val additional = metadata["additional_info"] as? JsonObject
-                val mapping = metadata["mbid_mapping"] as? JsonObject
-                val durationMs = (additional?.get("duration_ms") as? JsonPrimitive)
-                    ?.contentOrNull
-                    ?.toDoubleOrNull()
-                    ?.toLong()
-                    ?.takeIf { it > 0 }
-                LbListen(
-                    listenedAt = listenedAt,
-                    title = title,
-                    artist = artist,
-                    album = metadata.string("release_name"),
-                    durationMs = durationMs,
-                    recordingMbid = additional?.string("recording_mbid")
-                        ?: mapping?.string("recording_mbid")
-                        ?: metadata.string("recording_mbid"),
-                )
+                (element as? JsonObject)?.let(::parseListenObject)
             },
+        )
+    }
+
+    /** One listen object, as returned by `/listens` or stored in an export JSONL file. */
+    fun parseListenObject(item: JsonObject): LbListen? {
+        val metadata = item["track_metadata"] as? JsonObject ?: return null
+        // `/listens` sends an integer, but the export archive serializes
+        // `listened_at` as a JSON float (e.g. 1714564800.0).
+        val listenedAt = (item["listened_at"] as? JsonPrimitive)?.contentOrNull?.let {
+            it.toLongOrNull() ?: it.toDoubleOrNull()?.toLong()
+        } ?: return null
+        val title = metadata.string("track_name") ?: return null
+        val artist = metadata.string("artist_name") ?: return null
+        val additional = metadata["additional_info"] as? JsonObject
+        val mapping = metadata["mbid_mapping"] as? JsonObject
+        val durationMs = (additional?.get("duration_ms") as? JsonPrimitive)
+            ?.contentOrNull
+            ?.toDoubleOrNull()
+            ?.toLong()
+            ?.takeIf { it > 0 }
+        return LbListen(
+            listenedAt = listenedAt,
+            title = title,
+            artist = artist,
+            album = metadata.string("release_name"),
+            durationMs = durationMs,
+            recordingMbid = additional?.string("recording_mbid")
+                ?: mapping?.string("recording_mbid")
+                ?: metadata.string("recording_mbid"),
         )
     }
 

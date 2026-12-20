@@ -1685,4 +1685,6 @@
     <string name="sync_loved_running">Syncing… %1$d/%2$d</string>
     <string name="sync_loved_done">Loved %1$d tracks · %2$d skipped · %3$d failed</string>
     <string name="sync_loved_failed">Sync failed: %1$s</string>
+    <string name="import_history_export_waiting">Waiting for the ListenBrainz export…</string>
+    <string name="import_history_export_reading">Downloading and reading the ListenBrainz export…</string>
 </resources>

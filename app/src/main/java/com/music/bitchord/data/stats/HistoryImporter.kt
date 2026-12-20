@@ -2,13 +2,9 @@ package com.music.bitchord.data.stats
 
 import android.content.Context
 import android.net.Uri
-import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.importer.HistoryDedupe
 import com.music.bitchord.data.importer.HistoryParsers
 import com.music.bitchord.data.importer.ImportedPlay
-import com.music.bitchord.data.model.SearchFilter
-import com.music.bitchord.data.model.SearchResult
-import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,7 +12,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicInteger
@@ -45,8 +40,7 @@ object HistoryImporter {
 
     private const val PREFS = "bitchord_history_import"
     private const val KEY_PLAYS = "plays"
-    private const val MATCH_CONCURRENCY = 4
-    private const val MATCH_TIMEOUT_MS = 8_000L
+    private const val MATCH_CONCURRENCY = 8
 
     suspend fun import(
         context: Context,
@@ -105,6 +99,9 @@ object HistoryImporter {
             resolved[trackKey(play)]
         }
         val months = ListeningStats.mergeAll(buckets)
+        if (months < buckets.size) {
+            error("Could not write imported history")
+        }
         val addedFingerprints = kept.map { fingerprint(it) }.toSet()
         if (addedFingerprints.isNotEmpty()) {
             prefs.edit().putStringSet(KEY_PLAYS, seen + addedFingerprints).apply()
@@ -118,30 +115,26 @@ object HistoryImporter {
     }
 
     private suspend fun resolve(play: ImportedPlay): ImportedTrackMeta? {
-        val query = listOf(play.title, play.artist).filter { it.isNotBlank() }.joinToString(" ")
-        if (query.isBlank()) return null
-        val candidates = withTimeoutOrNull(MATCH_TIMEOUT_MS) {
-            YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-        }.orEmpty()
-            .filterIsInstance<SearchResult.Track>()
-            .map { it.song }
-        if (candidates.isEmpty()) return null
-        val best = TrackMatcher.best(
-            candidates,
-            TrackMatcher.Target(
+        val durationMs = play.durationSec?.times(1000)
+            ?: play.ms.takeIf { it > 0 }?.toInt()
+        return when (
+            val match = com.music.bitchord.data.sync.ExternalTrackMatcher.match(
                 title = play.title,
                 artist = play.artist,
-                durationSec = play.durationSec ?: play.ms.takeIf { it > 0 }?.div(1000)?.toInt(),
                 album = play.album,
-            ),
-        ) ?: return null
-        return ImportedTrackMeta(
-            videoId = best.videoId,
-            title = best.title,
-            artist = best.artist,
-            album = best.albumName ?: play.album,
-            art = best.thumbnailUrl,
-        )
+                durationMs = durationMs,
+            )
+        ) {
+            is com.music.bitchord.data.sync.ExternalMatchResult.Found -> ImportedTrackMeta(
+                videoId = match.song.videoId,
+                title = match.song.title,
+                artist = match.song.artist,
+                album = match.song.albumName ?: play.album,
+                art = match.song.thumbnailUrl,
+            )
+            com.music.bitchord.data.sync.ExternalMatchResult.Missing,
+            com.music.bitchord.data.sync.ExternalMatchResult.Failed -> null
+        }
     }
 
     private fun trackKey(play: ImportedPlay): String =

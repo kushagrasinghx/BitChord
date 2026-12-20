@@ -80,7 +80,7 @@ object HistoryAggregator {
             }
             track.ms += ms
             track.plays += 1
-            track.last = maxOf(track.last, play.timestamp)
+            track.last = maxOf(track.last, play.timestamp * 1000L)
             if (track.album == null) track.album = album
             if (track.art == null) track.art = meta?.art
             dayStat(track.days, dayKey).also { it.ms += ms; it.plays += 1 }

@@ -1,15 +1,13 @@
 package com.music.bitchord.data.sync
 
-import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.EXTERNAL_MISSING_PREFIX
 import com.music.bitchord.data.model.LISTENBRAINZ_MISSING_PREFIX
-import com.music.bitchord.data.model.SearchFilter
-import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
+import com.music.bitchord.data.model.isMatchMissing
+import com.music.bitchord.data.model.isMatchPending
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
@@ -23,7 +21,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,7 +54,7 @@ object ExternalLibrarySync {
     const val SOURCE_LASTFM = "lastfm"
 
     private const val SOURCE_LISTENBRAINZ_LOVED = "loved"
-    private const val MATCH_CONCURRENCY = 4
+    private const val MATCH_CONCURRENCY = 8
     private const val MATCH_TIMEOUT_MS = 8_000L
     private const val MAX_SPOTIFY_PLAYLISTS = 25
     private const val MAX_TRACKS_PER_PLAYLIST = 200
@@ -67,7 +64,6 @@ object ExternalLibrarySync {
 
     private val mutex = Mutex()
     @Volatile private var lastRunAt = 0L
-    private val matchCache = HashMap<String, Song?>()
 
     private val _state = MutableStateFlow(ExternalSyncState())
     val state: StateFlow<ExternalSyncState> = _state.asStateFlow()
@@ -146,8 +142,14 @@ object ExternalLibrarySync {
                 complete = false
                 continue
             }
+            val existing = LocalPlaylistStore
+                .getPlaylist(LocalPlaylistStore.syncedId(SOURCE_LISTENBRAINZ, summary.mbid))
+                ?.songs
+                .orEmpty()
+                .filterNot { it.isMatchMissing || it.isMatchPending }
+                .associateBy { trackKey(it.title, it.artist) }
             val resolved = matchParallel(detail.tracks.take(MAX_TRACKS_PER_PLAYLIST)) { track ->
-                matchListenBrainzTrack(track)
+                matchListenBrainzTrack(track, existing[trackKey(track.title, track.artist)])
             }
             keep += summary.mbid
             LocalPlaylistStore.upsertSynced(SOURCE_LISTENBRAINZ, summary.mbid, summary.title.ifBlank { "Untitled playlist" }, resolved)
@@ -182,21 +184,30 @@ object ExternalLibrarySync {
             if (page.recordings.isEmpty() || offset >= page.total) break
         }
         return matchParallel(all.take(MAX_LOVED)) { recording ->
-            matchMeta(recording.title, recording.artist, recording.album, null, recording.lovedAt)
-                ?: makeMissing(LISTENBRAINZ_MISSING_PREFIX, recording.recordingMbid, recording.title, recording.artist, recording.album, recording.artUrl)
+            matchOrMissing(
+                title = recording.title,
+                artist = recording.artist,
+                album = recording.album,
+                durationMs = null,
+                existing = null,
+                prefix = LISTENBRAINZ_MISSING_PREFIX,
+                remoteId = recording.recordingMbid,
+                art = recording.artUrl,
+            )
         }
     }
 
-    private suspend fun matchListenBrainzTrack(track: LbPlaylistTrack): Song =
-        matchMeta(track.title, track.artist, track.album, track.durationMs, null)
-            ?: makeMissing(
-                LISTENBRAINZ_MISSING_PREFIX,
-                track.recordingMbid,
-                track.title,
-                track.artist,
-                track.album,
-                track.caaReleaseMbid?.let { com.music.bitchord.data.listenbrainz.ListenBrainzJspf.coverArtUrl(it) },
-            )
+    private suspend fun matchListenBrainzTrack(track: LbPlaylistTrack, existing: Song? = null): Song =
+        matchOrMissing(
+            title = track.title,
+            artist = track.artist,
+            album = track.album,
+            durationMs = track.durationMs,
+            existing = existing,
+            prefix = LISTENBRAINZ_MISSING_PREFIX,
+            remoteId = track.recordingMbid,
+            art = track.caaReleaseMbid?.let { com.music.bitchord.data.listenbrainz.ListenBrainzJspf.coverArtUrl(it) },
+        )
 
     // ── Last.fm ─────────────────────────────────────────────────────────────
 
@@ -214,15 +225,16 @@ object ExternalLibrarySync {
             page++
         }
         val resolved = matchParallel(tracks.take(MAX_LOVED)) { track ->
-            matchMeta(track.title, track.artist, track.album, null, null)
-                ?: makeMissing(
-                    EXTERNAL_MISSING_PREFIX,
-                    track.mbid ?: track.title + "-" + track.artist,
-                    track.title,
-                    track.artist,
-                    track.album,
-                    track.imageUrl,
-                )
+            matchOrMissing(
+                title = track.title,
+                artist = track.artist,
+                album = track.album,
+                durationMs = null,
+                existing = null,
+                prefix = EXTERNAL_MISSING_PREFIX,
+                remoteId = track.mbid ?: track.title + "-" + track.artist,
+                art = track.imageUrl,
+            )
         }
         LocalPlaylistStore.upsertSynced(SOURCE_LASTFM, "loved", "Loved tracks", resolved)
         LocalPlaylistStore.pruneSynced(SOURCE_LASTFM, setOf("loved"))
@@ -238,34 +250,23 @@ object ExternalLibrarySync {
             }.awaitAll()
         }
 
-    private suspend fun matchMeta(
+    private suspend fun matchOrMissing(
         title: String,
         artist: String,
         album: String?,
         durationMs: Int?,
-        lovedAt: Long?,
-    ): Song? {
-        if (title.isBlank() || artist.isBlank()) return null
-        val key = "$title\u0000$artist\u0000${album.orEmpty()}\u0000${durationMs.orZero()}"
-        synchronized(matchCache) { if (matchCache.containsKey(key)) return matchCache[key] }
-        val query = "$title $artist"
-        val candidates = withTimeoutOrNull(MATCH_TIMEOUT_MS) {
-            YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-        }.orEmpty()
-            .filterIsInstance<SearchResult.Track>()
-            .map { it.song }
-        val best = TrackMatcher.best(
-            candidates,
-            TrackMatcher.Target(
-                title = title,
-                artist = artist,
-                durationSec = durationMs?.takeIf { it > 0 }?.div(1000),
-                album = album,
-            ),
-        )
-        synchronized(matchCache) { matchCache[key] = best }
-        return best
+        existing: Song?,
+        prefix: String,
+        remoteId: String?,
+        art: String?,
+    ): Song = when (val result = ExternalTrackMatcher.match(title, artist, album, durationMs, existing)) {
+        is ExternalMatchResult.Found -> result.song
+        ExternalMatchResult.Missing -> makeMissing(prefix, remoteId, title, artist, album, art)
+        ExternalMatchResult.Failed -> existing ?: makeMissing(prefix, remoteId, title, artist, album, art)
     }
+
+    private fun trackKey(title: String, artist: String): String =
+        title.trim().lowercase() + "\u0000" + artist.trim().lowercase()
 
     private fun makeMissing(
         prefix: String,

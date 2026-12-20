@@ -157,7 +157,7 @@ class TvAc3TranscodeTest {
             ),
         )
         assertEquals(
-            "AC-3 5.1 (640 kbps, RAW)",
+            "Transcode: AC-3 5.1 (640 kbps)",
             Ac3TranscodeStatus.formatForStats(
                 Ac3TranscodeStatus.Snapshot(
                     active = true,
@@ -171,7 +171,7 @@ class TvAc3TranscodeTest {
             ),
         )
         assertEquals(
-            "AC-3 5.1 (640 kbps, RAW) · Upmix: Pro Logic Music",
+            "Transcode: AC-3 5.1 (640 kbps) · Upmix: Pro Logic Music",
             Ac3TranscodeStatus.formatForStats(
                 Ac3TranscodeStatus.Snapshot(
                     active = true,

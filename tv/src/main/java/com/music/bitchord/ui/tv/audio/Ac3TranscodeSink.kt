@@ -63,11 +63,10 @@ object Ac3TranscodeStatus {
             1 -> "1.0"
             else -> "${s.outChannels}ch"
         }
-        val encLabel = if (s.useIec61937) "IEC61937" else "RAW"
         val base = if (s.bitRateKbps > 0) {
-            "AC-3 $chLabel (${s.bitRateKbps} kbps, $encLabel)"
+            "Transcode: AC-3 $chLabel (${s.bitRateKbps} kbps)"
         } else {
-            "AC-3 $chLabel ($encLabel)"
+            "Transcode: AC-3 $chLabel"
         }
         val upmix = TvAc3CodecPolicy.effectiveUpmixMode(s.inChannels, s.upmixMode)
         return if (upmix != TvAc3UpmixMode.OFF) {
@@ -348,9 +347,10 @@ class Ac3TranscodeSink(
         val bps = Ac3Encoder.pcmBytesPerSample(inputFormat.pcmEncoding)
         if (!shouldTranscode(inputFormat, mode, upmixMode) || bps <= 0) {
             transcoding = false
-            if (mode == TvAc3TranscodeMode.ON &&
-                TvAc3CodecPolicy.passthroughAllowedWithTranscode(inputFormat.sampleMimeType, mode)
-            ) {
+            val isPassthrough = TvAc3CodecPolicy.isCompressedSurroundMime(inputFormat.sampleMimeType) &&
+                TvAc3CodecPolicy.passthroughAllowedWithTranscode(inputFormat.sampleMimeType, mode) &&
+                super.supportsFormat(inputFormat)
+            if (isPassthrough) {
                 Ac3TranscodeStatus.publish(
                     Ac3TranscodeStatus.Snapshot(active = false, passthrough = true),
                 )

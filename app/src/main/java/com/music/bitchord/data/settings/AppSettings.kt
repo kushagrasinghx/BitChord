@@ -140,6 +140,17 @@ enum class ThemeMode(val label: String) {
 }
 
 /**
+ * Where Home's playlist rows come from.
+ *
+ * [YOUTUBE_ONLY] is the behaviour before ListenBrainz playlists existed and
+ * stays the default: turning on scrobbling must not silently add Home network
+ * calls. [LISTENBRAINZ_AND_YOUTUBE] appends ListenBrainz's generated and own
+ * playlists under YouTube's feed; [LISTENBRAINZ_ONLY] draws Home from
+ * ListenBrainz alone, for a listener who uses it as the catalogue.
+ */
+enum class HomePlaylistSource { YOUTUBE_ONLY, LISTENBRAINZ_AND_YOUTUBE, LISTENBRAINZ_ONLY }
+
+/**
  * How the app's SF Pro Display is set. [DEFAULT] draws each weight one cut
  * lighter and spaces it to Apple Music's own screens; [LEGACY] is the cut the
  * app shipped with before that, every weight its own and spaced tight.
@@ -605,6 +616,9 @@ object AppSettings {
      * "Restore default" returns to.
      */
     val homeLayout = MutableStateFlow(HomeLayout.Default)
+
+    /** Which feed Home's playlist rows come from — see [HomePlaylistSource]. */
+    val homePlaylistSource = MutableStateFlow(HomePlaylistSource.YOUTUBE_ONLY)
 
     /** Music videos are square wherever they show — see [com.music.bitchord.ui.components.VideoThumbnails]. */
     val squareVideoThumbnails = MutableStateFlow(false)
@@ -1306,6 +1320,11 @@ object AppSettings {
                 runCatching { homeLayoutJson.decodeFromString(HomeLayout.serializer(), stored) }.getOrNull()
             }
             ?: HomeLayout.Default
+        homePlaylistSource.value = runCatching {
+            HomePlaylistSource.valueOf(
+                prefs.getString(KEY_HOME_PLAYLIST_SOURCE, null) ?: HomePlaylistSource.YOUTUBE_ONLY.name,
+            )
+        }.getOrDefault(HomePlaylistSource.YOUTUBE_ONLY)
         squareVideoThumbnails.value = prefs.getBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, false)
         VideoThumbnails.square = squareVideoThumbnails.value
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
@@ -1880,6 +1899,12 @@ object AppSettings {
     }
 
     fun resetHomeLayout() = setHomeLayout(HomeLayout.Default)
+
+    /** Switches Home between YouTube, ListenBrainz + YouTube and ListenBrainz alone. */
+    fun setHomePlaylistSource(value: HomePlaylistSource) {
+        homePlaylistSource.value = value
+        prefs.edit().putString(KEY_HOME_PLAYLIST_SOURCE, value.name).apply()
+    }
 
     fun setSquareVideoThumbnails(value: Boolean) {
         squareVideoThumbnails.value = value
@@ -2783,6 +2808,7 @@ object AppSettings {
     private const val KEY_KARAOKE_FEATURE = "karaoke_feature"
     private const val KEY_HIDE_HOME_CHIPS = "hide_home_chips"
     private const val KEY_HOME_LAYOUT = "home_layout"
+    private const val KEY_HOME_PLAYLIST_SOURCE = "home_playlist_source"
     private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"

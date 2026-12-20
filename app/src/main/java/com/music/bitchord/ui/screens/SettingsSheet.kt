@@ -171,10 +171,12 @@ import com.music.bitchord.R
 import com.music.bitchord.data.sources.DeviceCodecs
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
+import com.music.bitchord.data.settings.HomePlaylistSource
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.stats.Backup
+import com.music.bitchord.data.stats.HistoryImporter
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
 import kotlinx.coroutines.launch
@@ -323,6 +325,7 @@ fun SettingsScreen(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
+    val homePlaylistSource by AppSettings.homePlaylistSource.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
@@ -372,6 +375,7 @@ fun SettingsScreen(
     // result reports itself under the word "Export".
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var importStatus by remember { mutableStateOf<String?>(null) }
+    var historyImportStatus by remember { mutableStateOf<String?>(null) }
     var confirmImport by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
@@ -430,6 +434,35 @@ fun SettingsScreen(
                 },
                 onFailure = {
                     context.getString(R.string.import_failed, it.message ?: context.getString(R.string.unknown_error))
+                },
+            )
+        }
+    }
+    val historyImportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { sources ->
+        if (sources.isEmpty()) return@rememberLauncherForActivityResult
+        backupScope.launch {
+            historyImportStatus = context.getString(R.string.import_history_running, 0, 0)
+            runCatching {
+                HistoryImporter.import(context, sources) { done, total ->
+                    backupScope.launch {
+                        historyImportStatus = context.getString(R.string.import_history_running, done, total)
+                    }
+                }
+            }.fold(
+                onSuccess = { result ->
+                    historyImportStatus = if (result.plays == 0) {
+                        context.getString(R.string.import_history_empty)
+                    } else {
+                        context.getString(R.string.import_history_done, result.plays, result.months)
+                    }
+                },
+                onFailure = {
+                    historyImportStatus = context.getString(
+                        R.string.import_history_failed,
+                        it.message ?: context.getString(R.string.unknown_error),
+                    )
                 },
             )
         }
@@ -1124,6 +1157,24 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setHomeSpeedDial(!homeSpeedDial) },
+                )
+            }
+            val homeSourceTitle = stringResource(R.string.home_playlist_source)
+            row(homeSourceTitle, "home", "playlists", "listenbrainz", "youtube", "feed") {
+                SettingsRow(
+                    icon = SfIcons.Apps,
+                    title = homeSourceTitle,
+                    subtitle = stringResource(R.string.home_playlist_source_subtitle),
+                )
+                SegmentedControl(
+                    options = listOf(
+                        stringResource(R.string.home_source_youtube),
+                        stringResource(R.string.home_source_both),
+                        stringResource(R.string.home_source_listenbrainz),
+                    ),
+                    selectedIndex = HomePlaylistSource.entries.indexOf(homePlaylistSource),
+                    onSelect = { AppSettings.setHomePlaylistSource(HomePlaylistSource.entries[it]) },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
             val replaceVideosTitle = stringResource(R.string.prefer_music_only)
@@ -1845,6 +1896,19 @@ fun SettingsScreen(
                     title = importDataTitle,
                     subtitle = importStatus ?: stringResource(R.string.import_data_subtitle),
                     onClick = { confirmImport = true },
+                )
+            }
+            val historyTitle = stringResource(R.string.import_history_title)
+            row(historyTitle, "history", "import", "spotify", "lastfm", "csv", "scrobbles") {
+                SettingsRow(
+                    icon = SfIcons.FileDownload,
+                    title = historyTitle,
+                    subtitle = historyImportStatus ?: stringResource(R.string.import_history_subtitle),
+                    onClick = {
+                        historyImportPicker.launch(
+                            arrayOf("application/json", "text/csv", "text/plain", "*/*"),
+                        )
+                    },
                 )
             }
             val driveBackupTitle = stringResource(R.string.drive_backup_title)

@@ -687,6 +687,25 @@ object YtMusicRepository {
     }
 
     /**
+     * The whole Liked Music collection, in playlist order, for explicit user
+     * actions such as syncing loves to Last.fm or ListenBrainz. Bounded so a
+     * huge library does not turn one tap into unbounded searches; the caller
+     * sees the first [limit] tracks.
+     */
+    suspend fun likedSongs(limit: Int = 1_000): Result<List<Song>> = call("likedSongs:$limit") {
+        val first = browseSongs(LIKED_MUSIC).getOrNull() ?: return@call emptyList()
+        val all = first.songs.toMutableList()
+        val seen = HashSet<String>()
+        var next = first.continuation
+        while (next != null && seen.add(next) && all.size < limit) {
+            val page = moreSongs(next).getOrNull() ?: break
+            all += page.songs
+            next = page.continuation
+        }
+        all.take(limit)
+    }
+
+    /**
      * What YouTube Music would play on after [videoId]. Feeds AutoPlay; the
      * seed track itself comes back first, so callers filter what they have.
      * [preferVideo] takes each song YouTube pairs with its music video as the

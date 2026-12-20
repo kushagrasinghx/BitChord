@@ -12,8 +12,13 @@ data class LocalPlaylist(
     val id: String,
     val title: String,
     val songs: List<Song>,
+    /** Where this playlist was synced from, or null for a manual local playlist. */
+    val source: String? = null,
+    /** The source's own playlist id (or "liked" for a liked/loved songs list). */
+    val remoteId: String? = null,
 ) {
     val browseId: String get() = "local:playlist:$id"
+    val isSynced: Boolean get() = source != null && remoteId != null
 }
 
 object LocalPlaylistStore {
@@ -57,7 +62,15 @@ object LocalPlaylistStore {
                     )
                     songs.add(song)
                 }
-                list.add(LocalPlaylist(id, title, songs))
+                list.add(
+                    LocalPlaylist(
+                        id = id,
+                        title = title,
+                        songs = songs,
+                        source = obj.optString("source", null)?.takeIf { it.isNotBlank() && it != "null" },
+                        remoteId = obj.optString("remoteId", null)?.takeIf { it.isNotBlank() && it != "null" },
+                    ),
+                )
             }
             _playlists.value = list
         }
@@ -71,6 +84,47 @@ object LocalPlaylistStore {
         persist(updated)
         return playlist
     }
+
+    /**
+     * Adds or replaces one playlist that was synced from an external account.
+     *
+     * The id is derived from [source] and [remoteId], so a resync replaces the
+     * rows and title in place instead of adding another copy. A new synced
+     * playlist is appended after the local ones.
+     */
+    fun upsertSynced(source: String, remoteId: String, title: String, songs: List<Song>): LocalPlaylist {
+        val id = syncedId(source, remoteId)
+        val playlist = LocalPlaylist(
+            id = id,
+            title = title,
+            songs = songs,
+            source = source,
+            remoteId = remoteId,
+        )
+        val current = _playlists.value
+        val existingIndex = current.indexOfFirst { it.id == id }
+        val updated = if (existingIndex >= 0) {
+            current.toMutableList().also { it[existingIndex] = playlist }
+        } else {
+            current + playlist
+        }
+        _playlists.value = updated
+        persist(updated)
+        return playlist
+    }
+
+    /**
+     * Removes synced playlists of [source] whose remote id is not in [keep],
+     * called after a *complete* listing so a partial failure never deletes.
+     */
+    fun pruneSynced(source: String, keep: Set<String>) {
+        val updated = _playlists.value.filterNot { it.source == source && it.remoteId !in keep }
+        if (updated.size == _playlists.value.size) return
+        _playlists.value = updated
+        persist(updated)
+    }
+
+    fun syncedId(source: String, remoteId: String): String = "sync_${source}_${remoteId}"
 
     fun deletePlaylist(id: String) {
         val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
@@ -131,6 +185,8 @@ object LocalPlaylistStore {
                 val pObj = JSONObject()
                 pObj.put("id", playlist.id)
                 pObj.put("title", playlist.title)
+                playlist.source?.let { pObj.put("source", it) }
+                playlist.remoteId?.let { pObj.put("remoteId", it) }
                 val songsArray = JSONArray()
                 for (song in playlist.songs) {
                     val sObj = JSONObject()

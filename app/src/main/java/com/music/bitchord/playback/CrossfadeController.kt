@@ -29,12 +29,16 @@ import com.music.bitchord.playback.smart.LoopMix
 import com.music.bitchord.playback.smart.FILTER_ECHO_AT
 import com.music.bitchord.playback.smart.FilterTransitionVariant
 import com.music.bitchord.playback.smart.MixWaveform
+import com.music.bitchord.playback.smart.OCTAVE_STYLE_CATALOG
+import com.music.bitchord.playback.smart.OctaveAutomixStyle
 import com.music.bitchord.playback.smart.TrackAnalysis
 import com.music.bitchord.playback.smart.TransitionPlan
 import com.music.bitchord.playback.smart.TransitionStyle
 import com.music.bitchord.playback.smart.TransitionTrackInfo
 import com.music.bitchord.playback.smart.echoTailSeconds
+import com.music.bitchord.playback.smart.effectiveValuesAt
 import com.music.bitchord.playback.smart.planTransition
+import com.music.bitchord.playback.smart.rackValuesAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -155,6 +159,12 @@ class CrossfadeController(
      * them, and this class is the only place that already knows it.
      */
     private val requestAnalysis: (MediaItem, Long) -> Unit = { _, _ -> },
+    /**
+     * Narrows analysis to the tracks the session is on. Skipping through songs
+     * otherwise leaves a backlog that can keep the playing track unanalysed
+     * until after its own transition.
+     */
+    private val focusAnalysis: (Set<String>) -> Unit = {},
     /**
      * The low-pass and high-pass riding each side of a transition. This is what
      * makes a plan's
@@ -421,6 +431,10 @@ class CrossfadeController(
         lockPhase: Boolean = false,
         /** The plan's echo time; 0 for no echo out. */
         echoSeconds: Double = 0.0,
+        /** The Octave render style whose automation drives the filters, if any. */
+        val octaveStyleId: Int? = null,
+        /** The blend length, so the automation can be evaluated on its own timeline. */
+        val fadeSeconds: Double = 0.0,
     ) {
         private val grid = if (advanced && beats >= 2.0) beats else 0.0
         val clash = vocalOverlap.coerceIn(0.0, 1.0)
@@ -520,6 +534,15 @@ class CrossfadeController(
     private var incomingAnalysis = TrackAnalysis()
     private var bailStartedAt = 0L
     private var armDeadline = 0L
+
+    /**
+     * When the incoming player was first seen idle during a fade, or 0.
+     *
+     * A standby that is still loading reports IDLE for a moment; dropping the
+     * blend on that first report turned a mix into a skip. It gets a short
+     * grace period (asking it to prepare again) before the transition gives up.
+     */
+    private var incomingIdleSinceMs = 0L
 
     /** Length of the fade-out driven by [Phase.SLEEP_FADE], in ms. Fixed when it begins. */
     private var sleepFadeMs = 0L
@@ -1191,16 +1214,23 @@ class CrossfadeController(
         // The DJ planner is Automix now; there is no separate mode switch.
         val advanced = true
 
+        val currentInfo = currentItem.toTransitionInfo(duration)
+        val nextInfo = nextItem.toTransitionInfo(nextDuration)
         val plan = planTransition(
             analysis = currentAnalysis,
             nextAnalysis = nextAnalysis,
-            currentTrack = currentItem.toTransitionInfo(duration),
-            nextTrack = nextItem.toTransitionInfo(nextDuration),
+            currentTrack = currentInfo,
+            nextTrack = nextInfo,
             currentTime = player.currentPosition / 1000.0,
             duration = duration / 1000.0,
             fadeSeconds = fallbackSeconds,
             mode = CrossfadeMode.SMART,
+            // An adjacent pair from one album is an intended segue unless the
+            // listener turned same-album mixing on.
+            albumSequential = currentInfo.albumId.isNotBlank() && currentInfo.albumId == nextInfo.albumId,
             advanced = advanced,
+            automixStyle = automixStyleOf(AppSettings.automixStyle.value),
+            automixSameAlbum = AppSettings.automixSameAlbum.value,
         )
         // One line per distinct verdict rather than one per 250ms tick, so the
         // log says what the planner decided for this pair without burying it.
@@ -1361,6 +1391,8 @@ class CrossfadeController(
         beats = if (plan.beatSeconds > 0) plan.fadeSeconds / plan.beatSeconds else 0.0,
         lockPhase = plan.phaseLock,
         echoSeconds = plan.echoSeconds,
+        octaveStyleId = plan.octaveStyleId,
+        fadeSeconds = plan.fadeSeconds,
     )
 
     /**
@@ -1381,6 +1413,7 @@ class CrossfadeController(
         if (nextIndex == C.INDEX_UNSET) return
         val nextItem = player.getMediaItemAt(nextIndex)
         if (currentItem.isVideoOrigin || nextItem.isVideoOrigin) return
+        focusAnalysis(setOf(currentItem.mediaId, nextItem.mediaId))
         requestAnalysis(currentItem, duration)
         requestAnalysis(nextItem, nextItemDurationMs(nextIndex, nextItem))
     }
@@ -1482,7 +1515,16 @@ class CrossfadeController(
         durationMs = durationMs,
         title = mediaMetadata.title?.toString().orEmpty(),
         artist = mediaMetadata.artist?.toString().orEmpty(),
+        // Used only to recognise an adjacent pair from one album.
+        albumId = mediaMetadata.albumTitle?.toString().orEmpty(),
     )
+
+    /** The persisted style token onto the planner's enum. */
+    private fun automixStyleOf(value: String): OctaveAutomixStyle = when (value.lowercase()) {
+        "apple" -> OctaveAutomixStyle.APPLE
+        "legacy" -> OctaveAutomixStyle.LEGACY
+        else -> OctaveAutomixStyle.AUTOMATIC
+    }
 
     /**
      * Loads the standby player with the queue, positioned on the incoming track
@@ -1532,6 +1574,7 @@ class CrossfadeController(
         render = renderStyle
         planInFlight = plan
         armDeadline = SystemClock.elapsedRealtime() + ARM_TIMEOUT_MS + rampSteps * beatMs
+        incomingIdleSinceMs = 0L
         handedOff = false
         outgoing = out
         incoming = into
@@ -1958,7 +2001,22 @@ class CrossfadeController(
         // failure on the incoming one would otherwise go unheard: its position
         // stops, the blend parks at whatever mix it had reached, and the
         // outgoing track runs out under it.
-        if (!handedOff && player.playbackState == Player.STATE_IDLE) return bail()
+        //
+        // A standby still opening its stream reports IDLE too, so give it a
+        // short grace period and a fresh prepare before giving up: bailing on
+        // the first report turned a mix into a skip.
+        if (!handedOff && player.playbackState == Player.STATE_IDLE) {
+            val now = SystemClock.elapsedRealtime()
+            if (incomingIdleSinceMs == 0L) {
+                incomingIdleSinceMs = now
+                player.prepare()
+                player.playWhenReady = true
+            } else if (now - incomingIdleSinceMs > INCOMING_IDLE_GRACE_MS) {
+                return bail()
+            }
+        } else {
+            incomingIdleSinceMs = 0L
+        }
 
         // Faders act at the speaker; everything in the DSP chain — the filters
         // and the headroom trim — acts where each sink is writing, its lead
@@ -3177,6 +3235,7 @@ class CrossfadeController(
 
         outgoing = null
         incoming = null
+        incomingIdleSinceMs = 0L
         handedOff = false
         outgoingItemIndex = C.INDEX_UNSET
         queuedItemCount = 0
@@ -3267,6 +3326,25 @@ class CrossfadeController(
                 filters.incomingEcho(delaySeconds, send, dry)
             }
         }
+
+        override fun incomingEcho(delaySeconds: Float, send: Float, dry: Float) {
+            if (!aimIncoming) return
+            if (handedOff) {
+                filters.incomingEcho(delaySeconds, send, dry)
+            } else {
+                filters.outgoingEcho(delaySeconds, send, dry)
+            }
+        }
+
+        override fun incomingRack(values: Map<String, Double>) {
+            if (!aimIncoming) return
+            if (handedOff) filters.incomingRack(values) else filters.outgoingRack(values)
+        }
+
+        override fun outgoingRack(values: Map<String, Double>) {
+            if (!aimOutgoing) return
+            if (handedOff) filters.outgoingRack(values) else filters.incomingRack(values)
+        }
     }
 
     /**
@@ -3292,6 +3370,12 @@ class CrossfadeController(
      * left open.
      */
     private fun rideFilters(incomingAt: Float, outgoingAt: Float?) {
+        // An Octave style carries both sides' LP/HP automation, so it is
+        // evaluated once per tick rather than once per side.
+        if (render.octaveStyleId != null) {
+            rideOctaveStyle(incomingAt, outgoingAt)
+            return
+        }
         if (outgoingAt == incomingAt) {
             rideStyle(incomingAt)
             return
@@ -3306,6 +3390,31 @@ class CrossfadeController(
         aimIncoming = false
         rideStyle(outgoingAt)
         aimIncoming = true
+    }
+
+    /**
+     * Renders the chosen Octave style's own LP/HP automation.
+     *
+     * The catalog is the exact program Octave runs for the style (see
+     * [OCTAVE_STYLE_CATALOG]); each side is evaluated at its own progress so
+     * the filter moves land where their audio does. Gain and tempo automation
+     * stay with BitChord's fader and rate machinery: the fader is already
+     * sample-scheduled, and changing player speed mid-buffer is what the
+     * phase-lock note warns against.
+     */
+    private fun rideOctaveStyle(incomingAt: Float, outgoingAt: Float?) {
+        val style = render.octaveStyleId?.let(OCTAVE_STYLE_CATALOG::get) ?: return
+        val fade = if (render.fadeSeconds > 0.0) render.fadeSeconds else 8.0
+        val outProgress = (outgoingAt ?: incomingAt).toDouble()
+        val inProgress = incomingAt.toDouble()
+        val out = style.effectiveValuesAt(outProgress, fade, incoming = false)
+        val into = style.effectiveValuesAt(inProgress, fade, incoming = true)
+        tracks.outgoing(out.lowPassHz.toFloat(), out.highPassHz.toFloat())
+        tracks.incoming(into.lowPassHz.toFloat(), into.highPassHz.toFloat())
+        // The rest of the rack (delay, reverb, repeater, gater, flanger, phaser)
+        // is applied on each side's own sink from the same program.
+        tracks.outgoingRack(style.rackValuesAt(outProgress, fade, incoming = false))
+        tracks.incomingRack(style.rackValuesAt(inProgress, fade, incoming = true))
     }
 
     /**
@@ -4035,6 +4144,9 @@ class CrossfadeController(
          * gets dropped.
          */
         const val ARM_LEAD_MS = 4_000L
+
+        /** How long an idle incoming player may take to open before the blend gives up. */
+        private const val INCOMING_IDLE_GRACE_MS = 2_000L
 
         /**
          * The earliest, in wall-clock ms before the next item starts, that

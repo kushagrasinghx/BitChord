@@ -558,6 +558,22 @@ object TrackMatcher {
      * `(title)`. CJK letters themselves survive — stripping them is what kept
      * every non-Latin catalogue out of matching entirely.
      */
+    /**
+     * Whether [candidate] looks like an official music video rather than an
+     * upload of one: official/full-video wording in the title, or a VEVO
+     * channel. The desktop's convert-to-video used to take the best title
+     * match with no such check, so a fan upload could win where the phone
+     * refuses one.
+     */
+    fun hasOfficialVideoEvidence(candidate: Song): Boolean {
+        val title = normalize(candidate.title)
+        if (title.contains("official music video")) return true
+        if (title.contains("official video")) return true
+        if (title.contains("music video")) return true
+        if (title.contains("full video")) return true
+        return normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")
+    }
+
     internal fun normalize(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)

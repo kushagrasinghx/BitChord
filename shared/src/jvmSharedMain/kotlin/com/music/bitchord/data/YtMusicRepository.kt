@@ -499,6 +499,10 @@ object YtMusicRepository {
                 ?.filterIsInstance<SearchResult.Track>()
                 ?.map { it.song }
                 .orEmpty()
+                // Official only. A best title match with no evidence is how a
+                // fan upload or a lyric repost became "the video" on desktop,
+                // while the phone refused exactly the same match.
+                .filter { TrackMatcher.hasOfficialVideoEvidence(it) }
             TrackMatcher.best(candidates, target)?.let { match ->
                 Log.d(TAG, "video switch: '${song.title}' -> '${match.title}' ($query)")
                 videoVersionCache[song.videoId] = match

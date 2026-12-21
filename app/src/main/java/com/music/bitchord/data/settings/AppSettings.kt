@@ -1131,6 +1131,22 @@ object AppSettings {
     }
 
     /**
+     * Resets every preference in `bitchord_settings` to its default value while
+     * preserving [AuthStore] credentials, connected-account identities, pinned
+     * playlists, local music folder URI, and app version tracking.
+     */
+    fun resetAllToDefaults() {
+        if (!this::prefs.isInitialized) return
+        val editor = prefs.edit()
+        for (key in prefs.all.keys) {
+            if (key !in PRESERVED_ON_RESET_KEYS) editor.remove(key)
+        }
+        editor.apply()
+        readAll()
+        Http.evictConnections()
+    }
+
+    /**
      * Saves the app-wide proxy and applies it to new connections.
      *
      * One setter rather than six: a form is saved as a whole, and applying the
@@ -2877,6 +2893,30 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+
+    /** Account metadata, library state, and upgrade tracking kept across a settings reset. */
+    private val PRESERVED_ON_RESET_KEYS = setOf(
+        KEY_LAST_VERSION_CODE,
+        KEY_PINNED_PLAYLISTS,
+        KEY_LOCAL_MUSIC_FOLDER_URI,
+        KEY_WEBDAV_URL,
+        KEY_WEBDAV_USERNAME,
+        KEY_SMB_HOST,
+        KEY_SMB_SHARE,
+        KEY_SMB_BASE_PATH,
+        KEY_SMB_USERNAME,
+        KEY_LASTFM_ENABLED,
+        KEY_LASTFM_USERNAME,
+        KEY_LASTFM_API_KEY,
+        KEY_LASTFM_ENDPOINT,
+        KEY_LISTENBRAINZ_ENABLED,
+        KEY_RESONANCE_ENABLED,
+        KEY_RESONANCE_SERVER,
+        KEY_RESONANCE_USERNAME,
+        KEY_DISCORD_USERNAME,
+        KEY_DISCORD_NAME,
+        KEY_DISCORD_AVATAR,
+    )
 }
 
 

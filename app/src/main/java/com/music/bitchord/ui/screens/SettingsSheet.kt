@@ -375,6 +375,7 @@ fun SettingsScreen(
     var confirmImport by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
+    var confirmResetSettings by remember { mutableStateOf(false) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
     val backupScope = rememberCoroutineScope()
@@ -2116,6 +2117,15 @@ fun SettingsScreen(
                     }
                 }
             }
+            val resetSettingsTitle = stringResource(R.string.reset_all_settings)
+            row(resetSettingsTitle, "reset", "default", "restore", "factory") {
+                SettingsRow(
+                    icon = SfIcons.History,
+                    title = resetSettingsTitle,
+                    subtitle = stringResource(R.string.reset_all_settings_subtitle),
+                    onClick = { confirmResetSettings = true },
+                )
+            }
         }
 
         if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
@@ -2178,6 +2188,28 @@ fun SettingsScreen(
     }
 
     // Everything in the Cached songs folder goes with it, so say so first.
+    if (confirmResetSettings) {
+        AlertDialog(
+            onDismissRequest = { confirmResetSettings = false },
+            title = { Text(stringResource(R.string.reset_all_settings)) },
+            text = { Text(stringResource(R.string.reset_all_settings_warning)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmResetSettings = false
+                    AppSettings.resetAllToDefaults()
+                    Toast.makeText(context, context.getString(R.string.settings_reset_done), Toast.LENGTH_SHORT).show()
+                }) {
+                    Text(stringResource(R.string.reset_to_default), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmResetSettings = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     if (confirmClearSongCache) {
         AlertDialog(
             onDismissRequest = { confirmClearSongCache = false },

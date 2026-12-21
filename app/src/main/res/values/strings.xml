@@ -1326,6 +1326,10 @@
     <string name="song_cache_unlimited_subtitle">No limit. Cached audio can keep growing until your storage is full.</string>
     <string name="clear_song_cache_title">Clear song cache?</string>
     <string name="clear_song_cache_warning">All cached songs will be deleted and the Cached songs folder will be emptied. They will stream again the next time you play them.</string>
+    <string name="reset_all_settings">Reset settings to default</string>
+    <string name="reset_all_settings_subtitle">Restore app preferences without signing out</string>
+    <string name="reset_all_settings_warning">All app preferences will be restored to their default values. Your signed-in accounts, pinned playlists, history, and downloaded songs will not be removed.</string>
+    <string name="settings_reset_done">Settings reset to default</string>
     <string name="import_spotify">Import Spotify</string>
     <string name="import_spotify_subtitle">From a playlist link</string>
     <string name="spotify_import_title">Import Spotify playlist</string>

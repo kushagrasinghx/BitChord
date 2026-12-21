@@ -439,6 +439,40 @@ object LocalMediaRepository {
         return isInFolder(path, selectedFolder(treeUri))
     }
 
+    /**
+     * The content uri of the file at [absolutePath], when the local-music
+     * folder the listener granted covers it — else null.
+     *
+     * Android 11 and up will not read a non-media file (a `.lrc` beside a
+     * track, say) by its path, however the audio beside it is read; the tree
+     * the listener picked is the one grant that still reaches those files.
+     * The document id is rebuilt the way the provider names its children —
+     * `<volume>:<path under the volume root>` — the same shape [selectedFolder]
+     * decodes in the other direction. A file the tree does not actually cover
+     * makes the caller's `openInputStream` throw, which it reads as "none".
+     */
+    fun treeFileUri(absolutePath: String?): Uri? {
+        val path = absolutePath ?: return null
+        val treeUri = AppSettings.localMusicFolderUri.value
+        if (treeUri.isBlank()) return null
+        val tree = Uri.parse(treeUri)
+        val documentId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull()
+            ?: return null
+        val childId = if (documentId.startsWith("raw:")) {
+            "raw:$path"
+        } else {
+            val volume = documentId.substringBefore(':')
+            val volumeRoot = if (volume.equals("primary", ignoreCase = true)) {
+                "/storage/emulated/0"
+            } else {
+                "/storage/$volume"
+            }
+            if (!path.startsWith("$volumeRoot/", ignoreCase = true)) return null
+            "$volume:${path.substring(volumeRoot.length + 1)}"
+        }
+        return runCatching { DocumentsContract.buildDocumentUriUsingTree(tree, childId) }.getOrNull()
+    }
+
     private fun isInFolder(path: String?, folder: SelectedFolder?): Boolean {
         if (folder == null) return false
         val candidate = path?.normalizedPath() ?: return false

@@ -12,8 +12,11 @@ import com.music.bitchord.auth.profileId
 import com.music.bitchord.auth.sessionId
 import com.music.bitchord.auth.adjacentProfile
 import com.music.bitchord.data.AppUpdateChecker
+import com.music.bitchord.data.HomeFeedPolicy
+import com.music.bitchord.data.LanguageRecommendations
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
+import com.music.bitchord.data.MusicLanguage
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
@@ -1664,6 +1667,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             combine(
+                AppSettings.preferredLanguages,
+                AppSettings.indiaTrendingInPreferredLanguages,
+            ) { languages, includeIndiaTrending -> languages to includeIndiaTrending }
+                .drop(1)
+                .debounce(250)
+                .collect { (languages, includeIndiaTrending) ->
+                    applyLanguageShelvesLive(languages, includeIndiaTrending)
+                    loadTopPicks(listenerKey(), rebuild = true)
+                }
+        }
+        viewModelScope.launch {
+            combine(
+                AppSettings.zenMode,
+                AppSettings.hideHomeTrending,
+                AppSettings.hideHomeNewReleases,
+            ) { _, _, _ -> AppSettings.homeFeedFilterConfig() }
+                .drop(1)
+                .collect { config ->
+                    if (_home.value !is UiState.Success) return@collect
+                    val identity = listenerKey()
+                    val generation = homeLoadGeneration.get()
+                    YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS
+                        .filter { HomeFeedPolicy.shouldFetchSupplementBrowseId(it, config) && it !in loadedHomeSupplements }
+                        .forEach { browseId ->
+                            launch {
+                                YtMusicRepository.homeSupplement(browseId).onSuccess { shelves ->
+                                    loadedHomeSupplements.add(browseId)
+                                    if (isCurrentHomeLoad(identity, generation)) publishHomeShelves(shelves)
+                                }
+                            }
+                        }
+                }
+        }
+        viewModelScope.launch {
+            combine(
                 AppSettings.smbHost,
                 AppSettings.smbShare,
                 AppSettings.smbBasePath,
@@ -1691,6 +1729,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * It's re-fetched when the tab is next opened instead.
      */
     private var homeStale = false
+    private val loadedHomeSupplements = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private suspend fun applyLanguageShelvesLive(
+        languages: List<MusicLanguage>,
+        includeIndiaTrending: Boolean,
+    ) {
+        val current = (_home.value as? UiState.Success)?.data ?: return
+        if (languages.isEmpty()) {
+            _home.value = UiState.Success(HomeFeedPolicy.removeLanguageShelves(current))
+            return
+        }
+        val identity = listenerKey()
+        val generation = homeLoadGeneration.get()
+        val languageShelves = LanguageRecommendations.loadShelves(languages, includeIndiaTrending)
+        if (!isCurrentHomeLoad(identity, generation)) return
+        val latest = (_home.value as? UiState.Success)?.data ?: return
+        _home.value = UiState.Success(HomeFeedPolicy.insertLanguageShelves(latest, languageShelves))
+    }
 
     /** Call when the home tab becomes visible. */
     fun onHomeShown() {
@@ -1905,16 +1961,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _home.value = UiState.Loading
         homeContinuation = null
         homeSeenTitles.clear()
+        loadedHomeSupplements.clear()
         // A new listener, or a retry: start from the whole feed again.
         clearHomeChip()
         _homeLoadingMore.value = false
         _homeRecentlyPlayedLoading.value = _signedIn.value
-        // The core feed plus one browse per supplement. Recently played is left
+        val filterConfig = AppSettings.homeFeedFilterConfig()
+        val preferredLanguages = AppSettings.preferredLanguages.value
+        val includeIndiaTrending = AppSettings.indiaTrendingInPreferredLanguages.value
+        val supplementBrowseIds = YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.filter {
+            HomeFeedPolicy.shouldFetchSupplementBrowseId(it, filterConfig)
+        }
+        // The core feed plus each enabled supplement. Recently played is left
         // out: it has its own skeleton at the head of the page rather than the
         // one at the tail.
-        _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
+        _homePendingShelves.value = 1 + supplementBrowseIds.size
         loadTopPicks(identity, rebuild = false)
         viewModelScope.launch {
+            if (preferredLanguages.isNotEmpty()) {
+                launch {
+                    val languageShelves = LanguageRecommendations.loadShelves(
+                        preferredLanguages,
+                        includeIndiaTrending,
+                    )
+                    if (languageShelves.isEmpty() || !isCurrentHomeLoad(identity, generation)) return@launch
+                    withTimeoutOrNull(15_000L) { _home.first { it !is UiState.Loading } }
+                    if (!isCurrentHomeLoad(identity, generation)) return@launch
+                    val current = (_home.value as? UiState.Success)?.data ?: return@launch
+                    _home.value = UiState.Success(HomeFeedPolicy.insertLanguageShelves(current, languageShelves))
+                }
+            }
             launch {
                 try {
                     YtMusicRepository.home()
@@ -1947,10 +2023,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                 }
             }
-            YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
+            supplementBrowseIds.forEach { browseId ->
                 launch {
                     try {
                         YtMusicRepository.homeSupplement(browseId).onSuccess { shelves ->
+                            loadedHomeSupplements.add(browseId)
                             if (isCurrentHomeLoad(identity, generation)) publishHomeShelves(shelves)
                         }
                     } finally {
@@ -2058,12 +2135,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** This app's own Replay chart for the month — Top Picks' second opinion, and all it has signed out. */
     private suspend fun localTaste(): TopPicks.LocalTaste {
+        val languageHints = MusicLanguage.moodHints(AppSettings.preferredLanguages.value)
         val month = runCatching { ListeningStats.summary(ReplayPeriod.THIS_MONTH) }.getOrNull()
-            ?: return TopPicks.LocalTaste()
+        if (month == null) {
+            return if (languageHints.isEmpty()) TopPicks.LocalTaste()
+            else TopPicks.LocalTaste(genres = languageHints)
+        }
         return TopPicks.LocalTaste(
             artists = month.artists.take(10).map { ArtistRef(name = it.title, browseId = it.browseId) },
             songs = month.songs.take(5).map { it.song },
-            genres = month.genres.take(3).map { it.title },
+            genres = (month.genres.take(3).map { it.title } + languageHints).distinct(),
             artistPlays = month.artists.mapNotNull { entry ->
                 entry.browseId?.let { it to entry.plays }
             }.toMap(),
@@ -2102,6 +2183,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Refreshes the core feed without blanking the current Play page first. */
     private suspend fun refreshHome(identity: String?) = coroutineScope {
         val recent = if (_signedIn.value) async { YtMusicRepository.homeRecentlyPlayed() } else null
+        val preferredLanguages = AppSettings.preferredLanguages.value
+        val includeIndiaTrending = AppSettings.indiaTrendingInPreferredLanguages.value
+        if (preferredLanguages.isNotEmpty()) LanguageRecommendations.clearCache()
+        val languageJob = if (preferredLanguages.isNotEmpty()) {
+            async { LanguageRecommendations.loadShelves(preferredLanguages, includeIndiaTrending) }
+        } else {
+            null
+        }
         // Top Picks keeps to its hour; a pull refreshes the feed, not the
         // picks, unless the hour has already turned over.
         if (topPicksJob?.isActive != true) loadTopPicks(identity, rebuild = false)
@@ -2116,6 +2205,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         recent?.await()?.onSuccess { shelf ->
             if (identity == listenerKey()) shelf?.let { publishHomeShelves(listOf(it), prepend = true) }
+        }
+        languageJob?.await()?.let { languageShelves ->
+            if (identity == listenerKey() && languageShelves.isNotEmpty()) {
+                val current = (_home.value as? UiState.Success)?.data ?: return@let
+                _home.value = UiState.Success(HomeFeedPolicy.insertLanguageShelves(current, languageShelves))
+            }
         }
     }
 

@@ -1,6 +1,8 @@
 package com.music.bitchord.data.settings
 
 import com.music.bitchord.data.model.HomeLayout
+import com.music.bitchord.data.HomeFeedFilterConfig
+import com.music.bitchord.data.MusicLanguage
 import com.music.bitchord.data.webdav.update
 import com.music.bitchord.ui.components.VideoThumbnails
 import com.music.bitchord.ui.haptics.HapticsSettings
@@ -582,6 +584,21 @@ object AppSettings {
 
     /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
     val hideHomeVideos = MutableStateFlow(false)
+
+    /** Calm Home mode: hides videos, generic charts/trending, new releases, and moods. */
+    val zenMode = MutableStateFlow(false)
+
+    /** Generic unpersonalized Trending/Charts shelves on Home. */
+    val hideHomeTrending = MutableStateFlow(false)
+
+    /** Generic unpersonalized New releases / Albums & singles shelves on Home. */
+    val hideHomeNewReleases = MutableStateFlow(false)
+
+    /** Preferred languages used for Home recommendations and India Trending shelves. */
+    val preferredLanguages = MutableStateFlow<List<MusicLanguage>>(emptyList())
+
+    /** Show India Trending filtered to [preferredLanguages] instead of global charts. */
+    val indiaTrendingInPreferredLanguages = MutableStateFlow(true)
 
     /** Home's Top Picks for You shelf. */
     val hideTopPicks = MutableStateFlow(false)
@@ -1296,6 +1313,11 @@ object AppSettings {
         preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
+        zenMode.value = prefs.getBoolean(KEY_ZEN_MODE, false)
+        hideHomeTrending.value = prefs.getBoolean(KEY_HIDE_HOME_TRENDING, false)
+        hideHomeNewReleases.value = prefs.getBoolean(KEY_HIDE_HOME_NEW_RELEASES, false)
+        preferredLanguages.value = MusicLanguage.parseCsv(prefs.getString(KEY_PREFERRED_LANGUAGES, "").orEmpty())
+        indiaTrendingInPreferredLanguages.value = prefs.getBoolean(KEY_INDIA_LANGUAGE_TRENDING, true)
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
         homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
         karaokeFeature.value = prefs.getBoolean(KEY_KARAOKE_FEATURE, false)
@@ -1844,6 +1866,48 @@ object AppSettings {
         hideHomeVideos.value = value
         prefs.edit().putBoolean(KEY_HIDE_HOME_VIDEOS, value).apply()
     }
+
+    fun setZenMode(value: Boolean) {
+        zenMode.value = value
+        prefs.edit().putBoolean(KEY_ZEN_MODE, value).apply()
+    }
+
+    fun setHideHomeTrending(value: Boolean) {
+        hideHomeTrending.value = value
+        prefs.edit().putBoolean(KEY_HIDE_HOME_TRENDING, value).apply()
+    }
+
+    fun setHideHomeNewReleases(value: Boolean) {
+        hideHomeNewReleases.value = value
+        prefs.edit().putBoolean(KEY_HIDE_HOME_NEW_RELEASES, value).apply()
+    }
+
+    fun setPreferredLanguages(languages: List<MusicLanguage>) {
+        val normalized = languages.distinct()
+        preferredLanguages.value = normalized
+        prefs.edit().putString(KEY_PREFERRED_LANGUAGES, MusicLanguage.toCsv(normalized)).apply()
+    }
+
+    fun togglePreferredLanguage(language: MusicLanguage) {
+        val current = preferredLanguages.value
+        val updated = if (language in current) current - language else current + language
+        setPreferredLanguages(updated)
+    }
+
+    fun setIndiaTrendingInPreferredLanguages(value: Boolean) {
+        indiaTrendingInPreferredLanguages.value = value
+        prefs.edit().putBoolean(KEY_INDIA_LANGUAGE_TRENDING, value).apply()
+    }
+
+    fun homeFeedFilterConfig(): HomeFeedFilterConfig = HomeFeedFilterConfig(
+        zenMode = zenMode.value,
+        hideRecents = hideRecents.value,
+        hideHomeVideos = hideHomeVideos.value,
+        hideHomeTrending = hideHomeTrending.value,
+        hideHomeNewReleases = hideHomeNewReleases.value,
+        replaceRawTrendingWithLanguageTrending =
+            preferredLanguages.value.isNotEmpty() && indiaTrendingInPreferredLanguages.value,
+    )
 
     fun setKaraokeFeature(value: Boolean) {
         karaokeFeature.value = value
@@ -2778,6 +2842,11 @@ object AppSettings {
     private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_HIDE_RECENTS = "hide_recents"
     private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
+    private const val KEY_ZEN_MODE = "content_zen_mode"
+    private const val KEY_HIDE_HOME_TRENDING = "content_hide_home_trending"
+    private const val KEY_HIDE_HOME_NEW_RELEASES = "content_hide_home_new_releases"
+    private const val KEY_PREFERRED_LANGUAGES = "content_preferred_languages"
+    private const val KEY_INDIA_LANGUAGE_TRENDING = "content_india_language_trending"
     private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
     private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
     private const val KEY_KARAOKE_FEATURE = "karaoke_feature"

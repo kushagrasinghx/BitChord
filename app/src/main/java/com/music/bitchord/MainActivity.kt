@@ -141,6 +141,8 @@ import com.music.bitchord.data.listentogether.JamInviteLink
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.partyQueueIndexOf
 import com.music.bitchord.data.NerdStats
+import com.music.bitchord.data.HomeFeedFilterConfig
+import com.music.bitchord.data.HomeFeedPolicy
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
@@ -157,7 +159,6 @@ import com.music.bitchord.data.model.usesDeviceLikes
 import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.model.UiState
-import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.EntityType
 import com.music.bitchord.data.model.SearchHistoryEntity
@@ -917,15 +918,36 @@ private fun BitChordApp(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val zenMode by AppSettings.zenMode.collectAsStateWithLifecycle()
+    val hideHomeTrending by AppSettings.hideHomeTrending.collectAsStateWithLifecycle()
+    val hideHomeNewReleases by AppSettings.hideHomeNewReleases.collectAsStateWithLifecycle()
+    val preferredLanguages by AppSettings.preferredLanguages.collectAsStateWithLifecycle()
+    val indiaTrendingInPreferredLanguages by AppSettings.indiaTrendingInPreferredLanguages.collectAsStateWithLifecycle()
     val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
+    val homeFilterConfig = remember(
+        zenMode,
+        hideRecents,
+        hideHomeVideos,
+        hideHomeTrending,
+        hideHomeNewReleases,
+        preferredLanguages,
+        indiaTrendingInPreferredLanguages,
+    ) {
+        HomeFeedFilterConfig(
+            zenMode = zenMode,
+            hideRecents = hideRecents,
+            hideHomeVideos = hideHomeVideos,
+            hideHomeTrending = hideHomeTrending,
+            hideHomeNewReleases = hideHomeNewReleases,
+            replaceRawTrendingWithLanguageTrending =
+                preferredLanguages.isNotEmpty() && indiaTrendingInPreferredLanguages,
+        )
+    }
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
+    val visibleHomeState = remember(homeState, homeFilterConfig) {
         val loaded = homeState as? UiState.Success
-        if (loaded != null && (hideHomeVideos || hideRecents)) {
-            var shelves = loaded.data
-            if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
-            if (hideHomeVideos) shelves = shelves.withoutVideos()
-            UiState.Success(shelves)
+        if (loaded != null) {
+            UiState.Success(HomeFeedPolicy.filterShelves(loaded.data, homeFilterConfig))
         } else {
             homeState
         }
@@ -940,10 +962,16 @@ private fun BitChordApp(
     }
     val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
     val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
-    // A chip's feed goes through the same video filter as the whole one.
-    val visibleHomeChipFeed = remember(homeChipFeed, hideHomeVideos) {
+    // A chip's feed goes through the same content filter as the whole one.
+    val visibleHomeChipFeed = remember(homeChipFeed, homeFilterConfig) {
         val loaded = homeChipFeed as? UiState.Success
-        if (loaded != null && hideHomeVideos) UiState.Success(loaded.data.withoutVideos()) else homeChipFeed
+        if (loaded != null) {
+            UiState.Success(
+                HomeFeedPolicy.filterShelves(loaded.data, homeFilterConfig.copy(hideRecents = false)),
+            )
+        } else {
+            homeChipFeed
+        }
     }
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
@@ -3690,7 +3718,7 @@ private fun BitChordApp(
                                     listenerName = account?.name,
                                     // Neither shelf is drawn without its callback.
                                     onTopPickClick = openTopPick.takeUnless { hideTopPicks },
-                                    onMoodClick = playMood.takeUnless { hideHomeMoods },
+                                    onMoodClick = playMood.takeUnless { hideHomeMoods || zenMode },
                                     onMoodsShowAll = { navigator.push(AppRoute.Moods) },
                                     // Nothing on Home is seen while the greeting covers it.
                                     artworkMotion = artworkMotion,
@@ -5926,7 +5954,7 @@ private fun BitChordApp(
             HomeLayoutEditorHost(
                 state = visibleHomeState,
                 includeTopPicks = !hideTopPicks,
-                includeMoods = !hideHomeMoods,
+                includeMoods = !(hideHomeMoods || zenMode),
                 hazeState = hazeState,
                 onDismiss = { showHomeLayoutEditor = false },
             )

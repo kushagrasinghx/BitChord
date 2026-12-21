@@ -432,7 +432,11 @@ object TopPicks {
         TopPick(
             kind = TopPickKind.MOOD,
             mood = moodFor(now, random),
-            hints = (local.genres.map { it.lowercase(Locale.ROOT) } + regionHints()).distinct(),
+            hints = if (local.genres.isNotEmpty()) {
+                local.genres.map { it.lowercase(Locale.ROOT) }.distinct()
+            } else {
+                regionHints()
+            },
         )
 
     private fun andSimilar(artist: ArtistCard, photos: Map<String, String>): TopPick? {

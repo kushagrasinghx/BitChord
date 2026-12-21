@@ -21,6 +21,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -84,6 +86,7 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
+import com.music.bitchord.data.MusicLanguage
 import com.music.bitchord.data.lyrics.translationLanguageName
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -325,6 +328,11 @@ fun SettingsScreen(
     val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val zenMode by AppSettings.zenMode.collectAsStateWithLifecycle()
+    val hideHomeTrending by AppSettings.hideHomeTrending.collectAsStateWithLifecycle()
+    val hideHomeNewReleases by AppSettings.hideHomeNewReleases.collectAsStateWithLifecycle()
+    val preferredLanguages by AppSettings.preferredLanguages.collectAsStateWithLifecycle()
+    val indiaTrendingInPreferredLanguages by AppSettings.indiaTrendingInPreferredLanguages.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
     val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
@@ -1102,6 +1110,63 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
+            val zenModeTitle = stringResource(R.string.zen_mode)
+            row(zenModeTitle, "zen", "calm", "minimal", "clean", "focus", "home", "feed") {
+                SettingsRow(
+                    icon = SfIcons.AutoAwesome,
+                    title = zenModeTitle,
+                    subtitle = stringResource(R.string.zen_mode_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = zenMode,
+                            onCheckedChange = AppSettings::setZenMode,
+                        )
+                    },
+                    onClick = { AppSettings.setZenMode(!zenMode) },
+                )
+            }
+            val preferredLanguagesTitle = stringResource(R.string.preferred_music_languages)
+            row(preferredLanguagesTitle, "language", "hindi", "tamil", "telugu", "malayalam", "kannada", "punjabi", "bengali", "marathi", "english", "india") {
+                Column(Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        icon = SfIcons.Language,
+                        title = preferredLanguagesTitle,
+                        subtitle = if (preferredLanguages.isEmpty()) {
+                            stringResource(R.string.preferred_music_languages_empty)
+                        } else {
+                            stringResource(
+                                R.string.preferred_music_languages_selected,
+                                preferredLanguages.joinToString(", ") { it.label },
+                            )
+                        },
+                    )
+                    PreferredLanguagesPicker(
+                        selected = preferredLanguages,
+                        onToggle = AppSettings::togglePreferredLanguage,
+                    )
+                }
+            }
+            val indiaTrendingTitle = stringResource(R.string.india_trending_preferred_languages)
+            row(indiaTrendingTitle, "india", "trending", "charts", "hindi", "tamil", "telugu", "regional") {
+                SettingsRow(
+                    icon = SfIcons.Tune,
+                    title = indiaTrendingTitle,
+                    subtitle = stringResource(R.string.india_trending_preferred_languages_subtitle),
+                    enabled = preferredLanguages.isNotEmpty(),
+                    trailing = {
+                        IosSwitch(
+                            checked = indiaTrendingInPreferredLanguages,
+                            onCheckedChange = AppSettings::setIndiaTrendingInPreferredLanguages,
+                            enabled = preferredLanguages.isNotEmpty(),
+                        )
+                    },
+                    onClick = {
+                        if (preferredLanguages.isNotEmpty()) {
+                            AppSettings.setIndiaTrendingInPreferredLanguages(!indiaTrendingInPreferredLanguages)
+                        }
+                    },
+                )
+            }
             val customizeHomeTitle = stringResource(R.string.customize_home)
             row(customizeHomeTitle, "home", "feed", "sections", "reorder", "layout") {
                 SettingsRow(
@@ -1168,6 +1233,36 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setHideHomeVideos(!hideHomeVideos) },
+                )
+            }
+            val hideHomeTrendingTitle = stringResource(R.string.hide_home_trending)
+            row(hideHomeTrendingTitle, "trending", "charts", "feed", "home") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = hideHomeTrendingTitle,
+                    subtitle = stringResource(R.string.hide_home_trending_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = hideHomeTrending,
+                            onCheckedChange = AppSettings::setHideHomeTrending,
+                        )
+                    },
+                    onClick = { AppSettings.setHideHomeTrending(!hideHomeTrending) },
+                )
+            }
+            val hideHomeNewReleasesTitle = stringResource(R.string.hide_home_new_releases)
+            row(hideHomeNewReleasesTitle, "new releases", "albums", "singles", "feed", "home") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = hideHomeNewReleasesTitle,
+                    subtitle = stringResource(R.string.hide_home_new_releases_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = hideHomeNewReleases,
+                            onCheckedChange = AppSettings::setHideHomeNewReleases,
+                        )
+                    },
+                    onClick = { AppSettings.setHideHomeNewReleases(!hideHomeNewReleases) },
                 )
             }
             val hideTopPicksTitle = stringResource(R.string.hide_top_picks)
@@ -3045,6 +3140,44 @@ internal fun Badge(text: String) {
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PreferredLanguagesPicker(
+    selected: List<MusicLanguage>,
+    onToggle: (MusicLanguage) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = ROW_INSET + ICON_SIZE + ICON_GAP, end = ROW_INSET, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MusicLanguage.entries.forEach { language ->
+            val active = language in selected
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    )
+                    .clickable { onToggle(language) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = language.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 @Composable

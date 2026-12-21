@@ -71,6 +71,47 @@ class DownloadStoreTest {
         assertEquals(1_725_000_123L, modified)
     }
 
+    @Test
+    fun `media store downloads take their dates from the media store`() {
+        // A content:// download has no file time to read. Without the store's
+        // own times, "Date modified" saw no dates and fell back to title order.
+        val (added, modified) = resolvedDownloadDates(
+            persistedAddedSeconds = null,
+            fileModifiedMillis = null,
+            storeAddedSeconds = 1_710_000_000,
+            storeModifiedSeconds = 1_720_000_000,
+        )
+
+        assertEquals(1_710_000_000L, added)
+        assertEquals(1_720_000_000L, modified)
+    }
+
+    @Test
+    fun `recorded creation time still wins over the media store's`() {
+        val (added, modified) = resolvedDownloadDates(
+            persistedAddedSeconds = 1_700_000_000,
+            fileModifiedMillis = null,
+            storeAddedSeconds = 1_710_000_000,
+            storeModifiedSeconds = 1_720_000_000,
+        )
+
+        assertEquals(1_700_000_000L, added)
+        assertEquals(1_720_000_000L, modified)
+    }
+
+    @Test
+    fun `empty media store columns stay unknown`() {
+        val (added, modified) = resolvedDownloadDates(
+            persistedAddedSeconds = null,
+            fileModifiedMillis = null,
+            storeAddedSeconds = 0,
+            storeModifiedSeconds = null,
+        )
+
+        assertNull(added)
+        assertNull(modified)
+    }
+
     // ---- What Android will store -------------------------------------------
 
     @Test

@@ -913,15 +913,8 @@ object Downloads {
             if (!seenUris.add(meta.uri)) continue
             val uri = meta.uri.toUri()
             if (DownloadStore.exists(context, uri)) {
-                val fileModifiedMillis = uri.takeIf { it.scheme == "file" }
-                    ?.path
-                    ?.let(::File)
-                    ?.lastModified()
-                    ?.takeIf { it > 0 }
-                val (dateAddedSeconds, dateModifiedSeconds) = resolvedDownloadDates(
-                    persistedAddedSeconds = meta.dateAddedSeconds,
-                    fileModifiedMillis = fileModifiedMillis,
-                )
+                val (dateAddedSeconds, dateModifiedSeconds) =
+                    downloadDates(context, uri, meta.dateAddedSeconds)
                 if (meta.dateAddedSeconds == null && dateAddedSeconds != null) {
                     migratedAddedByUri[meta.uri] = dateAddedSeconds
                 }
@@ -1000,15 +993,8 @@ object Downloads {
                 }
 
                 val meta = metadata[videoId] ?: metadataByUri[uriString] ?: return@mapNotNull null
-                val fileModifiedMillis = uri.takeIf { it.scheme == "file" }
-                    ?.path
-                    ?.let(::File)
-                    ?.lastModified()
-                    ?.takeIf { it > 0 }
-                val (dateAddedSeconds, dateModifiedSeconds) = resolvedDownloadDates(
-                    persistedAddedSeconds = meta.dateAddedSeconds,
-                    fileModifiedMillis = fileModifiedMillis,
-                )
+                val (dateAddedSeconds, dateModifiedSeconds) =
+                    downloadDates(context, uri, meta.dateAddedSeconds)
                 Song(
                     videoId = videoId,
                     title = meta.title,
@@ -1935,9 +1921,38 @@ internal data class SavedSongMetadata(
 internal fun resolvedDownloadDates(
     persistedAddedSeconds: Long?,
     fileModifiedMillis: Long?,
+    storeAddedSeconds: Long? = null,
+    storeModifiedSeconds: Long? = null,
 ): Pair<Long?, Long?> {
     val modifiedSeconds = fileModifiedMillis?.takeIf { it > 0 }?.div(1_000)
-    return (persistedAddedSeconds ?: modifiedSeconds) to modifiedSeconds
+        ?: storeModifiedSeconds?.takeIf { it > 0 }
+    val addedSeconds = persistedAddedSeconds
+        ?: storeAddedSeconds?.takeIf { it > 0 }
+        ?: modifiedSeconds
+    return addedSeconds to modifiedSeconds
+}
+
+/**
+ * The added and modified times the Downloads folder sorts by, in seconds.
+ *
+ * A `file://` download carries its own modified time. A download saved through
+ * the media store (every one on API 29+) has no path to read, so its times come
+ * from that index instead; without them "Date modified" saw no dates at all and
+ * fell back to title order, and a download predating the recorded creation time
+ * had no "Date added" either.
+ */
+private fun downloadDates(context: Context, uri: Uri, persistedAddedSeconds: Long?): Pair<Long?, Long?> {
+    val fileModifiedMillis = uri.takeIf { it.scheme == "file" }
+        ?.path
+        ?.let(::File)
+        ?.lastModified()
+        ?.takeIf { it > 0 }
+    val (storeAdded, storeModified) = if (fileModifiedMillis == null) {
+        DownloadStore.mediaStoreDates(context, uri)
+    } else {
+        null to null
+    }
+    return resolvedDownloadDates(persistedAddedSeconds, fileModifiedMillis, storeAdded, storeModified)
 }
 
 /** Premium source labels used in BitChord's Downloads list. */

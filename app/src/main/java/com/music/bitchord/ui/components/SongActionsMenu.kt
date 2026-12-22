@@ -121,6 +121,8 @@ fun SongActionsMenu(
     onToggleLike: () -> Unit,
     onToggleDislike: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    /** Overrides whether "Add to playlist" is shown; defaults to account/offline eligibility. */
+    canAddToPlaylist: Boolean? = null,
     onOpenAlbum: (String) -> Unit,
     /**
      * Every credited artist whose own page can be opened, in byline order —
@@ -312,9 +314,10 @@ fun SongActionsMenu(
         // playlist's answer there, not YouTube's, and neither needs an account.
         // Remove stands without an account too: a playlist imported onto
         // this device is the user's to edit while signed out.
-        if (canRate || onRemoveFromPlaylist != null) {
+        val showAddToPlaylist = canAddToPlaylist ?: canRate
+        if (showAddToPlaylist || onRemoveFromPlaylist != null) {
             if (startsGroup()) IosMenuSeparator()
-            if (canRate) {
+            if (showAddToPlaylist) {
                 ActionRow(
                     icon = SfIcons.AddToPlaylist,
                     label = stringResource(R.string.add_to_playlist),

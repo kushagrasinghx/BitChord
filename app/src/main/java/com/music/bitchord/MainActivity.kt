@@ -1111,15 +1111,54 @@ private fun BitChordApp(
     }
     // Playlists imported without (or instead of) a YouTube Music account live
     // in the app's own store, and sit on the same shelf as the downloaded ones.
+    val customThumbnails by com.music.bitchord.data.CustomPlaylistThumbnails.thumbnails.collectAsStateWithLifecycle()
+    var thumbnailSheetTarget by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
     val localPlaylists by com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
     val localPlaylistItems = localPlaylists.map { playlist ->
         ShelfItem(
             title = playlist.title,
             subtitle = stringResource(R.string.local_playlist_subtitle, playlist.songs.size),
-            thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+            thumbnailUrl = customThumbnails[playlist.browseId]
+                ?: playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
             videoId = null,
             browseId = playlist.browseId,
         )
+    }
+    val effectiveLibraryState = remember(libraryState, customThumbnails) {
+        if (customThumbnails.isEmpty() || libraryState !is UiState.Success) {
+            libraryState
+        } else {
+            val data = (libraryState as UiState.Success<com.music.bitchord.data.model.LibraryPage>).data
+            UiState.Success(
+                data.copy(
+                    shelves = data.shelves.map { shelf ->
+                        shelf.copy(
+                            items = shelf.items.map { item ->
+                                val custom = item.browseId?.let { customThumbnails[it] }
+                                if (custom != null) item.copy(thumbnailUrl = custom) else item
+                            },
+                        )
+                    },
+                ),
+            )
+        }
+    }
+    val libraryArtworkPool = remember(libraryState, localPlaylists, offlinePlaylists) {
+        buildList {
+            (libraryState as? UiState.Success)?.data?.let { lib ->
+                lib.shelves.forEach { shelf ->
+                    shelf.items.forEach { it.thumbnailUrl?.let(::add) }
+                }
+                lib.librarySongs.forEach { it.thumbnailUrl?.let(::add) }
+                lib.likedSongs.forEach { it.thumbnailUrl?.let(::add) }
+            }
+            localPlaylists.forEach { pl ->
+                pl.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl?.let(::add)
+            }
+            offlinePlaylists.forEach { pl ->
+                pl.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl?.let(::add)
+            }
+        }.distinct().take(60)
     }
     // What a browse id is recorded under in Downloads.collections, when it names
     // a release downloaded whole — see BrowseTarget.downloadId. A downloaded
@@ -3197,8 +3236,16 @@ private fun BitChordApp(
                                 )
                             } else if (pageRoute is AppRoute.LibraryShowAll) {
                                 pageRoute.shelf.let { shelf ->
+                                    val displayShelf = remember(shelf, customThumbnails) {
+                                        if (customThumbnails.isEmpty()) shelf else shelf.copy(
+                                            items = shelf.items.map { item ->
+                                                val custom = item.browseId?.let { customThumbnails[it] }
+                                                if (custom != null) item.copy(thumbnailUrl = custom) else item
+                                            },
+                                        )
+                                    }
                                     LibraryGridPage(
-                                        shelf = shelf,
+                                        shelf = displayShelf,
                                         gridState = libraryShowAllGridState,
                                         onItemClick = onLibraryItemClick,
                                         onItemLongPress = onBrowseLongPress,
@@ -3608,6 +3655,7 @@ private fun BitChordApp(
                                     },
                                     songSort = songSort,
                                     folder = folder,
+                                    extraArtworkUrls = libraryArtworkPool,
                                     contentPadding = listPadding,
                                     reorder = if (reordering != null) {
                                         { palette ->
@@ -3963,7 +4011,7 @@ private fun BitChordApp(
                                 )
                                 else -> LibraryScreen(
                                     signedIn = signedIn,
-                                    state = libraryState,
+                                    state = effectiveLibraryState,
                                     listState = libraryListState,
                                     onShelfItemClick = onLibraryItemClick,
                                     // Every shelf here has a menu behind it now — the account's
@@ -4822,12 +4870,13 @@ private fun BitChordApp(
                         controller?.seekToNextMediaItem()
                     }
                 },
+                canAddToPlaylist = true,
                 onAddToPlaylist = {
                     songActions = null
                     if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
                         offlinePlaylistTarget = song
                     } else {
-                        viewModel.loadPlaylists()
+                        if (signedIn) viewModel.loadPlaylists()
                         playlistTarget = song
                     }
                 },
@@ -5352,34 +5401,84 @@ private fun BitChordApp(
                 playlistTarget = null
                 creatingPlaylist = false
             }
+            val combinedPlaylists = remember(playlists, localPlaylists, customThumbnails, signedIn) {
+                val remote = if (signedIn) {
+                    playlists.map { p ->
+                        val custom = customThumbnails[p.browseId]
+                        if (custom != null) p.copy(thumbnailUrl = custom) else p
+                    }
+                } else {
+                    emptyList()
+                }
+                val local = localPlaylists.map { p ->
+                    UserPlaylist(
+                        playlistId = p.browseId,
+                        title = p.title,
+                        subtitle = context.resources.getQuantityString(
+                            R.plurals.song_count_plural,
+                            p.songs.size,
+                            p.songs.size,
+                        ),
+                        thumbnailUrl = customThumbnails[p.browseId]
+                            ?: p.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    )
+                }
+                remote + local
+            }
+            val notifyResult: (Int, Int, Int) -> Unit = { added, alreadyThere, failed ->
+                showQueueNotice(
+                    when {
+                        added > 1 -> context.resources.getQuantityString(
+                            R.plurals.added_to_playlists_notice, added, added,
+                        )
+                        added == 1 -> context.getString(R.string.song_added_to_playlist)
+                        alreadyThere > 0 && failed == 0 ->
+                            context.getString(R.string.song_already_in_playlist)
+                        else -> context.getString(R.string.failed)
+                    },
+                )
+            }
             PlaylistPickerSheet(
-                playlists = playlists,
-                loading = playlistsLoading,
+                playlists = combinedPlaylists,
+                loading = signedIn && playlistsLoading,
                 song = target,
                 startCreating = target == null,
+                offline = !signedIn,
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->
-                        viewModel.addToPlaylists(picked, song) { added, alreadyThere, failed ->
-                            // One line for the whole batch, saying the outcome
-                            // that matters most: what went in, else that it was
-                            // all there already, else that it didn't work.
-                            showQueueNotice(
-                                when {
-                                    added > 1 -> context.resources.getQuantityString(
-                                        R.plurals.added_to_playlists_notice, added, added,
-                                    )
-                                    added == 1 -> context.getString(R.string.song_added_to_playlist)
-                                    alreadyThere > 0 && failed == 0 ->
-                                        context.getString(R.string.song_already_in_playlist)
-                                    else -> context.getString(R.string.failed)
-                                },
-                            )
+                        val (localPicked, remotePicked) = picked.partition { it.playlistId.startsWith("local:playlist:") }
+                        var localAdded = 0
+                        var localAlready = 0
+                        localPicked.forEach { p ->
+                            if (com.music.bitchord.data.spotify.LocalPlaylistStore.addSong(p.playlistId, song)) {
+                                localAdded++
+                            } else {
+                                localAlready++
+                            }
+                            if (detail?.browseId == p.playlistId) {
+                                viewModel.reloadLocalDetail(p.playlistId)
+                            }
+                        }
+                        if (remotePicked.isNotEmpty()) {
+                            viewModel.addToPlaylists(remotePicked, song) { added, alreadyThere, failed ->
+                                notifyResult(added + localAdded, alreadyThere + localAlready, failed)
+                            }
+                        } else {
+                            notifyResult(localAdded, localAlready, 0)
                         }
                     }
                 },
                 onCreate = { title, privacy ->
-                    viewModel.createPlaylist(title, privacy, target)
+                    if (signedIn) {
+                        viewModel.createPlaylist(title, privacy, target)
+                    } else {
+                        com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(
+                            title.trim().ifBlank { context.getString(R.string.new_playlist) },
+                            listOfNotNull(target),
+                        )
+                        if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                    }
                 },
             )
         }
@@ -5423,7 +5522,7 @@ private fun BitChordApp(
                 offlinePlaylistTarget = null
                 creatingOfflinePlaylist = false
             }
-            val choices = remember(offlinePlaylists) {
+            val choices = remember(offlinePlaylists, customThumbnails) {
                 offlinePlaylists.map { playlist ->
                     UserPlaylist(
                         playlistId = playlist.id,
@@ -5433,8 +5532,9 @@ private fun BitChordApp(
                             playlist.songs.size,
                             playlist.songs.size,
                         ),
-                        thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
-                            .takeUnless { playlist.isLiked },
+                        thumbnailUrl = customThumbnails[playlist.browseId]
+                            ?: playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                                .takeUnless { playlist.isLiked },
                     )
                 }
             }
@@ -5553,9 +5653,11 @@ private fun BitChordApp(
             // A playlist imported onto this device (signed out, or YouTube
             // refused it) is the user's to rename and delete as well.
             val importEditable = localPlaylists.firstOrNull { it.browseId == target.browseId }
+            val customThumb = target.browseId?.let { customThumbnails[it] }
             BrowseActionsMenu(
                 // The live answer, not the one the target was built with.
                 target = target.copy(
+                    thumbnailUrl = customThumb ?: target.thumbnailUrl,
                     playlist = playlist ?: offlineEditable?.let {
                         UserPlaylist(playlistId = it.id, title = it.title, subtitle = "", thumbnailUrl = null)
                     } ?: importEditable?.let {
@@ -5732,12 +5834,35 @@ private fun BitChordApp(
                         com.music.bitchord.data.spotify.LocalPlaylistStore.deletePlaylist(p.browseId)
                     }
                 },
+                onChangeThumbnail = target.browseId
+                    ?.takeIf { target.type == BrowseType.PLAYLIST && !it.startsWith(LocalGroups.PREFIX) }
+                    ?.let { id ->
+                        {
+                            browseActions = null
+                            val knownSongs = when {
+                                detail?.browseId == id -> (detail.songs as? UiState.Success)?.data.orEmpty()
+                                target.songs.isNotEmpty() -> target.songs
+                                else -> localPlaylists.firstOrNull { it.browseId == id }?.songs
+                                    ?: OfflinePlaylists.get(id)?.songs.orEmpty()
+                            }
+                            thumbnailSheetTarget = id to knownSongs
+                        }
+                    },
                 onDeleteDownload = target.downloadId?.let { id ->
                     {
                         browseActions = null
                         scope.launch { Downloads.deleteCollection(context, id) }
                     }
                 },
+            )
+        }
+        thumbnailSheetTarget?.let { (browseId, sheetSongs) ->
+            com.music.bitchord.ui.components.PlaylistThumbnailSheet(
+                browseId = browseId,
+                songs = sheetSongs,
+                hasCustomThumbnail = customThumbnails[browseId] != null,
+                extraArtworkUrls = libraryArtworkPool,
+                onDismiss = { thumbnailSheetTarget = null },
             )
         }
         // In a recompose scope of its own, as the track menu's is.

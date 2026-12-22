@@ -104,18 +104,26 @@ object LocalPlaylistStore {
         persist(updated)
     }
 
-    /** Puts [song] at the end of the playlist at [browseId], unless it is there already. */
-    fun addSong(browseId: String, song: Song) {
-        val target = getPlaylist(browseId)?.id ?: return
+    /**
+     * Puts [song] at the end of the playlist at [browseId], unless it is there already.
+     * Returns true when [song] was newly added, false when skipped or missing.
+     */
+    fun addSong(browseId: String, song: Song): Boolean {
+        val target = getPlaylist(browseId)?.id ?: return false
+        var added = false
         val updated = _playlists.value.map { playlist ->
             if (playlist.id != target || playlist.songs.any { it.videoId == song.videoId }) {
                 playlist
             } else {
+                added = true
                 playlist.copy(songs = playlist.songs + song)
             }
         }
-        _playlists.value = updated
-        persist(updated)
+        if (added) {
+            _playlists.value = updated
+            persist(updated)
+        }
+        return added
     }
 
     fun getPlaylist(id: String): LocalPlaylist? {

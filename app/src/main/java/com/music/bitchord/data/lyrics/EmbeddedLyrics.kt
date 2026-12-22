@@ -144,7 +144,13 @@ object EmbeddedLyrics {
     private fun siblingLrc(context: Context, file: String?): String? {
         val lrcPath = siblingLrcPath(file) ?: return null
         val fromTree = LocalMediaRepository.treeFileUri(lrcPath)?.let { uri ->
-            runCatching { context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_TAG_BYTES) } }
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use {
+                    // A `.lrc` is text, not one of the containers [fromBytes]
+                    // sniffs, so the bytes are the lyrics as they stand.
+                    String(it.readAtMost(MAX_TAG_BYTES), Charsets.UTF_8)
+                }
+            }
                 .onFailure { Log.d(TAG, "no lyrics at $uri: ${it.message}") }
                 .getOrNull()
         }

@@ -4263,20 +4263,6 @@ class PlaybackService : MediaLibraryService() {
         return history + listOf(current) + user + context + autoplay
     }
 
-    private fun boundedMediaItem(song: Song, canonicalIndex: Int, cycleId: Long): MediaItem {
-        val entry = song.copy(
-            queueTier = QueueTier.CONTEXT,
-            queueEntryId = "window:${UUID.randomUUID()}",
-        )
-        return QueueShuffle.withQueueMetadata(
-            entry.toMediaItem(),
-            newEntryId = entry.queueEntryId,
-            newCanonicalIndex = canonicalIndex,
-            newTier = QueueTier.CONTEXT,
-            newContextCycleId = cycleId,
-        )
-    }
-
     private fun toggleAutoplayFromNotification() {
         val party = ListenTogether.state.value
         // A locked guest's toggle would flip their own saved AutoPlay and then be refused
@@ -7456,18 +7442,7 @@ class PlaybackService : MediaLibraryService() {
         }
         QueueShuffle.setCanonicalContext(canonicalMediaItems)
 
-        val items = projected.entries.map { entry ->
-            val canonicalIndex = entry.canonicalIndex
-            if (canonicalIndex == null) {
-                entry.song.toMediaItem()
-            } else {
-                boundedMediaItem(
-                    entry.song.copy(queueTier = QueueTier.CONTEXT),
-                    canonicalIndex,
-                    entry.cycleId ?: restoredWindow.cycleId,
-                )
-            }
-        }
+        val items = restoredBoundedItems(projected.entries, restoredWindow)
         if (items.size != projected.entries.size) return false
 
         boundedContextWindow = restoredWindow

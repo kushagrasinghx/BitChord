@@ -93,13 +93,19 @@ class MediaWidgetPill : AppWidgetProvider() {
             val discPx = resources.getDimensionPixelSize(R.dimen.widget_pill_art)
             val heightPx = resources.getDimensionPixelSize(R.dimen.widget_pill_height)
             for (id in ids) {
-                val widthPx = widthPx(context, manager, id)
+                val measuredWidthDp = widthDp(context, manager, id)
+                val widthPx = (measuredWidthDp * resources.displayMetrics.density)
+                    .roundToInt()
+                    .coerceIn(1, MAX_WIDTH_PX)
                 val cachedDisc = key?.let { MediaWidgetArt.peekCircle(it, discPx) }
                 val cachedBody = key?.let { MediaWidgetArt.peekPill(it, widthPx, heightPx) }
                 if (cachedDisc == null || cachedBody == null) {
                     // With what this widget last drew, not with nothing: a
                     // RemoteViews replaces the whole tree. See MediaWidget.render.
-                    manager.push(id, views(context, snapshot, cachedDisc ?: lastDisc, cachedBody ?: lastBody[id]))
+                    manager.push(
+                        id,
+                        views(context, snapshot, cachedDisc ?: lastDisc, cachedBody ?: lastBody[id], measuredWidthDp),
+                    )
                 }
                 val drawn = withTimeoutOrNull(RENDER_TIMEOUT_MS) {
                     val disc = cachedDisc ?: key?.let {
@@ -112,24 +118,22 @@ class MediaWidgetPill : AppWidgetProvider() {
                 // placeholder disc rather than the previous track's picture.
                 lastDisc = disc
                 lastBody[id] = body
-                manager.push(id, views(context, snapshot, disc, body))
+                manager.push(id, views(context, snapshot, disc, body, measuredWidthDp))
             }
         }
 
         /**
-         * The capsule's width in pixels: the widget's width for the orientation
-         * in force, as [MediaWidget.measure] reads it. The capsule is
-         * match_parent, so it is exactly this wide and the body bitmap lands
-         * 1:1 — its round ends stay round rather than being stretched.
+         * The widget's width in dp for the orientation in force, as
+         * [MediaWidget.measure] reads it. Drives both the blurred body bitmap
+         * size and the switch between the wide 4×1 and compact 3×1 layouts.
          */
-        private fun widthPx(context: Context, manager: AppWidgetManager, id: Int): Int {
+        private fun widthDp(context: Context, manager: AppWidgetManager, id: Int): Int {
             val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
             val landscape =
                 context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val widthDp = options?.getInt(
+            return options?.getInt(
                 if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
             )?.takeIf { it > 0 } ?: FALLBACK_WIDTH_DP
-            return (widthDp * context.resources.displayMetrics.density).roundToInt().coerceIn(1, MAX_WIDTH_PX)
         }
 
         private fun views(
@@ -137,8 +141,14 @@ class MediaWidgetPill : AppWidgetProvider() {
             snapshot: MediaWidgetSnapshot,
             disc: Bitmap?,
             body: Bitmap?,
+            widthDp: Int,
         ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_media_pill)
+            val layout = if (widthDp < WIDE_LAYOUT_MIN_DP) {
+                R.layout.widget_media_pill_compact
+            } else {
+                R.layout.widget_media_pill
+            }
+            val views = RemoteViews(context.packageName, layout)
             disc?.let { views.setImageViewBitmap(R.id.widget_art, it) }
             body?.let {
                 views.setImageViewBitmap(R.id.widget_pill_bg, it)
@@ -250,6 +260,13 @@ class MediaWidgetPill : AppWidgetProvider() {
 
         /** The body each instance currently shows. @see render */
         private val lastBody = ConcurrentHashMap<Int, Bitmap>()
+
+        /**
+         * Minimum width where the 4×1 layout's fixed chrome (89dp) and five
+         * 38dp buttons (190dp) fit without clipping Shuffle. Below this, the
+         * compact layout shares the row width evenly across all five buttons.
+         */
+        private const val WIDE_LAYOUT_MIN_DP = 290
 
         /** Four cells by the launcher's 70n − 30 arithmetic, for a host that hasn't said. */
         private const val FALLBACK_WIDTH_DP = 250

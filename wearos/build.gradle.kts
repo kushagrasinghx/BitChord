@@ -1,3 +1,6 @@
+import com.android.build.api.artifact.SingleArtifact
+import org.gradle.api.attributes.Attribute
+import org.gradle.api.attributes.Usage
 import java.util.Properties
 
 plugins {
@@ -140,6 +143,26 @@ kotlin {
 // the phone's updater — which only takes assets starting "BitChord-" — can never
 // pick a watch APK by mistake.
 base.archivesName.set("BitChordWear")
+
+// Expose each variant's APK directory via SingleArtifact.APK so :app bundles
+// the actual directory produced by AGP — IDE builds write to
+// build/intermediates/apk/ instead of build/outputs/apk/.
+val wearApkVariant = Attribute.of("com.music.bitchord.wearApkVariant", String::class.java)
+androidComponents.onVariants { variant ->
+    val type = variant.buildType ?: return@onVariants
+    if (type != "debug" && type != "release") return@onVariants
+    val cap = variant.name.replaceFirstChar { it.uppercase() }
+    val apkDir = variant.artifacts.get(SingleArtifact.APK)
+    configurations.create("wearApkElements$cap") {
+        isCanBeConsumed = true
+        isCanBeResolved = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "bitchord-wear-apk"))
+            attribute(wearApkVariant, variant.name)
+        }
+        outgoing.artifact(apkDir)
+    }
+}
 
 dependencies {
     implementation("androidx.wear.compose:compose-material3:1.6.2")

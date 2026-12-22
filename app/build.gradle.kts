@@ -1,6 +1,8 @@
 import java.util.Properties
 import java.security.MessageDigest
 import java.io.FileInputStream
+import org.gradle.api.attributes.Attribute
+import org.gradle.api.attributes.Usage
 
 plugins {
     id("com.android.application")
@@ -572,16 +574,25 @@ abstract class BundleWearApk : DefaultTask() {
     }
 }
 
+val wearApkVariant = Attribute.of("com.music.bitchord.wearApkVariant", String::class.java)
 if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findProject(":wearos") != null) {
     androidComponents.onVariants { variant ->
-        val flavor = variant.productFlavors.firstOrNull { it.first == "env" }?.second ?: return@onVariants
+        variant.productFlavors.firstOrNull { it.first == "env" }?.second ?: return@onVariants
         val type = variant.buildType ?: return@onVariants
         // The benchmark build has no watch counterpart.
         if (type != "debug" && type != "release") return@onVariants
         val cap = variant.name.replaceFirstChar { it.uppercase() }
+        val wearApkConfig = configurations.create("wearApk$cap") {
+            isCanBeConsumed = false
+            isCanBeResolved = true
+            attributes {
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "bitchord-wear-apk"))
+                attribute(wearApkVariant, variant.name)
+            }
+        }
+        dependencies.add(wearApkConfig.name, project(":wearos"))
         val bundle = tasks.register<BundleWearApk>("bundleWearApk$cap") {
-            dependsOn(":wearos:assemble$cap")
-            apks.from(rootProject.layout.projectDirectory.dir("wearos/build/outputs/apk/$flavor/$type"))
+            apks.from(wearApkConfig)
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleWearApk::outputDir)
     }

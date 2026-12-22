@@ -49,10 +49,13 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.security.interfaces.ECPublicKey
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -376,13 +379,38 @@ object LanConnect {
 
     // ---- Server ---------------------------------------------------------------------
 
+    private fun isPortAvailable(port: Int): Boolean = runCatching {
+        ServerSocket().use { socket ->
+            socket.reuseAddress = true
+            socket.bind(InetSocketAddress("0.0.0.0", port))
+        }
+    }.isSuccess
+
     private fun start() {
         if (server != null) return
         _enabled.value = true
         scope.launch {
-            val started = listOf(ConnectProtocol.DEFAULT_PORT, 0).firstNotNullOfOrNull { candidate ->
+            // Probe first so we don't hand an occupied port (e.g. prod BitChord
+            // running side-by-side) to Ktor CIO, whose async bind failure can
+            // otherwise tear down the caller's coroutine scope and crash the app.
+            val candidates = if (isPortAvailable(ConnectProtocol.DEFAULT_PORT)) {
+                listOf(ConnectProtocol.DEFAULT_PORT, 0)
+            } else {
+                Log.i(TAG, "port ${ConnectProtocol.DEFAULT_PORT} busy; falling back to ephemeral port")
+                listOf(0)
+            }
+            val started = candidates.firstNotNullOfOrNull { candidate ->
+                val engineJob = SupervisorJob()
+                val errorHandler = CoroutineExceptionHandler { _, e ->
+                    Log.w(TAG, "server error on port $candidate: ${e.message}")
+                }
                 runCatching {
-                    embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
+                    embeddedServer(
+                        CIO,
+                        port = candidate,
+                        host = "0.0.0.0",
+                        parentCoroutineContext = engineJob + Dispatchers.IO + errorHandler,
+                    ) {
                         install(WebSockets) {
                             pingPeriod = 10.seconds
                             timeout = 25.seconds
@@ -397,7 +425,10 @@ object LanConnect {
                             }
                         }
                     }.also { it.start(wait = false) }
-                }.onFailure { Log.w(TAG, "port $candidate: ${it.message}") }.getOrNull()
+                }.onFailure {
+                    engineJob.cancel()
+                    Log.w(TAG, "port $candidate: ${it.message}")
+                }.getOrNull()
             }
             if (started == null) {
                 _enabled.value = false

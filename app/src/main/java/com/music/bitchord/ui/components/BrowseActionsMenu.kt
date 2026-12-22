@@ -151,6 +151,8 @@ fun BrowseActionsMenu(
      */
     onRenameInSheet: (() -> Unit)? = null,
     startRenaming: Boolean = false,
+    /** Opens the custom playlist cover picker when non-null. */
+    onChangeThumbnail: (() -> Unit)? = null,
 ) {
     var renaming by remember { mutableStateOf(startRenaming) }
     var confirmingDelete by remember { mutableStateOf(false) }
@@ -269,6 +271,13 @@ fun BrowseActionsMenu(
                         renaming = true
                     }
                 }
+            }
+            onChangeThumbnail?.let {
+                ActionRow(
+                    icon = SfIcons.Album,
+                    label = "Change cover",
+                    onClick = it,
+                )
             }
             onReorder?.let {
                 ActionRow(SfIcons.Reorder, stringResource(R.string.reorder_songs), onClick = it)

@@ -13,7 +13,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import com.music.bitchord.data.CustomPlaylistThumbnails
+import com.music.bitchord.ui.components.PlaylistThumbnailSheet
 import com.music.bitchord.ui.components.liquidGlassRim
 import com.music.bitchord.ui.components.continuous
 import com.music.bitchord.ui.components.FadingText
@@ -56,7 +59,10 @@ import androidx.compose.material.icons.rounded.Check
 import com.music.bitchord.data.model.LibraryState
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Favorite
@@ -70,9 +76,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +101,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -122,6 +133,7 @@ import coil3.request.ImageRequest
 import coil3.request.transformations
 import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -369,6 +381,8 @@ fun DetailScreen(
      * the track list, over the same page colour, and handed the page's
      * [ArtworkPalette] so it reads as this page rather than a sheet over it.
      */
+    /** Extra album/song artwork URLs offered in the custom playlist cover picker. */
+    extraArtworkUrls: List<String> = emptyList(),
     reorder: (@Composable (ArtworkPalette) -> Unit)? = null,
 ) {
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
@@ -437,8 +451,24 @@ fun DetailScreen(
             if (signature != null) return@LaunchedEffect
         }
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    CustomPlaylistThumbnails.ensureInit(context)
+    val customThumbnails by CustomPlaylistThumbnails.thumbnails.collectAsStateWithLifecycle()
+    val customThumbnailUrl = if (page.type == BrowseType.PLAYLIST && folder == null) {
+        customThumbnails[page.browseId]
+    } else {
+        null
+    }
+    val effectivePage = if (customThumbnailUrl != null) {
+        page.copy(thumbnailUrl = customThumbnailUrl)
+    } else {
+        page
+    }
+    var showThumbnailSheet by remember { mutableStateOf(false) }
+    val navScope = rememberCoroutineScope()
+
     val palette = rememberArtworkPalette(
-        imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
+        imageUrl = appleArt?.heroUrl ?: effectivePage.thumbnailUrl,
         keyColors = if (disableArtistVideo) appleArt?.stillKeyColors else appleArt?.keyColors(),
     )
 
@@ -598,7 +628,7 @@ fun DetailScreen(
                     ArtistHeader(page = page, palette = palette, artHeight = artHeight, appleArt = appleArt, signature = signature)
                 } else {
                     ReleaseHeader(
-                        page = page,
+                        page = effectivePage,
                         palette = palette,
                         sleeveSize = sleeveSize,
                         fullBleed = fullBleedSleeve,
@@ -610,6 +640,11 @@ fun DetailScreen(
                         onArtistClick = onArtistClick.takeIf { folder == null },
                         onToggleLibrary = onToggleLibrary,
                         onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } },
+                        onEditThumbnail = if (page.type == BrowseType.PLAYLIST && folder == null) {
+                            { showThumbnailSheet = true }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -898,6 +933,177 @@ fun DetailScreen(
                     )
                 }
 
+                val showQuickNav by remember(listState, page.type, reorder) {
+                    derivedStateOf {
+                        (page.type == BrowseType.ALBUM || page.type == BrowseType.PLAYLIST) &&
+                            reorder == null &&
+                            (listState.canScrollBackward || listState.canScrollForward)
+                    }
+                }
+                if (showQuickNav) {
+                    val canJumpTop by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+                    val canJumpBottom by remember(listState) { derivedStateOf { listState.canScrollForward } }
+                    val totalItems by remember(listState) { derivedStateOf { listState.layoutInfo.totalItemsCount } }
+                    val scrollProgress by remember(listState) {
+                        derivedStateOf {
+                            val total = listState.layoutInfo.totalItemsCount
+                            if (total <= 1) 0f
+                            else (listState.firstVisibleItemIndex.toFloat() / (total - 1)).coerceIn(0f, 1f)
+                        }
+                    }
+                    var isDraggingRail by remember { mutableStateOf(false) }
+                    var dragFraction by remember { mutableFloatStateOf(0f) }
+                    var railHeightPx by remember { mutableIntStateOf(1) }
+                    val activeFraction = if (isDraggingRail) dragFraction else scrollProgress
+                    val showFastScroll = totalItems >= 20
+                    val trackCount = songs.size.coerceAtLeast(1)
+                    val activeTrackNumber = remember(activeFraction, trackCount) {
+                        ((activeFraction * (trackCount - 1)).toInt() + 1).coerceIn(1, trackCount)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = 12.dp,
+                                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (isDraggingRail && showFastScroll) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.elevated.copy(alpha = 0.96f))
+                                    .liquidGlassRim(RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = "$activeTrackNumber / $trackCount",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.onBackground,
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(palette.elevated.copy(alpha = 0.92f))
+                                .liquidGlassRim(RoundedCornerShape(20.dp)),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (canJumpTop || showFastScroll) {
+                                IconButton(
+                                    onClick = {
+                                        navScope.launch {
+                                            if (listState.firstVisibleItemIndex > 20) {
+                                                listState.scrollToItem(0)
+                                            } else {
+                                                listState.animateScrollToItem(0)
+                                            }
+                                        }
+                                    },
+                                    enabled = canJumpTop,
+                                    modifier = Modifier.size(38.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                                        contentDescription = "Jump to top",
+                                        tint = palette.onBackground.copy(alpha = if (canJumpTop) 1f else 0.35f),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            if (showFastScroll) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(38.dp)
+                                        .height(104.dp)
+                                        .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
+                                        .pointerInput(listState) {
+                                            detectVerticalDragGestures(
+                                                onDragStart = { offset ->
+                                                    isDraggingRail = true
+                                                    val fraction = (offset.y / railHeightPx).coerceIn(0f, 1f)
+                                                    dragFraction = fraction
+                                                    val target = (fraction * (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)).toInt()
+                                                    navScope.launch { listState.scrollToItem(target) }
+                                                },
+                                                onDragEnd = { isDraggingRail = false },
+                                                onDragCancel = { isDraggingRail = false },
+                                                onVerticalDrag = { change, _ ->
+                                                    change.consume()
+                                                    val fraction = (change.position.y / railHeightPx).coerceIn(0f, 1f)
+                                                    dragFraction = fraction
+                                                    val target = (fraction * (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)).toInt()
+                                                    navScope.launch { listState.scrollToItem(target) }
+                                                },
+                                            )
+                                        },
+                                    contentAlignment = Alignment.TopCenter,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(vertical = 8.dp)
+                                            .width(4.dp)
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(palette.onBackground.copy(alpha = 0.22f)),
+                                    )
+                                    val thumbOffsetDp = with(LocalDensity.current) {
+                                        ((railHeightPx - 28.dp.toPx()).coerceAtLeast(0f) * activeFraction).toDp()
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(y = thumbOffsetDp)
+                                            .padding(vertical = 4.dp)
+                                            .width(if (isDraggingRail) 12.dp else 8.dp)
+                                            .height(20.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isDraggingRail) palette.accent else palette.onBackground),
+                                    )
+                                }
+                            }
+                            if (canJumpBottom || showFastScroll) {
+                                IconButton(
+                                    onClick = {
+                                        navScope.launch {
+                                            val last = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                                            if (last - listState.firstVisibleItemIndex > 20) {
+                                                listState.scrollToItem(last)
+                                            } else {
+                                                listState.animateScrollToItem(last)
+                                            }
+                                        }
+                                    },
+                                    enabled = canJumpBottom,
+                                    modifier = Modifier.size(38.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "Jump to bottom",
+                                        tint = palette.onBackground.copy(alpha = if (canJumpBottom) 1f else 0.35f),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showThumbnailSheet) {
+                    PlaylistThumbnailSheet(
+                        browseId = page.browseId,
+                        songs = rawSongs,
+                        hasCustomThumbnail = customThumbnailUrl != null,
+                        extraArtworkUrls = extraArtworkUrls,
+                        onDismiss = { showThumbnailSheet = false },
+                    )
+                }
+
     }
 } else {
     ArtistShelfGridPage(
@@ -940,6 +1146,8 @@ private fun ReleaseHeader(
     onToggleLibrary: (() -> Unit)?,
     /** The Cached songs folder's: saves every track on it to Downloads. Null hides it. */
     onDownloadAll: (() -> Unit)? = null,
+    /** Opens the custom playlist cover picker when non-null. */
+    onEditThumbnail: (() -> Unit)? = null,
 ) {
     val (credit, meta) = page.headerLines(songs.size, songs.playtime())
     // Every row on a release carries the same credit — see [pageCredit] — so
@@ -1023,7 +1231,14 @@ private fun ReleaseHeader(
                 .size(sleeveSize)
                 .shadow(SLEEVE_SHADOW, SLEEVE_SHAPE)
                 .background(palette.elevated)
-                .thumbnailBorder(SLEEVE_SHAPE),
+                .thumbnailBorder(SLEEVE_SHAPE)
+                .then(
+                    if (onEditThumbnail != null) {
+                        Modifier.clickable(onClick = onEditThumbnail)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             // A cover that isn't there, or wouldn't load — a device folder, a
             // playlist with nothing on it yet, files with no picture — gets a
@@ -1054,6 +1269,24 @@ private fun ReleaseHeader(
                     isPlaying = true,
                     modifier = Modifier.matchParentSize(),
                 )
+            }
+            if (onEditThumbnail != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Change playlist cover",
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
             }
         }
 

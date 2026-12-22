@@ -44,9 +44,10 @@ trade is made explicit and handed over, rather than decided once for everyone:
    follows the song.
 4. Press it again — now labelled **Hide lyrics** — to go back to the artist.
 
-The button carries its state in its icon, not its opacity: Android Auto dims
-only *disabled* buttons, so "on" adds a dot beneath the verse, the same
-convention `ic_auto_shuffle_on` already uses for Shuffle.
+The button is a speech bubble with a note in it, the mark Material and the
+music apps use for lyrics. It carries its state in its icon, not its opacity:
+Android Auto dims only *disabled* buttons, so "on" adds a dot beneath the
+bubble, the same convention `ic_auto_shuffle_on` already uses for Shuffle.
 
 The button is offered only while **Synced lyrics** is on. With the lookup off
 there are no words to show and the button would do nothing.
@@ -74,6 +75,20 @@ implementation:
 The switch is in Settings rather than being a second button in the car: it is
 set once, and it can reach the network, neither of which belongs on a screen
 someone is reading while driving.
+
+## Which field the line goes in
+
+The lock screen and the notification read `MediaMetadata.subtitle`, which is
+where the line has always been written. **Android Auto draws the artist under
+the title and ignores the subtitle**, so in a car the line is written to the
+artist as well — without that, pressing Lyrics changes a field nothing on that
+screen is reading, and the car goes on showing the artist as though the button
+were dead. This was seen on a real head unit, not inferred.
+
+Writing both needs no test for whether there is a line to show: with Lyrics
+off, or on a track whose words were never found, [`sessionSubtitle`] has
+already made the caption the artist, so writing it back changes nothing. Out of
+a car the artist is left alone entirely.
 
 ## Scope of the line
 
@@ -113,7 +128,9 @@ sources gave them, unchanged by this contribution.
 ## Manual verification checklist
 
 - Connect Android Auto and confirm the artist is shown, as before.
-- Press **Show lyrics** and confirm the line appears and follows the song.
+- Press **Show lyrics** and confirm the line appears and follows the song. A
+  head unit that goes on showing the artist means the caption is reaching the
+  subtitle but not the artist; see "Which field the line goes in".
 - Scroll the queue with lyrics on and confirm the cost described above is the
   only one: the list returns to the top as each line lands.
 - Disconnect and reconnect, and confirm the choice survived.

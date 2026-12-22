@@ -2429,6 +2429,7 @@ class PlaybackService : MediaLibraryService() {
         cast = speakers,
         onShuffleRequest = ::toggleShuffleFromSession,
         onLockedRefusal = ::reportPartyLocked,
+        lineGoesInArtist = { inCar },
     ) { lastPublishedSubtitle }
 
     /**
@@ -9736,6 +9737,8 @@ class PlaybackService : MediaLibraryService() {
         private val onShuffleRequest: () -> Unit,
         /** A locked listener's action was refused here; tell them why. */
         private val onLockedRefusal: () -> Unit,
+        /** Whether the caption has to be written to the artist too; see [getMediaMetadata]. */
+        private val lineGoesInArtist: () -> Boolean,
         private val getSubtitle: () -> String?,
     ) : ForwardingPlayer(player), CastSink {
 
@@ -10288,11 +10291,19 @@ class PlaybackService : MediaLibraryService() {
             val base = wrappedPlayer.mediaMetadata
             // Nothing queued, nothing to caption: the last track's line stays with it.
             val subtitle = getSubtitle()?.takeIf { wrappedPlayer.currentMediaItem != null }
-            return if (!subtitle.isNullOrBlank()) {
-                base.buildUpon().setSubtitle(subtitle).build()
-            } else {
-                base
-            }
+            if (subtitle.isNullOrBlank()) return base
+            val built = base.buildUpon().setSubtitle(subtitle)
+            // Android Auto's Now Playing draws the artist under the title and
+            // ignores the subtitle; the lock screen and notification read the
+            // subtitle. So in a car the line has to go in both, or pressing
+            // Lyrics there changes a field nothing on that screen is reading.
+            // Out of a car this is left alone, and the artist stays the artist.
+            //
+            // Not a special case for the lyric line: with Lyrics off, or on a
+            // track with no words to show, [sessionSubtitle] has already made
+            // this the artist, so writing it back changes nothing.
+            if (lineGoesInArtist()) built.setArtist(subtitle)
+            return built.build()
         }
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {

@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Lyrics, off, in Android Auto: three lines of words of uneven length, the way a
-  verse sits on a page. Paired with ic_auto_lyrics_on, which adds the dot the car
-  reads as "on" — see ic_auto_shuffle_on for why a dot and not opacity.
+  Lyrics, off, in Android Auto: a speech bubble with a note in it — words being
+  sung, the mark Material and the music apps use for lyrics.
+
+  Not the lines of a verse, which was the first try: Android Auto gives these
+  buttons no label, and three stacked lines read as a playlist next to the
+  Queue button that sits on the same screen. Paired with ic_auto_lyrics_on,
+  which adds the dot that means "on" — see ic_auto_shuffle_on for why a dot
+  rather than opacity.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -12,12 +17,21 @@
     <group
         android:pivotX="12"
         android:pivotY="9"
-        android:scaleX="0.8"
-        android:scaleY="0.8">
+        android:scaleX="0.72"
+        android:scaleY="0.72">
         <path
-            android:pathData="M3.4,4.6L20.6,4.6M3.4,10.3L14.8,10.3M3.4,16L18.3,16"
+            android:pathData="M5,3h14a2,2 0 0 1 2,2v9a2,2 0 0 1 -2,2h-7l-4,4v-4h-3a2,2 0 0 1 -2,-2v-9a2,2 0 0 1 2,-2z"
             android:strokeColor="#FFFFFFFF"
             android:strokeLineCap="round"
-            android:strokeWidth="2.6" />
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.8" />
+        <path
+            android:pathData="M15.2,6.9L15.2,10.9"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="2.4" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M12.9,11.6m-2.5,0a2.5,2.1 0,1 1,5 0a2.5,2.1 0,1 1,-5 0" />
     </group>
 </vector>

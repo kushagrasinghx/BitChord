@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lyrics, off, in Android Auto: three lines of words of uneven length, the way a
+  verse sits on a page. Paired with ic_auto_lyrics_on, which adds the dot the car
+  reads as "on" — see ic_auto_shuffle_on for why a dot and not opacity.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:pivotX="12"
+        android:pivotY="9"
+        android:scaleX="0.8"
+        android:scaleY="0.8">
+        <path
+            android:pathData="M3.4,4.6L20.6,4.6M3.4,10.3L14.8,10.3M3.4,16L18.3,16"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="2.6" />
+    </group>
+</vector>

@@ -789,6 +789,31 @@ object AppSettings {
     val prioritizeSyllableSync = MutableStateFlow(false)
 
     /**
+     * Whether the lyric line BitChord publishes to the media session follows
+     * the listener into the car.
+     *
+     * Off by default, and toggled from the car's own button rather than here:
+     * each line is a fresh now-playing update, and Android Auto redraws Now
+     * Playing and its queue on every one of them, so a driver who had scrolled
+     * the queue is thrown back to the top while this is on. That is the trade
+     * the switch makes, which is why it is the listener's to make and not the
+     * default. See `PlaybackService.carButtons`.
+     */
+    val carLyrics = MutableStateFlow(false)
+
+    /**
+     * Romanizes the car's lyric line, through the same
+     * [LyricsTranslation][com.music.bitchord.data.lyrics.LyricsTranslation]
+     * romanization the full lyrics view offers: a Latin reading of words in
+     * another script, which is what makes them singable at a glance.
+     *
+     * Settings rather than a second button in the car. It is set once and
+     * romanizing can need the network, neither of which belongs on a screen
+     * someone is reading while driving.
+     */
+    val carLyricsRomanized = MutableStateFlow(false)
+
+    /**
      * Disk budget for cached audio. [AudioCache][com.music.bitchord.playback.AudioCache] evicts past it.
      * [UNLIMITED_CACHE_LIMIT_BYTES] means no ceiling of the app's own.
      */
@@ -1350,6 +1375,8 @@ object AppSettings {
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
+        carLyrics.value = prefs.getBoolean(KEY_CAR_LYRICS, false)
+        carLyricsRomanized.value = prefs.getBoolean(KEY_CAR_LYRICS_ROMANIZED, false)
         audioCacheLimitBytes.value = clampCacheLimit(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
         showCacheFolder.value = prefs.getBoolean(KEY_SHOW_CACHE_FOLDER, false)
         lastfmEnabled.value = prefs.getBoolean(KEY_LASTFM_ENABLED, false)
@@ -1961,6 +1988,17 @@ object AppSettings {
     fun setSyncedLyrics(value: Boolean) {
         syncedLyrics.value = value
         prefs.edit().putBoolean(KEY_SYNCED_LYRICS, value).apply()
+    }
+
+    /** The car's Lyrics button writes this; see [carLyrics]. */
+    fun setCarLyrics(value: Boolean) {
+        carLyrics.value = value
+        prefs.edit().putBoolean(KEY_CAR_LYRICS, value).apply()
+    }
+
+    fun setCarLyricsRomanized(value: Boolean) {
+        carLyricsRomanized.value = value
+        prefs.edit().putBoolean(KEY_CAR_LYRICS_ROMANIZED, value).apply()
     }
 
     fun setLyricsSources(value: Set<LyricsSource>) {
@@ -2814,6 +2852,8 @@ object AppSettings {
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"
     private const val KEY_LYRICS_SOURCE_ORDER = "lyrics_source_order"
     private const val KEY_PRIORITIZE_SYLLABLE_SYNC = "prioritize_syllable_sync"
+    private const val KEY_CAR_LYRICS = "car_lyrics"
+    private const val KEY_CAR_LYRICS_ROMANIZED = "car_lyrics_romanized"
     private const val KEY_REPLAY_GENRES = "replay_genres"
     private const val KEY_FILTER_NON_MUSIC_AUDIO = "filter_non_music_audio"
     private const val KEY_SHOW_CACHE_FOLDER = "show_cache_folder"

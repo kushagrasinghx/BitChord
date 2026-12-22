@@ -714,6 +714,10 @@
     <string name="advanced_automix">Расширенный автомикс</string>
     <string name="advanced_automix_subtitle">Сводит как диджей: держит биты синхронно, делает каждый переход в долю и режет между треками, которые не сочетаются. Без дополнительной обработки.</string>
     <string name="no_lyrics_sources_enabled">Ничего. Текст песен не будет загружаться.</string>
+    <string name="car_lyrics_show">Показать текст</string>
+    <string name="car_lyrics_hide">Скрыть текст</string>
+    <string name="car_lyrics_romanized">Латиница для текста в машине</string>
+    <string name="car_lyrics_romanized_subtitle">Текст на других письменностях показывается на экране машины латинскими буквами</string>
     <string name="song_cache_large_subtitle">Хранит на диске до %1$s загруженного аудио. Это может занять заметную часть свободного места.</string>
     <string name="song_cache_limit_subtitle">Хранит загруженное аудио на диске для мгновенной перемотки и повторного прослушивания</string>
     <string name="replay_genres_enabled_subtitle">Запрашивает у MusicBrainz жанры исполнителя. Отправляется только имя исполнителя.</string>

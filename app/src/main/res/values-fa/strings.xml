@@ -931,6 +931,10 @@
     <string name="advanced_automix">اتومیکس پیشرفته</string>
     <string name="advanced_automix_subtitle">مانند یک دی‌جی میکس می‌کند: ضرب‌آهنگ‌ها را قفل نگه می‌دارد، هر تغییر را سر ضرب انجام می‌دهد و بین آهنگ‌هایی که با هم میکس نمی‌شوند برش می‌زند. بدون پردازش اضافه.</string>
     <string name="no_lyrics_sources_enabled">هیچ‌کدام. متن آهنگ دریافت نخواهد شد.</string>
+    <string name="car_lyrics_show">نمایش متن آهنگ</string>
+    <string name="car_lyrics_hide">پنهان کردن متن آهنگ</string>
+    <string name="car_lyrics_romanized">لاتین‌نویسی متن آهنگ در خودرو</string>
+    <string name="car_lyrics_romanized_subtitle">متن آهنگ در خط‌های دیگر با حروف لاتین روی نمایشگر خودرو نشان داده می‌شود</string>
     <string name="song_cache_large_subtitle">تا %1$s از فایل‌های صوتی دانلودشده را روی حافظه نگه می‌دارد. این مقدار می‌تواند بخش قابل‌توجهی از فضای آزاد شما را اشغال کند.</string>
     <string name="song_cache_limit_subtitle">فایل‌های صوتی دانلودشده را برای جابه‌جایی سریع و پخش مجدد روی حافظه نگه می‌دارد</string>
     <string name="replay_genres_enabled_subtitle">سبک‌های هنرمند را از موزیک‌برینز می‌پرسد. تنها نام هنرمند ارسال می‌شود.</string>

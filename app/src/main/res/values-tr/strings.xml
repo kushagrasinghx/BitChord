@@ -719,6 +719,10 @@
     <string name="advanced_automix">Gelişmiş Automix</string>
     <string name="advanced_automix_subtitle">Bir DJ gibi miksler: ritimleri senkron tutar, her geçişi vuruşta yapar ve uyuşmayan şarkılar arasında keser. Ek işlem yok.</string>
     <string name="no_lyrics_sources_enabled">Yok. Sözler alınmayacak.</string>
+    <string name="car_lyrics_show">Şarkı sözlerini göster</string>
+    <string name="car_lyrics_hide">Şarkı sözlerini gizle</string>
+    <string name="car_lyrics_romanized">Arabada şarkı sözlerini latinleştir</string>
+    <string name="car_lyrics_romanized_subtitle">Başka yazı sistemlerindeki sözler araba ekranında Latin harfleriyle gösterilir</string>
     <string name="song_cache_large_subtitle">Diskte %1$s\'a kadar indirilen sesi tutar. Bu, boş alanının önemli bir kısmını kaplayabilir.</string>
     <string name="song_cache_limit_subtitle">Anında atlama ve tekrar dinleme için indirilen sesi diskte tutar</string>
     <string name="replay_genres_enabled_subtitle">MusicBrainz\'den bir sanatçının türlerini ister. Yalnızca sanatçı adı gönderilir.</string>

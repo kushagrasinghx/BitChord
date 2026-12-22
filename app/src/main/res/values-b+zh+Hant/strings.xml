@@ -668,6 +668,10 @@
     <string name="advanced_automix">高階自動混音</string>
     <string name="advanced_automix_subtitle">像 DJ 一樣混音：保持節拍同步，每次切換都踩在拍子上，並在不搭的歌曲之間直接切換。無需額外處理。</string>
     <string name="no_lyrics_sources_enabled">無。將不會獲取歌詞。</string>
+    <string name="car_lyrics_show">顯示歌詞</string>
+    <string name="car_lyrics_hide">隱藏歌詞</string>
+    <string name="car_lyrics_romanized">車上歌詞羅馬拼音</string>
+    <string name="car_lyrics_romanized_subtitle">在車機螢幕上以拉丁字母顯示其他文字系統的歌詞</string>
     <string name="song_cache_large_subtitle">最多在磁碟上保留 %1$s 的已下載音訊，這可能會佔用較多可用空間。</string>
     <string name="song_cache_limit_subtitle">將已下載的音訊保留在磁碟上，以便即時跳轉和重播</string>
     <string name="replay_genres_enabled_subtitle">向 MusicBrainz 請求藝人的流派資訊，僅會傳送藝人名稱。</string>

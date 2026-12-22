@@ -670,6 +670,10 @@
     <string name="advanced_automix">Automix Lanjutan</string>
     <string name="advanced_automix_subtitle">Mencampur seperti DJ: menjaga ketukan tetap selaras, melakukan setiap perpindahan tepat di ketukan, dan memotong antar lagu yang tidak cocok. Tanpa pemrosesan tambahan.</string>
     <string name="no_lyrics_sources_enabled">Tidak ada. Lirik tidak akan diambil.</string>
+    <string name="car_lyrics_show">Tampilkan lirik</string>
+    <string name="car_lyrics_hide">Sembunyikan lirik</string>
+    <string name="car_lyrics_romanized">Romanisasi lirik di mobil</string>
+    <string name="car_lyrics_romanized_subtitle">Lirik dalam aksara lain ditampilkan dengan huruf Latin di layar mobil</string>
     <string name="song_cache_large_subtitle">Menyimpan hingga %1$s audio yang diunduh di disk. Ini dapat memakan porsi ruang kosong yang cukup besar.</string>
     <string name="song_cache_limit_subtitle">Menyimpan audio yang diunduh di disk untuk pencarian posisi dan pemutaran ulang instan</string>
     <string name="replay_genres_enabled_subtitle">Meminta genre artis dari MusicBrainz. Hanya nama artis yang dikirim.</string>

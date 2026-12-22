@@ -911,6 +911,10 @@
     <string name="advanced_automix">고급 Automix</string>
     <string name="advanced_automix_subtitle">DJ처럼 믹싱합니다. 비트에 맞춰 전환하며, 자연스럽게 섞기 어려운 곡은 바로 전환합니다. 별도의 추가 처리가 필요하지 않습니다.</string>
     <string name="no_lyrics_sources_enabled">없음. 가사를 가져오지 않습니다.</string>
+    <string name="car_lyrics_show">가사 표시</string>
+    <string name="car_lyrics_hide">가사 숨기기</string>
+    <string name="car_lyrics_romanized">차량 가사 로마자 표기</string>
+    <string name="car_lyrics_romanized_subtitle">다른 문자로 된 가사를 차량 화면에 로마자로 표시합니다</string>
     <string name="song_cache_large_subtitle">다운로드한 오디오를 최대 %1$s까지 저장합니다. 저장 공간을 상당히 차지할 수 있습니다.</string>
     <string name="song_cache_limit_subtitle">빠르게 탐색하고 다시 듣기 위해 다운로드한 오디오를 저장소에 유지합니다</string>
     <string name="replay_genres_enabled_subtitle">MusicBrainz에 아티스트의 장르를 묻습니다. 아티스트의 이름만 전송합니다.</string>

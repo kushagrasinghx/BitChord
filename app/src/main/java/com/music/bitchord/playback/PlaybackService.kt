@@ -10293,6 +10293,12 @@ class PlaybackService : MediaLibraryService() {
             val subtitle = getSubtitle()?.takeIf { wrappedPlayer.currentMediaItem != null }
             if (subtitle.isNullOrBlank()) return base
             val built = base.buildUpon().setSubtitle(subtitle)
+            // MediaMetadataCompat.getDescription(), which is what a car and the
+            // lock screen read, uses DISPLAY_TITLE/DISPLAY_SUBTITLE only when
+            // DISPLAY_TITLE is set; with it unset it falls back to TITLE/ARTIST
+            // and never looks at the subtitle at all. So the title has to be
+            // stated as the display title for the line under it to be read.
+            if (base.displayTitle == null) built.setDisplayTitle(base.title)
             // Android Auto's Now Playing draws the artist under the title and
             // ignores the subtitle; the lock screen and notification read the
             // subtitle. So in a car the line has to go in both, or pressing

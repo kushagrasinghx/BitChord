@@ -120,7 +120,7 @@ object BestParts {
         return withTimeoutOrNull(LYRICS_TIMEOUT_MS) {
             try {
                 song.localUri
-                    ?.let { EmbeddedLyrics.forUri(context, it) }
+                    ?.let { EmbeddedLyrics.forUri(context, it, song.localPath) }
                     ?.takeIf(EmbeddedLyrics::isSynced)
                     ?: if (durationMs > 0) {
                         LyricsRepository.lyrics(

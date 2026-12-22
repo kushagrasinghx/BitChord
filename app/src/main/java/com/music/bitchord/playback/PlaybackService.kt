@@ -2637,7 +2637,7 @@ class PlaybackService : MediaLibraryService() {
         val song = item.toSong()
         return kotlinx.coroutines.withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) {
             // Only timed lines say when a loop is sung; the file's plain words can't.
-            song.localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
+            song.localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it, song.localPath) }
                 ?.takeIf(EmbeddedLyrics::isSynced)
                 ?: LyricsRepository.lyrics(
                     videoId = song.videoId,
@@ -9492,7 +9492,7 @@ class PlaybackService : MediaLibraryService() {
         serviceLyricsJob?.cancel()
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
             val localUri = currentSong.localUri
-            val embedded = localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
+            val embedded = localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it, currentSong.localPath) }
             // The file's plain words don't end the lookup: a source may have
             // them synced, which is all a lock-screen line can follow.
             var lines: List<LyricLine>? = embedded?.takeIf(EmbeddedLyrics::isSynced)

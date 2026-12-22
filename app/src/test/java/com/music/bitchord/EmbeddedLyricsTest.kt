@@ -269,6 +269,33 @@ class EmbeddedLyricsTest {
         assertNull(EmbeddedLyrics.sidecar(null))
     }
 
+    /** A local file's own `song.lrc` is found by name, in the audio's folder. */
+    @Test
+    fun `a sibling lrc is looked for beside the audio file`() {
+        assertEquals(
+            File("/sdcard/Music/Artist/song.lrc").path,
+            EmbeddedLyrics.siblingLrcPath("/sdcard/Music/Artist/song.flac"),
+        )
+        // The extension's case does not matter; a stem with dots is kept whole.
+        assertEquals(
+            File("/sdcard/Music/Artist/song.lrc").path,
+            EmbeddedLyrics.siblingLrcPath("/sdcard/Music/Artist/song.FLAC"),
+        )
+        assertEquals(
+            File("/sdcard/Music/live.take.flac.lrc").path,
+            EmbeddedLyrics.siblingLrcPath("/sdcard/Music/live.take.flac"),
+        )
+    }
+
+    /** A playlist (whose lyrics have their own name) and non-audio are left alone. */
+    @Test
+    fun `a playlist or an unknown file gets no sibling lrc`() {
+        assertNull(EmbeddedLyrics.siblingLrcPath("/sdcard/Music/offline/playlist.m3u8"))
+        assertNull(EmbeddedLyrics.siblingLrcPath("/sdcard/Music/cover.jpg"))
+        assertNull(EmbeddedLyrics.siblingLrcPath("/sdcard/Music/song"))
+        assertNull(EmbeddedLyrics.siblingLrcPath(null))
+    }
+
     /** A package directory holding a playlist plus whatever [files] the case needs. */
     private fun packageDir(vararg files: Pair<String, String>): File {
         val root = createTempDirectory("offline").toFile().also(File::deleteOnExit)

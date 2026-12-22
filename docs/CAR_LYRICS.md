@@ -78,12 +78,24 @@ someone is reading while driving.
 
 ## Which field the line goes in
 
-The lock screen and the notification read `MediaMetadata.subtitle`, which is
-where the line has always been written. **Android Auto draws the artist under
-the title and ignores the subtitle**, so in a car the line is written to the
-artist as well — without that, pressing Lyrics changes a field nothing on that
-screen is reading, and the car goes on showing the artist as though the button
-were dead. This was seen on a real head unit, not inferred.
+Two things had to change here for the line to be visible at all, and the first
+was not about cars.
+
+**The display title has to be stated.** `MediaMetadataCompat.getDescription()`,
+which a head unit and the lock screen both read, uses `DISPLAY_TITLE`,
+`DISPLAY_SUBTITLE` and `DISPLAY_DESCRIPTION` only when `DISPLAY_TITLE` is set.
+With it unset it falls back to `TITLE`, `ARTIST` and `ALBUM` and never looks at
+the subtitle. BitChord wrote the line to the subtitle and left the display
+title alone, so the line reached the session and no surface read it — on the
+lock screen as much as in a car. Stating the title as the display title puts
+the trio in use and the line with it.
+
+**Android Auto draws the artist**, so in a car the line is written there too.
+Without it, pressing Lyrics changes a field that screen is not reading.
+
+Both were measured on the session itself rather than inferred: with the first
+fix in place the platform metadata carries `♪ So please don't let me go` where
+it used to carry the artist.
 
 Writing both needs no test for whether there is a line to show: with Lyrics
 off, or on a track whose words were never found, [`sessionSubtitle`] has

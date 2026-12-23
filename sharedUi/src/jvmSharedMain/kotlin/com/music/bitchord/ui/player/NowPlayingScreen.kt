@@ -2113,8 +2113,10 @@ fun NowPlayingScreen(
     // Tablet-sized players use the full-cover blur in all three states, and so
     // does the phone under the simple theme — see the backdrop. Not under the
     // full-bleed banner: that is the phone's player at a tablet's width, and
-    // it stands on the player theme's own backdrop, as the phone's does.
-    val tabletArtworkBackdrop = tabletSizedPlayer(windowWidth) && !heroMode
+    // it stands on the player theme's own backdrop, as the phone's does. Nor
+    // under the legacy mesh, which is the whole backdrop everywhere.
+    val tabletArtworkBackdrop = tabletSizedPlayer(windowWidth) && !heroMode &&
+        playerTheme != PlayerTheme.LEGACY
     // Owned by the song-level player composition, not by any one screen state.
     // Opening lyrics/queue, and rotating into or out of landscape, therefore
     // reuse the same tiny pre-blurred bitmap instead of running a screen-sized
@@ -2475,12 +2477,15 @@ fun NowPlayingScreen(
             // And on the player theme's own backdrop, as the portrait banner
             // is, rather than the blurred cover the square sleeve stands on:
             // the default theme's mesh under the main pane, the blurred cover
-            // fading in over it for the lyrics and the queue, the legacy mesh
-            // throughout, the simple theme's blur as before. Seamless — the
-            // mesh hangs from the banner's bottom edge, and this sleeve ends
-            // at its side.
-            val landscapeThemedBackdrop = landscapeFullBleed && playerTheme != PlayerTheme.SIMPLE
-            val landscapeLegacyBackdrop = landscapeThemedBackdrop && playerTheme == PlayerTheme.LEGACY
+            // fading in over it for the lyrics and the queue, the simple
+            // theme's blur as before. Seamless — the mesh hangs from the
+            // banner's bottom edge, and this sleeve ends at its side.
+            //
+            // The legacy mesh is the whole backdrop on every pane, whether or
+            // not the cover runs full screen, as it is in portrait.
+            val landscapeLegacyBackdrop = playerTheme == PlayerTheme.LEGACY
+            val landscapeThemedBackdrop = landscapeLegacyBackdrop ||
+                (landscapeFullBleed && playerTheme != PlayerTheme.SIMPLE)
             // Sideways the clip keeps playing beside the lyrics and the queue, so
             // while there is one the mesh it drives stays under them too, rather
             // than the still cover's blur standing in for it.

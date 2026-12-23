@@ -58,7 +58,7 @@ object MixWaveform {
         val mid = FloatArray(bins)
         val high = FloatArray(bins)
         val span = toSeconds - fromSeconds
-        // Two one-pole stages per split: a gentle 12 dB/octave, which is all a
+        // Two one-pole stages per split: a gentle 12 dB/reference, which is all a
         // picture needs and keeps this cheap enough to run at full rate.
         var lowA = 0f
         var highA = 0f

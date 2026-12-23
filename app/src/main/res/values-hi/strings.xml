@@ -62,6 +62,7 @@
         <item quantity="other">%1$d एल्बम</item>
     </plurals>
     <string name="songs">गाने</string>
+    <string name="episodes">एपिसोड</string>
     <string name="artists">कलाकार</string>
     <string name="albums">एल्बम</string>
     <string name="no_album_metadata">इनमें से कोई भी ट्रैक यह नहीं बताता कि वह किस एल्बम का है।</string>
@@ -184,6 +185,7 @@
     <string name="turkish">तुर्की</string>
     <string name="thai">थाई</string>
     <string name="korean">कोरियाई</string>
+    <string name="persian">फ़ारसी</string>
     <string name="show_all">सभी देखें</string>
     <string name="grid_view">ग्रिड</string>
     <string name="list_view">लिस्ट</string>
@@ -202,7 +204,7 @@
     <string name="blocking">रोक रहा है</string>
     <string name="crossfade">क्रॉसफ़ेड</string>
     <string name="crossfade_subtitle">एक ट्रैक को अगले में मिलाता है</string>
-    <string name="automix">ऑटोमिक्स [BETA]</string>
+    <string name="automix">ऑटोमिक्स</string>
     <string name="automix_overview">ऑटोमिक्स का अवलोकन</string>
     <string name="skip_silence">खामोशी छोड़ें</string>
     <string name="skip_silence_subtitle">एक सेकंड से लंबे गैप को काटता है</string>
@@ -234,6 +236,8 @@
     <string name="stop_music_on_close_subtitle">ऐप को हाल के ऐप्स से हटाने पर प्लेबैक रोक देता है</string>
     <string name="hide_volume_bar">वॉल्यूम बार छिपाएं</string>
     <string name="hide_volume_bar_subtitle">मुख्य प्लेयर से वॉल्यूम स्लाइडर हटा देता है</string>
+    <string name="hide_player_handle">प्लेयर हैंडल छिपाएं</string>
+    <string name="hide_player_handle_subtitle">मुख्य प्लेयर के ऊपर की पट्टी हटा देता है</string>
     <string name="hide_status_bar_in_player">प्लेयर में स्टेटस बार छिपाएं</string>
     <string name="hide_status_bar_in_player_subtitle">मुख्य प्लेयर खुला रहने पर घड़ी, बैटरी और नोटिफ़िकेशन आइकन छिपा देता है</string>
     <string name="hide_song_status">गाने का स्टेटस छिपाएँ</string>
@@ -248,6 +252,7 @@
     <string name="light">लाइट</string>
     <string name="dark">डार्क</string>
     <string name="full_screen_cover_art_subtitle">चौकोर स्लीव के बजाय कवर को प्लेयर के किनारों तक ले जाता है</string>
+    <string name="portrait_cover_art">4:3 कवर आर्ट</string>
     <string name="full_screen_detail_cover">फ़ुल-स्क्रीन एल्बम/प्लेलिस्ट कवर</string>
     <string name="full_screen_detail_cover_subtitle">एल्बम और प्लेलिस्ट कवर को फ़्रेम के बजाय पेज के किनारों तक ले जाता है</string>
     <string name="animated_cover_art_subtitle">स्थिर स्लीव के बजाय कुछ रिलीज़ में मौजूद लूपिंग वीडियो चलाता है</string>
@@ -443,6 +448,17 @@
     <string name="playlist_reordered">प्लेलिस्ट का क्रम सेव हो गया</string>
     <string name="save_order">सेव करें</string>
     <string name="reset_to_default">डिफ़ॉल्ट पर रीसेट करें</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">स्क्रॉबलिंग चालू करने के लिए अपना Resonance सर्वर, यूज़रनेम और API कुंजी दर्ज करें। कुछ भी पहले से भरा नहीं है — पहले अपने सर्वर पर API कुंजी बनाएं, फिर हर चीज़ टाइप करें।</string>
+    <string name="resonance_server">सर्वर</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API कुंजी</string>
+    <string name="resonance_enter_details">अपना सर्वर और API कुंजी दर्ज करें</string>
+    <string name="resonance_invalid">वह सर्वर, यूज़रनेम या API कुंजी अस्वीकृत हो गई। हर चीज़ जांचें और फिर से कोशिश करें।</string>
+    <string name="resonance_https_required">https:// पता इस्तेमाल करें। Android बिना एन्क्रिप्शन वाले http:// कनेक्शन रोकता है।</string>
+    <string name="resonance_threshold">स्क्रॉबल सीमा</string>
+    <string name="resonance_threshold_subtitle">ट्रैक का इतना हिस्सा बजते ही स्क्रॉबल करें</string>
     <string name="rich_presence_footer">अपनी Discord प्रोफ़ाइल पर दिखाएं कि आप क्या चला रहे हैं।</string>
     <string name="save_name">नाम सेव करें</string>
     <string name="saved_to_downloads">डाउनलोड्स में सेव किया गया</string>
@@ -452,7 +468,7 @@
     <string name="scrobble_timing">स्क्रॉबल टाइमिंग</string>
     <string name="scrobble_tracks">ट्रैक स्क्रॉबल करें</string>
     <string name="scrobble_tracks_subtitle">अपनी Last.fm टाइमलाइन पर प्ले लॉग करें</string>
-    <string name="scrobbling_footer">अपनी सुनी चीज़ों को Last.fm और ListenBrainz पर स्क्रॉबल करें।</string>
+    <string name="scrobbling_footer">अपनी सुनी चीज़ों को Last.fm, ListenBrainz और Resonance पर स्क्रॉबल करें।</string>
     <string name="scrobbling_paused_footer">इस रिलीज़ के लिए Last.fm और ListenBrainz को रोक दिया गया है और वे बाद में वापस आएंगे। मौजूदा कनेक्शन सेव रहेंगे।</string>
     <string name="search_this_folder">इस फ़ोल्डर में खोजें</string>
     <string name="search_this_list">इस लिस्ट में खोजें</string>
@@ -656,14 +672,20 @@
     <string name="version_cut_aligned">अलाइन हो गया</string>
     <string name="automix_enabled_subtitle">ट्रैक्स से खुद हर ट्रांज़िशन का समय और मिश्रण तय करता है। फ़ोन गर्म होने या प्लेबैक अटकने पर इसे बंद कर दें।</string>
     <string name="automix_disabled_subtitle">बिना स्लाइडर के, ट्रांज़िशन का समय और मिश्रण अपने आप तय करता है। धीमे डिवाइस पर परफ़ॉर्मेंस अलग हो सकती है।</string>
-    <string name="automix_models_downloading">Automix डाउनलोड हो रहा है (%1$d MB)… %2$d%%. पूरा होने तक गाने सामान्य क्रॉसफ़ेड से बदलेंगे।</string>
-    <string name="automix_model">Automix मॉडल</string>
-    <string name="automix_model_missing">डाउनलोड नहीं हुआ। Automix चालू करने पर यह अपने आप आ जाएगा, या अभी डाउनलोड करें।</string>
+    <string name="automix_models_downloading">मॉडल डाउनलोड हो रहे हैं (%1$d MB)… %2$d%%. तब तक गाने सामान्य रूप से क्रॉसफ़ेड होंगे।</string>
+    <string name="automix_model">Automix और कराओके मॉडल</string>
+    <string name="automix_model_missing">सब कुछ डाउनलोड नहीं हुआ है। Automix और कराओके चालू करने पर ज़रूरी मॉडल ख़ुद ले लेते हैं, या अभी सब डाउनलोड करें।</string>
     <string name="automix_model_download">डाउनलोड करें (%1$d MB)</string>
     <string name="automix_model_ready">डाउनलोड हो गया, इस डिवाइस पर %1$d MB ले रहा है।</string>
-    <string name="automix_models_failed">मॉडल डाउनलोड नहीं हो सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।</string>
-    <string name="automix_model_delete_title">Automix मॉडल हटाएं?</string>
-    <string name="automix_model_delete_warning">इससे %1$d MB खाली होंगे और Automix बंद हो जाएगा। Automix फिर से चालू करने पर मॉडल दोबारा डाउनलोड होगा।</string>
+    <string name="automix_models_failed">मॉडल डाउनलोड नहीं हो सके। अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
+    <string name="automix_model_delete_title">Automix और कराओके मॉडल हटाएँ?</string>
+    <string name="automix_model_delete_warning">इससे %1$d MB खाली होगा और Automix व कराओके बंद हो जाएँगे। दोबारा चालू करने पर ज़रूरी मॉडल फिर डाउनलोड होंगे।</string>
+    <string name="karaoke_setting">कराओके</string>
+    <string name="karaoke_setting_subtitle">लिरिक्स में माइक से आवाज़, ड्रम, बेस और वाद्य की आवाज़ कम-ज़्यादा करें</string>
+    <string name="karaoke_setting_unsupported">यह फ़ोन कराओके चलाने के लिए काफ़ी तेज़ नहीं है</string>
+    <string name="karaoke_enable_title">कराओके चालू करें?</string>
+    <string name="karaoke_enable_warning">कराओके चालू रहने पर Automix रुक जाता है। कराओके हर गाने को बजते समय आपके फ़ोन पर ही अलग करता है, इसलिए फ़ोन गर्म हो सकता है, और मिड-रेंज या बजट फ़ोन पर यह शायद काम न करे।</string>
+    <string name="karaoke_enable">चालू करें</string>
     <string name="advanced_automix">एडवांस्ड ऑटोमिक्स</string>
     <string name="advanced_automix_subtitle">DJ की तरह मिक्स करता है: बीट्स को मिलाए रखता है, हर बदलाव बीट पर करता है और जो गाने मेल नहीं खाते उनके बीच कट करता है। कोई अतिरिक्त प्रोसेसिंग नहीं।</string>
     <string name="no_lyrics_sources_enabled">कोई नहीं। लिरिक्स नहीं लिए जाएंगे।</string>
@@ -768,6 +790,10 @@
     <string name="listen_together_host_only_subtitle">बाकी सब साथ सुनते हैं और अपने डिवाइस पर रोक सकते हैं</string>
     <string name="listen_together_host_only_notice">सिर्फ़ होस्ट संगीत कंट्रोल कर सकता है</string>
     <string name="listen_together_leave">पार्टी छोड़ें</string>
+    <string name="auto_party_leave_confirm">छोड़ने के लिए फिर से टैप करें</string>
+    <string name="auto_local_permission_title">अपने फ़ोन के संगीत तक पहुँच दें</string>
+    <string name="auto_local_permission_subtitle">अनुमति देने के लिए फ़ोन पर BitChord खोलें</string>
+    <string name="auto_party_ended">पार्टी खत्म हो गई है</string>
     <string name="listen_together_leave_subtitle">बाकी लोग सुनते रहेंगे</string>
     <string name="listen_together_reconnecting">दोबारा जुड़ रहे हैं…</string>
     <string name="listen_together_syncing_clock">घड़ी मिलाई जा रही है…</string>
@@ -796,6 +822,7 @@
     <string name="listen_together_top_bar_fallback">फ़ॉलबैक · %1$s</string>
 
     <string name="vietnamese">वियतनामी</string>
+    <string name="swedish">स्वीडिश</string>
 
     <string name="miscellaneous_footer">चालू होने पर, हाल के ऐप्स स्क्रीन से ऐप बंद करने पर संगीत प्लेबैक भी रुक जाएगा।</string>
 
@@ -834,6 +861,8 @@
     <string name="automix_performance">Automix प्रदर्शन</string>
 
     <string name="automix_performance_subtitle">तय करें कि बैकग्राउंड विश्लेषण कितना CPU उपयोग कर सकता है</string>
+    <string name="automix_same_album">एल्बम ट्रैक मिक्स करें</string>
+    <string name="automix_same_album_subtitle">एक ही एल्बम के लगातार गानों को भी बिना अंतराल चलाने के बजाय मिक्स करें</string>
 
     <string name="automix_performance_warning">उच्च प्रदर्शन तेजी से विश्लेषण करता है लेकिन अधिक बैटरी की खपत करता है।</string>
 
@@ -1061,39 +1090,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">पसंद किए गए गाने</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">अपने फ़ोन पर YouTube में साइन इन करें</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">साइन इन करने के लिए अपने फ़ोन पर BitChord खोलें</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">हाल में चलाए गए कोई गाने नहीं</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">आप जो गाने चलाएंगे वे यहां दिखेंगे</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">कोई प्लेलिस्ट उपलब्ध नहीं</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">अपना कनेक्शन जांचें और फिर से कोशिश करें</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">पसंद किए गए कोई गाने नहीं</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">आपके पसंद किए गए गाने यहां दिखेंगे</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">कोई ऑफ़लाइन गाने नहीं</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">यहां सुनने के लिए अपने फ़ोन पर गाने डाउनलोड करें</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">सामग्री उपलब्ध नहीं</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">फ़ोल्डर फिर से खोलें और दोबारा कोशिश करें</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1105,6 +1130,9 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">स्पीड डायल</string>
+    <string name="speed_dial_subtitle">YouTube की \'फिर से सुनें\' को होम के सबसे ऊपर ग्रिड के रूप में दिखाएं</string>
+    <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">होम को अनुकूलित करें</string>
     <string name="customize_home_subtitle">सेक्शन दिखाएँ, छिपाएँ और क्रम बदलें</string>
@@ -1679,4 +1707,37 @@
     <string name="source_proxy_test">इस स्रोत की प्रॉक्सी जांचें</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth कनेक्ट होने पर ऑटो-प्ले</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth हेडफ़ोन या स्पीकर कनेक्ट होने पर प्लेबैक फिर से शुरू करता है, जब तक आपने इसे खुद रोका न हो</string>
+    <string name="disable_artist_video">कलाकार का लूपिंग वीडियो बंद करें</string>
+    <string name="disable_artist_video_subtitle">कलाकार पेज और होम की टॉप पिक्स पर लूपिंग वीडियो की जगह स्थिर फ़ोटो दिखाता है</string>
+    <string name="keep_screen_on">स्क्रीन चालू रखें</string>
+    <string name="keep_screen_on_subtitle">नाउ प्लेइंग खुला रहने तक स्क्रीन चालू रखता है; आपके डिवाइस का टाइमआउट नहीं बदलता</string>
+    <string name="connect_track_not_portable">यह ट्रैक %1$s पर नहीं चल सकता</string>
+    <string name="connect_now_playing_here">%1$s से यहाँ चल रहा है</string>
+    <string name="connect_pair_title">%1$s के साथ पेयर करें?</string>
+    <string name="connect_pair_body">जाँचें कि %1$s पर भी यही कोड दिख रहा है। आपके नेटवर्क पर पेयर किए गए डिवाइस प्लेबैक कंट्रोल कर सकते हैं और ऐड-ऑन कॉपी कर सकते हैं।</string>
+    <string name="connect_pair_accept">पेयर करें</string>
+    <string name="connect_pair_decline">अभी नहीं</string>
+    <string name="connect_playing_on">%1$s पर चल रहा है</string>
+    <string name="connect_to_pc">PC से कनेक्ट करें</string>
+    <string name="connect_subtitle">Wi-Fi, हॉटस्पॉट या USB से डेस्कटॉप के BitChord पर चलाएँ</string>
+    <string name="connect_off">बंद</string>
+    <string name="connect_connected_to">%1$s से कनेक्ट है</string>
+    <string name="connect_paired_count">%1$d पेयर किए गए</string>
+    <string name="connect_visible">आपके PC को दिखाई देगा</string>
+    <string name="connect_visible_subtitle">इससे इस नेटवर्क के किसी PC पर मौजूद BitChord इस फ़ोन को ढूँढ सकता है। सिर्फ़ पेयर किए गए PC ही इसे कंट्रोल कर सकते हैं।</string>
+    <string name="connect_this_phone">नाम</string>
+    <string name="connect_your_pcs">आपके PC</string>
+    <string name="connect_no_pcs">अभी कोई PC पेयर नहीं है</string>
+    <string name="connect_how_to_pair">अपने PC पर BitChord → Devices → Pair a phone खोलें, फिर यहाँ कोड स्वीकार करें।</string>
+    <string name="connect_peer_connected">कनेक्टेड</string>
+    <string name="connect_peer_playing">%1$s चल रहा है</string>
+    <string name="connect_peer_away">इस नेटवर्क पर नहीं है</string>
+    <string name="connect_forget">भूल जाएँ</string>
+    <string name="connect_addons_on">%1$s पर मौजूद ऐड-ऑन</string>
+    <string name="connect_addon_add">जोड़ें</string>
+    <string name="connect_addon_added_short">जोड़ा गया</string>
+    <string name="connect_addon_added">%1$s जोड़ा गया</string>
+    <string name="connect_addon_already">%1$s पहले से यहाँ है</string>
+    <string name="connect_addon_failed">%1$s नहीं जोड़ा जा सका</string>
+    <string name="connect_footer">यह उसी Wi-Fi या Ethernet नेटवर्क पर, इस फ़ोन के हॉटस्पॉट पर और USB टेदरिंग से काम करता है। पेयर किया गया PC रीस्टार्ट या IP पता बदलने के बाद भी अपने-आप दोबारा कनेक्ट हो जाता है।</string>
 </resources>

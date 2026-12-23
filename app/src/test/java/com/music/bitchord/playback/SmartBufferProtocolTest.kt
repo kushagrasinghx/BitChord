@@ -192,6 +192,18 @@ class SmartBufferProtocolTest {
         assertTrue(SmartBufferProtocol.looksLikeAudio("fLaC....".toBytes()))
     }
 
+    @Test
+    fun `logged urls keep their identity and drop their values`() {
+        assertEquals(
+            "https://sp-ad-fa.audio.tidal.com/mediatracks/blob/0.mp4?token=…&exp=…",
+            SmartBufferProtocol.describeUrl(
+                "https://sp-ad-fa.audio.tidal.com/mediatracks/blob/0.mp4?token=secret~sig&exp=123#frag",
+            ),
+        )
+        assertEquals("https://host.example/a", SmartBufferProtocol.describeUrl("https://host.example/a"))
+        assertEquals("bitchord://watch?v=…", SmartBufferProtocol.describeUrl("bitchord://watch?v=abc"))
+    }
+
     /** Latin-1 so every byte in the string is one byte on disk. */
     private fun String.toBytes() = toByteArray(Charsets.ISO_8859_1)
 }

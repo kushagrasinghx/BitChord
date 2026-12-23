@@ -1,6 +1,8 @@
 package com.music.bitchord.playback
 
 import com.music.bitchord.data.sources.SourceStream
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -160,6 +162,41 @@ class SmartTrackBufferTest {
         assertEquals(SmartTrackBuffer.State.BUFFERING_FAILED, SmartTrackBuffer.status.value.state)
         assertEquals("the refused part must not be left behind", 0, directory.listFiles()?.size)
         assertNull(SmartTrackBuffer.copyForPlayback("bitchord://watch?v=$mediaId"))
+    }
+
+    @Test
+    fun `a buffer follows the stream the player actually resolved`() = runBlocking {
+        // The shape from the device report: the copy job starts before the
+        // player has opened its source, Unified then answers with a Tidal FLAC,
+        // and the copy must follow that stream rather than a second resolve.
+        val playbackUri = "bitchord://watch?v=NAkQVL61BRI"
+        val tidal = SmartTrackBuffer.Stream(
+            url = "https://sp-ad-fa.audio.tidal.com/mediatracks/blob/0.mp4?token=exp~sig",
+            headers = mapOf("User-Agent" to "test"),
+        )
+        launch {
+            // The player opens its source a moment after the copy job starts.
+            delay(150)
+            SmartTrackBuffer.recordResolvedStream(playbackUri, tidal.url, tidal.headers)
+        }
+        assertEquals(tidal, SmartTrackBuffer.awaitResolvedStream(playbackUri, timeoutMs = 5_000))
+        assertNull(SmartTrackBuffer.awaitResolvedStream("bitchord://watch?v=never", timeoutMs = 50))
+    }
+
+    @Test
+    fun `a rendition swap under the same track id is a new buffer target`() {
+        val uriA = "bitchord://watch?v=video-11"
+        val uriB = "bitchord://watch?v=video-11&bcq=hifi"
+        assertFalse(SmartTrackBuffer.bufferTargetChanged(null, null, "video-11", uriA))
+        assertFalse(SmartTrackBuffer.bufferTargetChanged("video-11", uriA, "video-11", uriA))
+        assertTrue(
+            "same track, new rendition",
+            SmartTrackBuffer.bufferTargetChanged("video-11", uriA, "video-11", uriB),
+        )
+        assertTrue("new track", SmartTrackBuffer.bufferTargetChanged("video-11", uriA, "video-12", uriA))
+        assertTrue("track left", SmartTrackBuffer.bufferTargetChanged("video-11", uriA, null, null))
+        // An unknown current URI still compares by track id only.
+        assertFalse(SmartTrackBuffer.bufferTargetChanged("video-11", uriA, "video-11", null))
     }
 
     @Test

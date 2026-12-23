@@ -13,6 +13,8 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -330,6 +332,48 @@ class SmartBufferDataSourceIntegrationTest {
         } finally {
             ds.close()
             SmartTrackBuffer.forget("rename")
+        }
+    }
+
+    @Test
+    fun `a source substitution never serves the previous rendition's copy`() = runBlocking {
+        start(300_000)
+        val uri = playbackUri("substitute")
+        val firstUrl = streamUrl()
+        SmartTrackBuffer.recordResolvedStream(uri, firstUrl, emptyMap())
+        val first = LinkFetcher()
+        val firstJob = launch(Dispatchers.Default) {
+            SmartTrackBuffer.download("substitute", uri, SmartTrackBuffer.Stream(firstUrl), first, retryDelayMs = 1L)
+        }
+        firstJob.join()
+        assertTrue(SmartTrackBuffer.hasCopy("substitute"))
+
+        // The resolver substitutes another source under the same playback URI.
+        val secondUrl = "https://other.example/audio?clen=${payload.size}"
+        SmartTrackBuffer.recordResolvedStream(uri, secondUrl, emptyMap())
+        assertNull(
+            "the copy of the old rendition must not be offered to the new stream",
+            SmartTrackBuffer.acquirePlaybackBuffer(uri),
+        )
+        assertFalse(SmartTrackBuffer.hasCopy("substitute"))
+
+        // A restarted copy belongs to the new stream and serves offline reads.
+        val second = LinkFetcher()
+        val secondJob = launch(Dispatchers.Default) {
+            SmartTrackBuffer.download("substitute", uri, SmartTrackBuffer.Stream(secondUrl), second, retryDelayMs = 1L)
+        }
+        secondJob.join()
+        assertTrue(SmartTrackBuffer.hasCopy("substitute"))
+        assertEquals(secondUrl, SmartTrackBuffer.copyForPlayback(uri)?.streamUrl)
+
+        link.offline.set(true)
+        val ds = dataSource()
+        try {
+            open(ds, uri, 100_000L)
+            assertArrayEquals(payload.copyOfRange(100_000, 120_000), readExactly(ds, 20_000))
+        } finally {
+            ds.close()
+            SmartTrackBuffer.forget("substitute")
         }
     }
 

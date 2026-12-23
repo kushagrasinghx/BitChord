@@ -235,6 +235,8 @@
     <string name="automix_overview">Panoramica di Automix</string>
     <string name="automix_performance">Prestazioni Automix</string>
     <string name="automix_performance_subtitle">Imposta quanta CPU può usare l\'analisi in background</string>
+    <string name="automix_same_album">Mixa brani dell\'album</string>
+    <string name="automix_same_album_subtitle">Mixa anche brani consecutivi dello stesso album invece di riprodurli senza pause</string>
     <string name="automix_performance_warning">Prestazioni più elevate analizzano i brani più velocemente, ma possono usare più batteria e scaldare il telefono.</string>
     <string name="automix_mode_efficient">Efficiente</string>
     <string name="automix_mode_efficient_subtitle">1 thread · minimo calore e consumo batteria · l\'analisi può richiedere più tempo</string>

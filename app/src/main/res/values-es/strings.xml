@@ -209,6 +209,8 @@
     <string name="automix_overview">Resumen de mezcla automática</string>
     <string name="automix_performance">Rendimiento de mezcla automática</string>
     <string name="automix_performance_subtitle">Define cuánta CPU puede usar el análisis en segundo plano</string>
+    <string name="automix_same_album">Mezclar pistas del álbum</string>
+    <string name="automix_same_album_subtitle">Mezclar también canciones seguidas del mismo álbum en lugar de reproducirlas sin pausas</string>
     <string name="automix_performance_warning">El rendimiento alto analiza más rápido, pero puede consumir más batería y calentar el teléfono.</string>
     <string name="automix_mode_efficient">Eficiente</string>
     <string name="automix_mode_efficient_subtitle">1 hilo · menor calor y consumo · el análisis puede tardar más</string>

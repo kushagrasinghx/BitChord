@@ -838,6 +838,8 @@
     <string name="automix_performance">Automix 效能</string>
 
     <string name="automix_performance_subtitle">設定後臺分析可使用的 CPU 上限</string>
+    <string name="automix_same_album">混音同專輯曲目</string>
+    <string name="automix_same_album_subtitle">同一專輯的連續歌曲也進行混音，而不是無縫播放</string>
 
     <string name="automix_performance_warning">效能越高分析越快，但可能會更耗電並使裝置發熱。</string>
 

@@ -866,6 +866,8 @@
     <string name="automix_performance">Desempenho do Automix</string>
 
     <string name="automix_performance_subtitle">Define quanto uso de CPU a análise em segundo plano pode usar</string>
+    <string name="automix_same_album">Mixar faixas do álbum</string>
+    <string name="automix_same_album_subtitle">Mixar também músicas seguidas do mesmo álbum em vez de tocá-las sem pausas</string>
 
     <string name="automix_performance_warning">Maior desempenho analisa mais rápido, mas gasta mais bateria e aquece o dispositivo.</string>
 

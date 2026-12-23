@@ -899,6 +899,8 @@
     <string name="automix_performance">Wydajność Automix</string>
 
     <string name="automix_performance_subtitle">Określa, ile procesora może używać analiza w tle</string>
+    <string name="automix_same_album">Miksuj utwory z albumu</string>
+    <string name="automix_same_album_subtitle">Miksuj też kolejne utwory z tego samego albumu zamiast odtwarzać je bez przerw</string>
 
     <string name="automix_performance_warning">Wyższa wydajność szybciej analizuje utwory, ale zużywa więcej baterii.</string>
 

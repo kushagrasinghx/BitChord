@@ -49,8 +49,9 @@ internal fun timedLyrics(page: JsonObject): List<LyricLine>? {
             ?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null
         val end = (cue?.get("endTimeMilliseconds") as? JsonPrimitive)
             ?.contentOrNull?.toLongOrNull()
-        LyricLine(start, text, sungUntilMs = end)
-    }.sortedBy { it.timeMs }.takeIf { it.isNotEmpty() }
+        // A line of just "♪" is the break YouTube Music marks for itself.
+        LyricLine(start, if (isInstrumentalMark(text)) "" else text, sungUntilMs = end)
+    }.sortedBy { it.timeMs }.withoutDoubledGaps().takeIf { lines -> lines.any { !it.isGap } }
 }
 
 /** The untimed description shelf the web client gets; the old behaviour. */
@@ -59,7 +60,9 @@ internal fun plainLyrics(page: JsonObject): List<LyricLine>? {
         ?: return null
     val text = shelf["description"]?.youtubeStrings()?.joinToString("").orEmpty().trim()
     return text.lineSequence().map(String::trim).filter(String::isNotEmpty)
-        .map { LyricLine(0L, it) }.toList().takeIf { it.isNotEmpty() }
+        .map { LyricLine(0L, if (isInstrumentalMark(it)) "" else it) }.toList()
+        .withoutDoubledGaps().dropWhile { it.isGap }.dropLastWhile { it.isGap }
+        .takeIf { it.isNotEmpty() }
 }
 
 /** First array named [name] anywhere in [element], depth-first. */

@@ -861,6 +861,8 @@
     <string name="automix_performance">Automix-Leistung</string>
 
     <string name="automix_performance_subtitle">Legt fest, wie viel CPU die Hintergrundanalyse nutzen darf</string>
+    <string name="automix_same_album">Albumtitel mixen</string>
+    <string name="automix_same_album_subtitle">Auch aufeinanderfolgende Songs desselben Albums überblenden, statt sie lückenlos abzuspielen</string>
 
     <string name="automix_performance_warning">Höhere Leistung analysiert schneller, verbraucht aber mehr Akku.</string>
 

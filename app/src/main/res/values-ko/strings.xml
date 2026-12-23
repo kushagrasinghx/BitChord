@@ -257,6 +257,8 @@
     <string name="automix_overview">Automix 개요</string>
     <string name="automix_performance">Automix 성능</string>
     <string name="automix_performance_subtitle">백그라운드 분석에 사용할 CPU 자원을 설정합니다</string>
+    <string name="automix_same_album">앨범 트랙 믹스</string>
+    <string name="automix_same_album_subtitle">같은 앨범의 연속된 곡도 갭리스 재생 대신 믹스합니다</string>
     <string name="automix_performance_warning">성능이 높을수록 곡을 빠르게 분석하지만, 배터리를 더 사용하고 휴대전화가 뜨거워질 수 있습니다.</string>
     <string name="automix_mode_efficient">효율</string>
     <string name="automix_mode_efficient_subtitle">스레드 1개 · 발열 및 배터리 소모 최소화 · 분석이 오래 걸릴 수 있음</string>

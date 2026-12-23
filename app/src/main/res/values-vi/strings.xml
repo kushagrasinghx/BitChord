@@ -226,6 +226,8 @@
     <string name="automix_overview">Tổng quan Automix</string>
     <string name="automix_performance">Hiệu năng Automix</string>
     <string name="automix_performance_subtitle">Đặt mức sử dụng CPU cho phân tích nền</string>
+    <string name="automix_same_album">Mix bài trong album</string>
+    <string name="automix_same_album_subtitle">Mix cả các bài liên tiếp cùng album thay vì phát liền mạch</string>
     <string name="automix_performance_warning">Hiệu năng cao hơn phân tích nhanh hơn, nhưng có thể tốn pin hơn và làm máy ấm lên.</string>
     <string name="automix_mode_efficient">Tiết kiệm</string>
     <string name="automix_mode_efficient_subtitle">1 luồng · ít nóng và tốn ít pin nhất · phân tích có thể lâu hơn</string>

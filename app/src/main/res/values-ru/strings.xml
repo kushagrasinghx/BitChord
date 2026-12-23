@@ -889,6 +889,8 @@
     <string name="automix_performance">Производительность Automix</string>
 
     <string name="automix_performance_subtitle">Определяет нагрузку на процессор при фоновом анализе</string>
+    <string name="automix_same_album">Сводить треки альбома</string>
+    <string name="automix_same_album_subtitle">Сводить и идущие подряд песни одного альбома, а не воспроизводить их без пауз</string>
 
     <string name="automix_performance_warning">Высокая производительность быстрее анализирует треки, но сильнее садит батарею.</string>
 

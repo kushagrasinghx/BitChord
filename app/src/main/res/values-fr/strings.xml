@@ -862,6 +862,8 @@
     <string name="automix_performance">Performance d\'Automix</string>
 
     <string name="automix_performance_subtitle">Définit la quantité de CPU allouée à l\'analyse en arrière-plan</string>
+    <string name="automix_same_album">Mixer les titres d\'un album</string>
+    <string name="automix_same_album_subtitle">Mixer aussi les titres consécutifs d\'un même album au lieu de les enchaîner sans blanc</string>
 
     <string name="automix_performance_warning">Une performance plus élevée analyse plus vite mais utilise plus de batterie.</string>
 

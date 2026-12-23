@@ -32,8 +32,9 @@ import java.security.MessageDigest
 /**
  * BitChord ships as a sideloaded APK off GitHub Releases rather than through
  * a store, so there's nothing to push an update notice on its own — this
- * polls the repo's releases once per launch and compares them against the
- * running build. The phone app goes by the latest release's tag; the TV app,
+ * polls the releases once per launch and compares them against the running
+ * build. It asks every repo in [RELEASE_REPOS] and takes the newest version
+ * any of them has, so a move of the repo doesn't strand installed apps. The phone app goes by the latest release's tag; the TV app,
  * which not every release ships, goes by the newest TV APK (see [findTvUpdate]).
  *
  * The update itself is also handled here: the release's `.apk` asset is
@@ -77,11 +78,19 @@ object AppUpdateChecker {
     @Volatile
     private var activeCall: Call? = null
 
-    private const val RELEASES_URL =
-        "https://api.github.com/repos/kushagrasinghx/BitChord/releases"
-    private const val LATEST_RELEASE_URL = "$RELEASES_URL/latest"
+    /**
+     * Where releases are published. The repo is moving to the TeamBitChord
+     * organization, from v1.12 on; until the move, the new repo doesn't exist
+     * and answers 404, and the old one still has the releases. GitHub sends a
+     * transferred repo's old address on to its new one, so after the move both
+     * may answer with the same releases. Either way the newest version wins.
+     */
+    private val RELEASE_REPOS = listOf("TeamBitChord/BitChord", "kushagrasinghx/BitChord")
+
+    private fun releasesUrl(repo: String) = "https://api.github.com/repos/$repo/releases"
+    private fun latestReleaseUrl(repo: String) = "${releasesUrl(repo)}/latest"
     /** Newest first; how far back the TV app looks for the last release that shipped it. */
-    private const val RECENT_RELEASES_URL = "$RELEASES_URL?per_page=30"
+    private fun recentReleasesUrl(repo: String) = "${releasesUrl(repo)}?per_page=30"
     private const val TV_APK_PREFIX = "BitChordTV-"
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -116,20 +125,8 @@ object AppUpdateChecker {
             val prefix = BuildConfig.UPDATE_APK_PREFIX
             val abis = Build.SUPPORTED_ABIS.toList()
             val isTv = prefix == TV_APK_PREFIX
-            val request = Request.Builder()
-                .url(if (isTv) RECENT_RELEASES_URL else LATEST_RELEASE_URL)
-                .build()
-            val body = Http.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
-            } ?: return@runCatching
-            val parsed = json.parseToJsonElement(body)
-            val candidate = if (isTv) {
-                findTvUpdate(parsed as? JsonArray ?: return@runCatching, abis, prefix)
-            } else {
-                val release = parsed as? JsonObject ?: return@runCatching
-                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-                Candidate(release, tag.removePrefix("v"), selectUpdateApk(release, abis, prefix))
-            } ?: return@runCatching
+            val candidate = newest(RELEASE_REPOS.map { repo -> candidateFrom(repo, isTv, abis, prefix) })
+                ?: return@runCatching
             val release = candidate.release
             val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
             val asset = candidate.asset
@@ -144,6 +141,43 @@ object AppUpdateChecker {
                 )
             }
         }
+    }
+
+    /**
+     * What one repo offers this app: its latest release, or for the TV app its
+     * newest TV APK. Null when the repo doesn't exist (yet), can't be reached,
+     * or has nothing for this app, so one repo's failure never hides the other.
+     */
+    private fun candidateFrom(repo: String, isTv: Boolean, abis: List<String>, prefix: String): Candidate? =
+        runCatching {
+            val request = Request.Builder()
+                .url(if (isTv) recentReleasesUrl(repo) else latestReleaseUrl(repo))
+                .build()
+            val body = Http.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) null else response.body?.string()
+            } ?: return@runCatching null
+            val parsed = json.parseToJsonElement(body)
+            if (isTv) {
+                findTvUpdate(parsed as? JsonArray ?: return@runCatching null, abis, prefix)
+            } else {
+                val release = parsed as? JsonObject ?: return@runCatching null
+                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                Candidate(release, tag.removePrefix("v"), selectUpdateApk(release, abis, prefix))
+            }
+        }.getOrNull()
+
+    /**
+     * The highest version among the repos' candidates. On a tie the earlier
+     * repo's wins, which is the new one: the same release seen through the old
+     * repo's redirect is no different, and the new repo's links stay current.
+     */
+    internal fun newest(candidates: List<Candidate?>): Candidate? {
+        var best: Candidate? = null
+        for (candidate in candidates) {
+            if (candidate == null) continue
+            if (best == null || isNewer(candidate.version, best.version)) best = candidate
+        }
+        return best
     }
 
     /**

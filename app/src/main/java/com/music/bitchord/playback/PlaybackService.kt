@@ -1245,6 +1245,8 @@ class PlaybackService : MediaLibraryService() {
     private var serviceLyricsRomanizedFor: String? = null
     private var serviceLyricsRomanizeJob: Job? = null
     private var lastPublishedSubtitle: String? = null
+    /** The line after [lastPublishedSubtitle]'s, for a car; see [sessionNextLine]. */
+    private var lastPublishedNextLine: String? = null
     private var lyricsTickerJob: Job? = null
 
     /**
@@ -2434,6 +2436,7 @@ class PlaybackService : MediaLibraryService() {
         onShuffleRequest = ::toggleShuffleFromSession,
         onLockedRefusal = ::reportPartyLocked,
         lineGoesInArtist = { inCar },
+        getNextLine = { lastPublishedNextLine },
     ) { lastPublishedSubtitle }
 
     /**
@@ -9684,19 +9687,31 @@ class PlaybackService : MediaLibraryService() {
             syncedLyrics = AppSettings.syncedLyrics.value,
             inCar = inCar,
             carLyrics = AppSettings.carLyrics.value,
-            // Only a car has the room, and only a car asked for it.
-            withNextLine = inCar,
+        )
+        val nextLineText = sessionNextLine(
+            lines = lines,
+            positionMs = pos,
+            syncedLyrics = AppSettings.syncedLyrics.value,
+            inCar = inCar,
+            carLyrics = AppSettings.carLyrics.value,
         )
 
         val wanted = MediaMetadata.Builder()
             .setTitle(currentSong.playbackSource)
             .setSubtitle(subtitleText)
+            // Carried here only so a change to it republishes, the same way
+            // the subtitle does; what a car reads is set in getMediaMetadata.
+            .setDescription(nextLineText)
             .build()
         // Also when the deck holds something else: each ExoPlayer deck keeps its own playlist
         // metadata, so a crossfade, a Revert or an output rebuild hands the session a stale
         // queue title even when the subtitle (in a car, the artist) hasn't moved.
-        if (subtitleText != lastPublishedSubtitle || exoPlayer.playlistMetadata != wanted) {
+        if (subtitleText != lastPublishedSubtitle ||
+            nextLineText != lastPublishedNextLine ||
+            exoPlayer.playlistMetadata != wanted
+        ) {
             lastPublishedSubtitle = subtitleText
+            lastPublishedNextLine = nextLineText
             // The playlist metadata is only the trigger here: changing it makes the
             // session re-read SessionPlayer.getMediaMetadata, which carries the line.
             // It is also the queue's title in Android Auto, so it holds the queue's
@@ -9763,6 +9778,8 @@ class PlaybackService : MediaLibraryService() {
         private val onLockedRefusal: () -> Unit,
         /** Whether the caption has to be written to the artist too; see [getMediaMetadata]. */
         private val lineGoesInArtist: () -> Boolean,
+        /** The line after the caption's, for a car; see [sessionNextLine]. */
+        private val getNextLine: () -> String?,
         private val getSubtitle: () -> String?,
     ) : ForwardingPlayer(player), CastSink {
 
@@ -10333,6 +10350,11 @@ class PlaybackService : MediaLibraryService() {
             // track with no words to show, [sessionSubtitle] has already made
             // this the artist, so writing it back changes nothing.
             if (lineGoesInArtist()) built.setArtist(subtitle)
+            // The line coming up, in a field of its own. A car that draws a
+            // third row shows it; one that does not leaves the sung line the
+            // whole of its row, which a second line inside the subtitle took
+            // away in a narrow split view.
+            getNextLine()?.let(built::setDescription)
             return built.build()
         }
 
@@ -12515,8 +12537,6 @@ internal fun sessionSubtitle(
     syncedLyrics: Boolean,
     inCar: Boolean,
     carLyrics: Boolean,
-    /** Whether the line after this one is offered too; see the note in the body. */
-    withNextLine: Boolean = false,
 ): String {
     if (!syncedLyrics) return artist
     if (inCar && !carLyrics) return artist
@@ -12524,13 +12544,32 @@ internal fun sessionSubtitle(
     val index = lines.indexOfLast { it.timeMs <= positionMs }
     val line = lines.getOrNull(index) ?: return artist
     if (line.isGap || line.text.isBlank()) return artist
-    val sung = "♪ ${line.text}"
-    if (!withNextLine) return sung
-    // The line coming up, under the one being sung. The car's own screen
-    // decides whether it draws a second row at all: a head unit that does not
-    // shows the first line exactly as before, so this can only add.
-    val next = lines.drop(index + 1).firstOrNull { !it.isGap && it.text.isNotBlank() } ?: return sung
-    return "$sung\n${next.text}"
+    return "♪ ${line.text}"
+}
+
+/**
+ * The line coming up, for the car to put under the one being sung.
+ *
+ * Its own metadata field rather than a second line inside the subtitle. A
+ * narrow split view gives the subtitle one row and flattens a newline into it,
+ * so appending there spent the room on a line that isn't being sung yet and cut
+ * the one that is. A field of its own is the car's to draw or drop: the wide
+ * view can show it, the narrow one can leave it out, and either way the sung
+ * line keeps the whole row. Android Auto never says which view is up, so this
+ * is the only way the two can differ.
+ */
+internal fun sessionNextLine(
+    lines: List<LyricLine>?,
+    positionMs: Long,
+    syncedLyrics: Boolean,
+    inCar: Boolean,
+    carLyrics: Boolean,
+): String? {
+    if (!syncedLyrics || !inCar || !carLyrics) return null
+    if (lines.isNullOrEmpty()) return null
+    val index = lines.indexOfLast { it.timeMs <= positionMs }
+    if (index < 0) return null
+    return lines.drop(index + 1).firstOrNull { !it.isGap && it.text.isNotBlank() }?.text
 }
 
 /** The session wrapper when present, because it routes pause to the active speaker. */

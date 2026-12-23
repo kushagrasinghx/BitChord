@@ -23,7 +23,6 @@ class CarLyricSubtitleTest {
         syncedLyrics: Boolean = true,
         inCar: Boolean = false,
         carLyrics: Boolean = false,
-        withNextLine: Boolean = false,
     ) = sessionSubtitle(
         artist = artist,
         lines = lines,
@@ -31,7 +30,20 @@ class CarLyricSubtitleTest {
         syncedLyrics = syncedLyrics,
         inCar = inCar,
         carLyrics = carLyrics,
-        withNextLine = withNextLine,
+    )
+
+    private fun nextLine(
+        positionMs: Long = 0L,
+        lines: List<LyricLine>? = this.lines,
+        syncedLyrics: Boolean = true,
+        inCar: Boolean = false,
+        carLyrics: Boolean = false,
+    ) = sessionNextLine(
+        lines = lines,
+        positionMs = positionMs,
+        syncedLyrics = syncedLyrics,
+        inCar = inCar,
+        carLyrics = carLyrics,
     )
 
     @Test
@@ -76,20 +88,36 @@ class CarLyricSubtitleTest {
     }
 
     @Test
-    fun `a car is offered the line coming up under the one being sung`() {
+    fun `a car showing lyrics is offered the line coming up, in its own field`() {
+        assertEquals(lines[2].text, nextLine(positionMs = 1_000L, inCar = true, carLyrics = true))
+    }
+
+    @Test
+    fun `the sung line never carries the next one, so a narrow view keeps its row`() {
         assertEquals(
-            "\u266a ${lines[0].text}\n${lines[2].text}",
-            subtitle(positionMs = 1_000L, inCar = true, carLyrics = true, withNextLine = true),
+            "\u266a ${lines[0].text}",
+            subtitle(positionMs = 1_000L, inCar = true, carLyrics = true),
         )
     }
 
     @Test
-    fun `the last line has nothing under it, and the phone is never given a second line`() {
+    fun `nothing follows the last line`() {
+        assertEquals(null, nextLine(positionMs = 9_000L, inCar = true, carLyrics = true))
+    }
+
+    @Test
+    fun `the phone, and a car with lyrics off, are offered no next line`() {
+        assertEquals(null, nextLine(positionMs = 1_000L))
+        assertEquals(null, nextLine(positionMs = 1_000L, inCar = true, carLyrics = false))
         assertEquals(
-            "\u266a ${lines[2].text}",
-            subtitle(positionMs = 9_000L, inCar = true, carLyrics = true, withNextLine = true),
+            null,
+            nextLine(positionMs = 1_000L, syncedLyrics = false, inCar = true, carLyrics = true),
         )
-        assertEquals("\u266a ${lines[0].text}", subtitle(positionMs = 1_000L))
+    }
+
+    @Test
+    fun `an instrumental gap is skipped to the next line with words`() {
+        assertEquals(lines[2].text, nextLine(positionMs = 1_000L, inCar = true, carLyrics = true))
     }
 
     @Test

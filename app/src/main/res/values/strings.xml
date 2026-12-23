@@ -275,6 +275,7 @@
     <string name="automix">Automix</string>
     <string name="automix_art_transition">Art transition</string>
     <string name="automix_art_transition_subtitle">Smoothly blends cover art between tracks during AutoMix.</string>
+    <string name="automix_animated_artwork_warning">Artwork transitions are unavailable while extend animated artwork only is enabled.</string>
     <string name="automix_mini_art_transition">Mini-player art transition</string>
     <string name="automix_mini_art_transition_subtitle">Shows artwork transitions in the mini-player during AutoMix.</string>
     <string name="automix_performance">Automix performance</string>
@@ -451,6 +452,8 @@
     <string name="light">Light</string>
     <string name="dark">Dark</string>
     <string name="full_screen_cover_art_subtitle">Runs the cover to the edges of the player instead of a square sleeve</string>
+    <string name="extend_animated_artwork">Extend animated artwork only</string>
+    <string name="extend_animated_artwork_subtitle">Extends animated canvas artwork to the player edges while keeping still covers square</string>
     <string name="portrait_cover_art">4:3 cover art</string>
     <string name="full_screen_detail_cover">Full-screen album/playlist cover</string>
     <string name="full_screen_detail_cover_subtitle">Runs album and playlist covers to the edges of the page instead of a framed sleeve</string>

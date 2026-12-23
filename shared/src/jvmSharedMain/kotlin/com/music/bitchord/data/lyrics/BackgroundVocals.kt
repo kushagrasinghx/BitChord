@@ -67,6 +67,69 @@ private fun LyricLine.splitTrailingBracket(): LyricLine {
 }
 
 /**
+ * One row of an LRC file, with the `[bg:…]` rows written under it.
+ *
+ * BetterLyrics, and the files written from its TTML, give the backing vocal a
+ * row of its own under the line it answers, timed word by word:
+ *
+ * ```
+ * [00:18.20]<00:18.20>Praise <00:18.90>...
+ * [bg:<00:19.29><00:19.29>(Let <00:19.584><00:19.584>eve<00:19.822>...]
+ * ```
+ *
+ * It has no line stamp of its own, so a parser looking for `[mm:ss.xx]` passed
+ * straight over it and the backing vocal was lost. It is the LRC form of what
+ * TTML marks `x-bg`, so it becomes [LyricLine.background] here too.
+ */
+internal class LrcRow(val line: String) {
+    /** The bodies of the `[bg:…]` rows under this one, in file order. */
+    val backgrounds = ArrayList<String>()
+}
+
+/**
+ * [lrc]'s rows, each `[bg:…]` row hung on the last row before it that
+ * [isLead] accepts. A `[bg:…]` row before any such row has nothing to answer
+ * and is dropped.
+ */
+internal fun lrcRows(lrc: String, isLead: (String) -> Boolean): List<LrcRow> {
+    val rows = ArrayList<LrcRow>()
+    var lead: LrcRow? = null
+    for (line in lrc.lineSequence()) {
+        val body = BACKGROUND_TAG.matchEntire(line)?.groupValues?.get(1)
+        if (body != null) {
+            lead?.backgrounds?.add(body)
+            continue
+        }
+        val row = LrcRow(line)
+        rows += row
+        if (isLead(line)) lead = row
+    }
+    return rows
+}
+
+/**
+ * This line with each of [bodies], the `[bg:…]` rows written under it, as its
+ * [LyricLine.background]. Two of them under one line become one backing line,
+ * since a line has only one.
+ */
+internal fun LyricLine.withBackgroundRows(bodies: List<String>): LyricLine =
+    bodies.fold(this) { line, body ->
+        val backing = LrcLib.backgroundLine(body, line.timeMs) ?: return@fold line
+        val merged = line.background?.let { earlier ->
+            LyricLine(
+                timeMs = minOf(earlier.timeMs, backing.timeMs),
+                text = earlier.text + " " + backing.text,
+                // Words only where both halves have them, or the words would
+                // stop matching the text they are swept across.
+                words = if (earlier.isWordSynced && backing.isWordSynced) earlier.words + backing.words else emptyList(),
+            )
+        } ?: backing
+        line.copy(background = merged)
+    }
+
+private val BACKGROUND_TAG = Regex("""^\s*\[bg:(.*)]\s*$""", RegexOption.IGNORE_CASE)
+
+/**
  * Index of the word starting at character [offset] in the joined text, or null
  * if no word starts there.
  */

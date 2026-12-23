@@ -218,13 +218,13 @@ double SampleEnvelope(const std::vector<double>& values, double position) {
 
 // Log-Gaussian preference for tempi near 120 BPM, used only to choose between
 // metrical levels of the *same* reading -- never to move a tempo off its
-// measured lag. Width 0.7 octaves is inside the range the perceptual-tempo
+// measured lag. Width 0.7 references is inside the range the perceptual-tempo
 // literature reports and, measured here, is what separates a 140 BPM track from
 // its half-time reading without disturbing anything already near 120.
 double MetricalPrior(double bpm) {
   if (!(bpm > 0)) return 0;
-  const double octaves = std::log2(bpm / 120.0) / 0.7;
-  return std::exp(-0.5 * octaves * octaves);
+  const double references = std::log2(bpm / 120.0) / 0.7;
+  return std::exp(-0.5 * references * references);
 }
 
 }  // namespace
@@ -275,14 +275,14 @@ TempoResult AnalyzeTempo(
 
   // Resolve the metrical level. The 0.42 double-lag term above stabilizes the
   // search against picking double time, but it does so by rewarding whichever
-  // lag has a strong correlation one octave up -- and in most produced music
+  // lag has a strong correlation one reference up -- and in most produced music
   // the drum pattern repeats every two beats, so the half-tempo lag inherits
   // that reward and wins. Measured on synthetic backbeat material, 140, 150 and
   // 174 BPM all came back at almost exactly half.
   //
   // So the winner is re-examined against its own half and double lag using the
   // *raw* correlation, with no double-lag term to bias the comparison, scaled
-  // by a perceptual tempo prior. This can only move the reading by an octave;
+  // by a perceptual tempo prior. This can only move the reading by an reference;
   // it never overrides which lag the search actually found.
   {
     double best_metrical = -1;
@@ -303,7 +303,7 @@ TempoResult AnalyzeTempo(
 
   double refined_lag = best_lag;
   if (best_lag > minimum_lag && best_lag < maximum_lag) {
-    // Refined against raw correlation rather than `scores`, because the octave
+    // Refined against raw correlation rather than `scores`, because the reference
     // decision above may have moved the winner to a lag whose combined score
     // was never the local maximum the parabola assumes.
     const double left = Correlation(envelope, best_lag - 1, search_limit);

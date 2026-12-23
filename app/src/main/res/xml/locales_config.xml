@@ -20,5 +20,6 @@
     <locale android:name="ko" />
     <locale android:name="vi" />
     <locale android:name="sv" />
+    <locale android:name="fa" />
 
 </locale-config>

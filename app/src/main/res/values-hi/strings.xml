@@ -693,6 +693,8 @@
     <string name="car_lyrics_hide">लिरिक्स छिपाएँ</string>
     <string name="car_lyrics_romanized">कार में लिरिक्स रोमन में</string>
     <string name="car_lyrics_romanized_subtitle">दूसरी लिपियों के लिरिक्स कार की स्क्रीन पर रोमन अक्षरों में दिखेंगे</string>
+    <string name="car_romanize_on">लिरिक्स रोमन में</string>
+    <string name="car_romanize_off">मूल लिपि दिखाएँ</string>
     <string name="song_cache_large_subtitle">डिस्क पर %1$s तक डाउनलोड किया गया ऑडियो रखता है। इससे आपकी खाली जगह का एक बड़ा हिस्सा इस्तेमाल हो सकता है।</string>
     <string name="song_cache_limit_subtitle">तुरंत सीक करने और दोबारा सुनने के लिए डाउनलोड किया गया ऑडियो डिस्क पर रखता है</string>
     <string name="replay_genres_enabled_subtitle">किसी कलाकार की शैलियों के लिए MusicBrainz से पूछता है। केवल कलाकार का नाम भेजा जाता है।</string>

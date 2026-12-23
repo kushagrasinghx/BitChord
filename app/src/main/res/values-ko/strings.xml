@@ -915,6 +915,8 @@
     <string name="car_lyrics_hide">가사 숨기기</string>
     <string name="car_lyrics_romanized">차량 가사 로마자 표기</string>
     <string name="car_lyrics_romanized_subtitle">다른 문자로 된 가사를 차량 화면에 로마자로 표시합니다</string>
+    <string name="car_romanize_on">가사 로마자 표기</string>
+    <string name="car_romanize_off">원래 문자로 보기</string>
     <string name="song_cache_large_subtitle">다운로드한 오디오를 최대 %1$s까지 저장합니다. 저장 공간을 상당히 차지할 수 있습니다.</string>
     <string name="song_cache_limit_subtitle">빠르게 탐색하고 다시 듣기 위해 다운로드한 오디오를 저장소에 유지합니다</string>
     <string name="replay_genres_enabled_subtitle">MusicBrainz에 아티스트의 장르를 묻습니다. 아티스트의 이름만 전송합니다.</string>

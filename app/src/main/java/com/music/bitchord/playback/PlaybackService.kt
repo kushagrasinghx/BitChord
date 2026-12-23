@@ -254,6 +254,9 @@ const val ACTION_PARTY_LEAVE = "com.music.bitchord.action.PARTY_LEAVE"
 
 /** The car's Lyrics button: put the words on the dashboard, or go back to the artist. */
 const val ACTION_TOGGLE_CAR_LYRICS = "com.music.bitchord.action.TOGGLE_CAR_LYRICS"
+
+/** The car's Romanize button, beside Lyrics: the words in Latin letters, or as written. */
+const val ACTION_TOGGLE_CAR_ROMANIZE = "com.music.bitchord.action.TOGGLE_CAR_ROMANIZE"
 const val ACTION_REVERT_TO_ORIGINAL = "com.music.bitchord.action.REVERT_TO_ORIGINAL"
 const val ACTION_SWAP_TO_VERSION = "com.music.bitchord.action.SWAP_TO_VERSION"
 
@@ -1108,6 +1111,7 @@ class PlaybackService : MediaLibraryService() {
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     private val carLyricsCommand = SessionCommand(ACTION_TOGGLE_CAR_LYRICS, Bundle.EMPTY)
+    private val carRomanizeCommand = SessionCommand(ACTION_TOGGLE_CAR_ROMANIZE, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     private val partyStartCommand = SessionCommand(ACTION_PARTY_START, Bundle.EMPTY)
     private val partyLeaveCommand = SessionCommand(ACTION_PARTY_LEAVE, Bundle.EMPTY)
@@ -2745,6 +2749,18 @@ class PlaybackService : MediaLibraryService() {
                 .setDisplayName(getString(if (showing) R.string.car_lyrics_hide else R.string.car_lyrics_show))
                 .build()
         }
+        // Romanize, the globe the full lyrics view uses for it. Only once the
+        // words are up: with Lyrics off it governs nothing, and a row of
+        // buttons a driver has to read is the thing to keep short.
+        val romanize = if (!AppSettings.syncedLyrics.value || !AppSettings.carLyrics.value) null else {
+            val latin = AppSettings.carLyricsRomanized.value
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(if (latin) R.drawable.ic_auto_romanize_on else R.drawable.ic_auto_romanize_off)
+                .setSessionCommand(carRomanizeCommand)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(if (latin) R.string.car_romanize_off else R.string.car_romanize_on))
+                .build()
+        }
         // In a party the queue is shared: Radio acts on this player alone,
         // behind PartySync's back, so it's left out there. The lyric line is
         // this phone's own display and stays.
@@ -2752,6 +2768,7 @@ class PlaybackService : MediaLibraryService() {
             val armed = SystemClock.elapsedRealtime() < partyLeaveArmedUntil
             return notificationButtons(forCar = true) + listOfNotNull(
                 lyrics,
+                romanize,
                 CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                     .setCustomIconResId(if (armed) R.drawable.ic_auto_party_leave_confirm else R.drawable.ic_auto_party_leave)
                     .setSessionCommand(partyLeaveCommand)
@@ -2782,7 +2799,7 @@ class PlaybackService : MediaLibraryService() {
                 .setDisplayName(getString(if (creating) R.string.listen_together_creating else R.string.listen_together_create))
                 .build()
         }
-        return notificationButtons(forCar = true) + listOfNotNull(lyrics, station, party)
+        return notificationButtons(forCar = true) + listOfNotNull(lyrics, romanize, station, party)
     }
 
     /**
@@ -2861,6 +2878,11 @@ class PlaybackService : MediaLibraryService() {
     /** The car's Lyrics button: the words on the dashboard, or the artist. */
     private fun toggleCarLyricsFromSession() {
         AppSettings.setCarLyrics(!AppSettings.carLyrics.value)
+    }
+
+    /** The car's Romanize button: a Latin reading of the words, or them as written. */
+    private fun toggleCarRomanizeFromSession() {
+        AppSettings.setCarLyricsRomanized(!AppSettings.carLyricsRomanized.value)
     }
 
     /**
@@ -9662,6 +9684,8 @@ class PlaybackService : MediaLibraryService() {
             syncedLyrics = AppSettings.syncedLyrics.value,
             inCar = inCar,
             carLyrics = AppSettings.carLyrics.value,
+            // Only a car has the room, and only a car asked for it.
+            withNextLine = inCar,
         )
 
         val wanted = MediaMetadata.Builder()
@@ -10429,6 +10453,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(autoplayCommand)
                 .add(shuffleCommand)
                 .add(carLyricsCommand)
+                .add(carRomanizeCommand)
                 .add(startStationCommand)
                 .add(partyStartCommand)
                 .add(partyLeaveCommand)
@@ -10504,6 +10529,7 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
                 ACTION_TOGGLE_CAR_LYRICS -> toggleCarLyricsFromSession()
+                ACTION_TOGGLE_CAR_ROMANIZE -> toggleCarRomanizeFromSession()
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_PARTY_START -> startPartyFromCar()
                 ACTION_PARTY_LEAVE -> leavePartyFromCar()
@@ -12489,13 +12515,22 @@ internal fun sessionSubtitle(
     syncedLyrics: Boolean,
     inCar: Boolean,
     carLyrics: Boolean,
+    /** Whether the line after this one is offered too; see the note in the body. */
+    withNextLine: Boolean = false,
 ): String {
     if (!syncedLyrics) return artist
     if (inCar && !carLyrics) return artist
     if (lines.isNullOrEmpty()) return artist
-    val line = lines.getOrNull(lines.indexOfLast { it.timeMs <= positionMs }) ?: return artist
+    val index = lines.indexOfLast { it.timeMs <= positionMs }
+    val line = lines.getOrNull(index) ?: return artist
     if (line.isGap || line.text.isBlank()) return artist
-    return "♪ ${line.text}"
+    val sung = "♪ ${line.text}"
+    if (!withNextLine) return sung
+    // The line coming up, under the one being sung. The car's own screen
+    // decides whether it draws a second row at all: a head unit that does not
+    // shows the first line exactly as before, so this can only add.
+    val next = lines.drop(index + 1).firstOrNull { !it.isGap && it.text.isNotBlank() } ?: return sung
+    return "$sung\n${next.text}"
 }
 
 /** The session wrapper when present, because it routes pause to the active speaker. */

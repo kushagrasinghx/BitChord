@@ -706,6 +706,8 @@
     <string name="car_lyrics_hide">Ocultar letra</string>
     <string name="car_lyrics_romanized">Romanizar la letra en el coche</string>
     <string name="car_lyrics_romanized_subtitle">La letra en otras escrituras se muestra con letras latinas en la pantalla del coche</string>
+    <string name="car_romanize_on">Romanizar la letra</string>
+    <string name="car_romanize_off">Mostrar escritura original</string>
     <string name="song_cache_large_subtitle">Conserva hasta %1$s de audio descargado en el dispositivo. Puede ocupar una parte importante del espacio libre.</string>
     <string name="song_cache_limit_subtitle">Conserva el audio descargado para búsquedas instantáneas y nuevas reproducciones</string>
     <string name="replay_genres_enabled_subtitle">Consulta en MusicBrainz los géneros de un artista. Solo se envía el nombre del artista.</string>

@@ -737,6 +737,8 @@
     <string name="car_lyrics_hide">Nascondi testo</string>
     <string name="car_lyrics_romanized">Romanizza il testo in auto</string>
     <string name="car_lyrics_romanized_subtitle">I testi in altre scritture vengono mostrati in caratteri latini sullo schermo dell’auto</string>
+    <string name="car_romanize_on">Romanizza il testo</string>
+    <string name="car_romanize_off">Mostra scrittura originale</string>
     <string name="song_cache_large_subtitle">Mantiene fino a %1$s di audio scaricato sul disco. Questo può occupare una quota significativa dello spazio libero.</string>
     <string name="song_cache_limit_subtitle">Mantiene l\'audio scaricato sul disco per ricerca istantanea e replay</string>
     <string name="replay_genres_enabled_subtitle">Chiede a MusicBrainz i generi di un artista. Viene inviato solo il nome dell\'artista.</string>

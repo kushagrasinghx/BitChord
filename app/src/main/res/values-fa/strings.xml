@@ -935,6 +935,8 @@
     <string name="car_lyrics_hide">پنهان کردن متن آهنگ</string>
     <string name="car_lyrics_romanized">لاتین‌نویسی متن آهنگ در خودرو</string>
     <string name="car_lyrics_romanized_subtitle">متن آهنگ در خط‌های دیگر با حروف لاتین روی نمایشگر خودرو نشان داده می‌شود</string>
+    <string name="car_romanize_on">لاتین‌نویسی متن آهنگ</string>
+    <string name="car_romanize_off">نمایش خط اصلی</string>
     <string name="song_cache_large_subtitle">تا %1$s از فایل‌های صوتی دانلودشده را روی حافظه نگه می‌دارد. این مقدار می‌تواند بخش قابل‌توجهی از فضای آزاد شما را اشغال کند.</string>
     <string name="song_cache_limit_subtitle">فایل‌های صوتی دانلودشده را برای جابه‌جایی سریع و پخش مجدد روی حافظه نگه می‌دارد</string>
     <string name="replay_genres_enabled_subtitle">سبک‌های هنرمند را از موزیک‌برینز می‌پرسد. تنها نام هنرمند ارسال می‌شود.</string>

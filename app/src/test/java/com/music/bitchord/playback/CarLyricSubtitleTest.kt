@@ -23,6 +23,7 @@ class CarLyricSubtitleTest {
         syncedLyrics: Boolean = true,
         inCar: Boolean = false,
         carLyrics: Boolean = false,
+        withNextLine: Boolean = false,
     ) = sessionSubtitle(
         artist = artist,
         lines = lines,
@@ -30,6 +31,7 @@ class CarLyricSubtitleTest {
         syncedLyrics = syncedLyrics,
         inCar = inCar,
         carLyrics = carLyrics,
+        withNextLine = withNextLine,
     )
 
     @Test
@@ -71,6 +73,23 @@ class CarLyricSubtitleTest {
             artist,
             subtitle(positionMs = 1_000L, syncedLyrics = false, inCar = true, carLyrics = true),
         )
+    }
+
+    @Test
+    fun `a car is offered the line coming up under the one being sung`() {
+        assertEquals(
+            "\u266a ${lines[0].text}\n${lines[2].text}",
+            subtitle(positionMs = 1_000L, inCar = true, carLyrics = true, withNextLine = true),
+        )
+    }
+
+    @Test
+    fun `the last line has nothing under it, and the phone is never given a second line`() {
+        assertEquals(
+            "\u266a ${lines[2].text}",
+            subtitle(positionMs = 9_000L, inCar = true, carLyrics = true, withNextLine = true),
+        )
+        assertEquals("\u266a ${lines[0].text}", subtitle(positionMs = 1_000L))
     }
 
     @Test

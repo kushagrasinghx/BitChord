@@ -694,6 +694,8 @@
     <string name="car_lyrics_hide">Masquer les paroles</string>
     <string name="car_lyrics_romanized">Romaniser les paroles en voiture</string>
     <string name="car_lyrics_romanized_subtitle">Les paroles dans d’autres écritures s’affichent en caractères latins sur l’écran de la voiture</string>
+    <string name="car_romanize_on">Romaniser les paroles</string>
+    <string name="car_romanize_off">Afficher l’écriture d’origine</string>
     <string name="song_cache_large_subtitle">Conserve jusqu\'à %1$s d\'audio téléchargé sur le disque. Cela peut occuper une part importante de votre espace libre.</string>
     <string name="song_cache_limit_subtitle">Conserve l\'audio téléchargé sur le disque pour une recherche instantanée et de nouvelles écoutes</string>
     <string name="replay_genres_enabled_subtitle">Demande à MusicBrainz les genres d\'un artiste. Seul le nom de l\'artiste est envoyé.</string>

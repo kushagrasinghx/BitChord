@@ -723,6 +723,8 @@
     <string name="car_lyrics_hide">Şarkı sözlerini gizle</string>
     <string name="car_lyrics_romanized">Arabada şarkı sözlerini latinleştir</string>
     <string name="car_lyrics_romanized_subtitle">Başka yazı sistemlerindeki sözler araba ekranında Latin harfleriyle gösterilir</string>
+    <string name="car_romanize_on">Sözleri latinleştir</string>
+    <string name="car_romanize_off">Özgün yazıyı göster</string>
     <string name="song_cache_large_subtitle">Diskte %1$s\'a kadar indirilen sesi tutar. Bu, boş alanının önemli bir kısmını kaplayabilir.</string>
     <string name="song_cache_limit_subtitle">Anında atlama ve tekrar dinleme için indirilen sesi diskte tutar</string>
     <string name="replay_genres_enabled_subtitle">MusicBrainz\'den bir sanatçının türlerini ister. Yalnızca sanatçı adı gönderilir.</string>

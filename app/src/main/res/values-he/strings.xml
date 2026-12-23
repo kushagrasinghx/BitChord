@@ -645,6 +645,8 @@
     <string name="car_lyrics_hide">הסתרת מילות השיר</string>
     <string name="car_lyrics_romanized">תעתיק לטיני למילים ברכב</string>
     <string name="car_lyrics_romanized_subtitle">מילים בכתב אחר יוצגו באותיות לטיניות על מסך הרכב</string>
+    <string name="car_romanize_on">תעתיק לטיני למילים</string>
+    <string name="car_romanize_off">הצגת הכתב המקורי</string>
     <string name="song_cache_large_subtitle">שומר עד %1$s של שמע שהורד בכונן. זה יכול לתפוס נתח משמעותי מהמקום הפנוי שלך.</string>
     <string name="song_cache_limit_subtitle">שומר שמע שהורד בכונן לחיפוש מיידי ולהשמעות חוזרות</string>
     <string name="replay_genres_enabled_subtitle">מבקש מ-MusicBrainz את הז\'אנרים של האמן. רק שם האמן נשלח.</string>

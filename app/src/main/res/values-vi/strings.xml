@@ -724,6 +724,8 @@
     <string name="car_lyrics_hide">Ẩn lời bài hát</string>
     <string name="car_lyrics_romanized">La-tinh hoá lời bài hát trên xe</string>
     <string name="car_lyrics_romanized_subtitle">Lời bài hát ở hệ chữ khác sẽ hiện bằng chữ La-tinh trên màn hình xe</string>
+    <string name="car_romanize_on">La-tinh hoá lời bài hát</string>
+    <string name="car_romanize_off">Hiện chữ gốc</string>
     <string name="song_cache_large_subtitle">Lưu tối đa %1$s âm thanh đã tải trên ổ đĩa. Tùy chọn này có thể chiếm dung lượng đáng kể trong bộ nhớ trống của bạn.</string>
     <string name="song_cache_limit_subtitle">Lưu trữ âm thanh đã tải trên đĩa để tua nhanh và phát lại tức thì</string>
     <string name="replay_genres_enabled_subtitle">Hỏi MusicBrainz về thể loại của nghệ sĩ. Chỉ tên nghệ sĩ được gửi đi.</string>

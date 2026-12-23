@@ -89,11 +89,12 @@ fun QueueActionNoticeHost(
             val shape = if (playlistSave != null) MaterialTheme.shapes.extraLarge
                 else RoundedCornerShape(if (undoFrost) 16.dp else 5.dp)
             val surface = MaterialTheme.colorScheme.surface
+            val mixedPlaylistSave = playlistSave?.added != null && playlistSave.removed != null
             Surface(
                 color = if (playlistSave != null || undoFrost) Color.Transparent else Color(0xFF282828),
                 contentColor = if (playlistSave != null) MaterialTheme.colorScheme.onSurface else Color.White,
                 shape = shape,
-                shadowElevation = if (undoFrost) 0.dp else 4.dp,
+                shadowElevation = if (undoFrost || mixedPlaylistSave) 0.dp else 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)

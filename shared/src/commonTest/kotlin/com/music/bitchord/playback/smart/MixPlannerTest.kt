@@ -235,11 +235,11 @@ class MixPlannerTest {
     // ---- the lanes ---------------------------------------------------------------------------
 
     @Test
-    fun holdsTheEndsAndSweepsAFilterInOctaves() {
+    fun holdsTheEndsAndSweepsAFilterInReferences() {
         val keys = MixStyles[MixStyleId.FILTER_HANDOVER].out[MixLane.HP]
         assertEquals(20.0, MixStyles.laneValue(MixLane.HP, keys, 0.0))
         close(1800.0, MixStyles.laneValue(MixLane.HP, keys, 1.0))
-        // halfway in octaves between 20 and 1800 Hz is their geometric mean
+        // halfway in references between 20 and 1800 Hz is their geometric mean
         close(sqrt(20.0 * 1800), MixStyles.laneValue(MixLane.HP, keys, 0.5))
         assertEquals(20.0, MixStyles.laneValue(MixLane.HP, null, 0.5))
     }

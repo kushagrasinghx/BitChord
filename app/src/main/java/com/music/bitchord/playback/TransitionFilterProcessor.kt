@@ -29,7 +29,7 @@ import kotlin.math.tan
  * ## The filter
  *
  * A topology-preserving (trapezoidal-integrator) state-variable filter, two
- * second-order sections cascaded to a 24 dB/octave Butterworth response.
+ * second-order sections cascaded to a 24 dB/reference Butterworth response.
  */
 @UnstableApi
 class TransitionFilterProcessor : BaseAudioProcessor() {
@@ -674,7 +674,7 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
         private const val MIN_HZ = 10f
         private const val BYTES_PER_SAMPLE = 2
 
-        /** Two cascaded second-order sections: 24 dB/octave, the usual DJ-filter slope. */
+        /** Two cascaded second-order sections: 24 dB/reference, the usual DJ-filter slope. */
         private const val STAGES = 2
 
         /** Section Qs for a maximally flat (Butterworth) fourth-order response. */

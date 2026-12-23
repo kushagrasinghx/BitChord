@@ -263,7 +263,7 @@ object MixStyles {
 
     /**
      * A lane's value at blend progress [x] (0..1); before its first key it holds
-     * that key, after its last, the last. Filter cutoffs travel in octaves, not
+     * that key, after its last, the last. Filter cutoffs travel in references, not
      * hertz: a linear sweep would sit near the top and then fall off a cliff.
      */
     fun laneValue(lane: MixLane, keys: List<MixKey>?, x: Double): Double {

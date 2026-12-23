@@ -2545,7 +2545,7 @@ class CrossfadeController(
         }
         // Glided open rather than snapped: both tracks are audible here, and
         // if the bail caught a bass swap mid-handover a low end is currently
-        // lifted out. Dropping a 24 dB/octave filter in one buffer is the click
+        // lifted out. Dropping a 24 dB/reference filter in one buffer is the click
         // this ramp exists to avoid.
         filters.open()
         // Whichever track is *not* the session's is the one ramped away: the

@@ -724,12 +724,19 @@ object Downloads {
         request: PlaylistRemovalRequest, pending: Map<String, PlaylistRemoval>, entries: Map<String, String>?,
     ) {
         val videoId = request.videoId
-        if (entries == null || videoId in entries.values) return
+        if (entries == null) return
+        // A complete read can still echo the exact row this edit just removed.
+        // A different occurrence of the song (or a conflicting ID) is not that echo.
+        if (entries[request.occurrence]?.let { it != videoId } == true ||
+            entries.any { (occurrence, id) -> occurrence != request.occurrence && id == videoId }
+        ) return
         recordCollections { current ->
             if (request !in activePlaylistRemovals) return@recordCollections current
             pending.entries.fold(current) { updated, (id, edit) ->
                 val record = current[id] ?: return@fold updated
-                if (record.playlistRemovals[videoId] !== edit || edit.hidden || edit.occurrences.any { it in entries }) return@fold updated
+                if (record.playlistRemovals[videoId] !== edit || edit.hidden ||
+                    edit.occurrences.any { it != request.occurrence && it in entries }
+                ) return@fold updated
                 updated + (id to record.copy(playlistRemovals = record.playlistRemovals + (videoId to edit.copy(hidden = true))))
             }
         }

@@ -407,7 +407,7 @@ class DownloadSessionTest {
     }
 
     @Test
-    fun `verified original removal changes only the matching on device playlist`() {
+    fun `verified removal ignores an echo of the removed occurrence only in the matching on device playlist`() {
         val removed = onDisk("a")
         val kept = onDisk("b")
         Downloads.rememberCollection(DownloadTarget(id = "VLPL1", title = "Original", playlist = true), listOf(removed, kept))
@@ -420,7 +420,13 @@ class DownloadSessionTest {
             Downloads.hideRemovedPlaylistSong(request, pending, null)
             assertEquals(listOf("a", "b"), Downloads.savedReleases(disk).single { it.id == "VLPL1" }.videoIds)
 
-            Downloads.hideRemovedPlaylistSong(request, pending, mapOf("SET2" to "b"))
+            Downloads.hideRemovedPlaylistSong(request, pending, mapOf("SET1" to "a", "SET2" to "b", "SET3" to "a"))
+            assertEquals(listOf("a", "b"), Downloads.savedReleases(disk).single { it.id == "VLPL1" }.videoIds)
+
+            Downloads.hideRemovedPlaylistSong(request, pending, mapOf("SET1" to "b"))
+            assertEquals(listOf("a", "b"), Downloads.savedReleases(disk).single { it.id == "VLPL1" }.videoIds)
+
+            Downloads.hideRemovedPlaylistSong(request, pending, mapOf("SET1" to "a", "SET2" to "b"))
             val cards = Downloads.savedReleases(disk).associate { it.id to it.videoIds }
             assertEquals(mapOf("VLPL1" to listOf("b"), "PL2" to listOf("a")), cards)
             val detail = Downloads.collectionsAmong(listOf(removed, kept)).associate { it.id to it.songs.map(Song::videoId) }

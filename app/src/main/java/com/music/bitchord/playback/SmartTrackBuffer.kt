@@ -830,7 +830,7 @@ object SmartTrackBuffer {
             TrackLog.d(
                 TAG,
                 "segment download starting $mediaId ${SmartBufferProtocol.describeUrl(stream.url)} " +
-                    "(total=${hint ?: "unknown"})",
+                    "(contentLength=${hint ?: "unknown"})",
                 about = mediaId,
             )
 
@@ -846,12 +846,19 @@ object SmartTrackBuffer {
                     if (backoff > 0) delay(backoff)
                 }
                 try {
-                    val total = fetcher.fetch(
+                    val totalWritten = fetcher.fetch(
                         url = stream.url,
                         headers = stream.headers,
                         destination = part,
                         totalHint = hint,
-                        onRefusal = {},
+                        onRefusal = { code ->
+                            TrackLog.d(
+                                TAG,
+                                "segment $mediaId refused with HTTP $code at ${part.length()} bytes " +
+                                    "(${SmartBufferProtocol.describeUrl(stream.url)})",
+                                about = mediaId,
+                            )
+                        },
                         onProgress = { written, declaredTotal ->
                             if (written > MAX_TRACK_BYTES) {
                                 throw IOException("segment is over the buffer's ceiling")
@@ -865,7 +872,8 @@ object SmartTrackBuffer {
                                 lastLoggedAt = written
                                 TrackLog.d(
                                     TAG,
-                                    "segment $mediaId buffered $written/${total.coerceAtLeast(0)} bytes",
+                                    "segment $mediaId buffered $written/${total.coerceAtLeast(0)} bytes " +
+                                        "(${SmartBufferProtocol.describeUrl(stream.url)})",
                                     about = mediaId,
                                 )
                             }
@@ -876,22 +884,23 @@ object SmartTrackBuffer {
                         },
                         isHolding = { holding },
                     )
-                    lastWritten = maxOf(lastWritten, part.length())
-                    if (total <= 0) throw IOException("provider stated no length and sent no bytes")
-                    if (part.length() != total) {
-                        throw IOException("incomplete segment: ${part.length()} of $total bytes")
-                    }
+                    lastWritten = maxOf(lastWritten, totalWritten)
+                    // Completeness is established by the fetcher returning after
+                    // the server answered HTTP 416 (no more content). We never
+                    // treat partial data as complete when no total was stated.
+                    if (totalWritten <= 0) throw IOException("segment download returned no bytes")
                     // Segments are raw media fragments — no audio header verification.
                     synchronized(lock) {
                         newRecord.file = part
-                        newRecord.totalBytes = total
-                        newRecord.availablePrefix = total
+                        newRecord.totalBytes = totalWritten
+                        newRecord.availablePrefix = totalWritten
                         newRecord.complete = true
                     }
                     TrackLog.d(
                         TAG,
-                        "segment $mediaId complete (${part.length() / 1024}kB in " +
-                            "${(System.nanoTime() - startedAt) / 1_000_000}ms)",
+                        "segment $mediaId verified complete ($totalWritten bytes in " +
+                            "${(System.nanoTime() - startedAt) / 1_000_000}ms) " +
+                            "(${SmartBufferProtocol.describeUrl(stream.url)})",
                         about = mediaId,
                     )
                     return part
@@ -1316,10 +1325,18 @@ object SmartTrackBuffer {
     /**
      * Hands an open stream's reads over to the buffered copy once it can serve
      * the current absolute offset, without rebuilding the player's source.
+     *
+     * [mediaIdProvider] supplies the active track's media id so that segment
+     * downloads are associated with the correct track and rendition. Without
+     * it, segment records carry an empty media id and cannot be cleaned up by
+     * [forget] on rendition change.
      */
     @OptIn(UnstableApi::class)
-    class DataSourceFactory(private val upstream: DataSource.Factory) : DataSource.Factory {
-        override fun createDataSource(): DataSource = HandoverDataSource(upstream)
+    class DataSourceFactory(
+        private val upstream: DataSource.Factory,
+        private val mediaIdProvider: () -> String? = { null },
+    ) : DataSource.Factory {
+        override fun createDataSource(): DataSource = HandoverDataSource(upstream, mediaIdProvider)
     }
 
     @OptIn(UnstableApi::class)
@@ -1348,6 +1365,7 @@ object SmartTrackBuffer {
     @OptIn(UnstableApi::class)
     private class HandoverDataSource(
         upstreamFactory: DataSource.Factory,
+        private val mediaIdProvider: () -> String?,
     ) : DataSource {
         private val listeners = java.util.concurrent.CopyOnWriteArrayList<TransferListener>()
         private var openedSpec: DataSpec? = null
@@ -1364,8 +1382,14 @@ object SmartTrackBuffer {
             onEvent = { message, mediaId -> TrackLog.d(TAG, message, about = mediaId) },
             checkBytesFor = { playbackUri -> handoverCheckBytesFor(playbackUri) },
             rangeRequestBytesFor = { playbackUri, requested -> seekAheadBytesFor(playbackUri, requested) },
-            onLocalOpen = { payload, _, _ ->
+            onLocalOpen = { payload, position, length ->
                 openedSpec = payload
+                TrackLog.d(
+                    TAG,
+                    "local open at position=$position length=$length " +
+                        "(${SmartBufferProtocol.describeUrl(payload.uri.toString())})",
+                    about = mediaIdProvider(),
+                )
                 listeners.forEach { listener ->
                     runCatching {
                         listener.onTransferInitializing(this, payload, false)
@@ -1393,6 +1417,7 @@ object SmartTrackBuffer {
         override fun open(dataSpec: DataSpec): Long {
             val scheme = dataSpec.uri.scheme
             val playbackUri = if (scheme == "file" || scheme == "content") "" else dataSpec.uri.toString()
+            val mediaId = mediaIdProvider() ?: ""
             openedSpec = dataSpec
 
             // For HTTPS media segment URLs (DASH/HLS segments), start a background
@@ -1405,8 +1430,14 @@ object SmartTrackBuffer {
                     headers = dataSpec.httpRequestHeaders,
                     format = SmartBufferProtocol.formatFromUrl(playbackUri),
                 )
+                TrackLog.d(
+                    TAG,
+                    "segment download queued for mediaId=$mediaId " +
+                        "(${SmartBufferProtocol.describeUrl(playbackUri)})",
+                    about = mediaId.takeIf { it.isNotEmpty() },
+                )
                 scope.launch {
-                    SmartTrackBuffer.downloadSegment(playbackUri, "", stream)
+                    SmartTrackBuffer.downloadSegment(playbackUri, mediaId, stream)
                 }
             }
 

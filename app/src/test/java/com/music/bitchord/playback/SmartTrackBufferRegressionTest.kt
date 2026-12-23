@@ -771,8 +771,10 @@ class SmartTrackBufferRegressionTest {
             .setBody(Buffer().write(bytes))
         val value = range.removePrefix("bytes=")
         val start = value.substringBefore('-').toLong()
+        // Open-ended range (e.g. "bytes=0-"): serve from start to end of resource.
+        val endPart = value.substringAfter('-')
+        val requestedEnd = if (endPart.isEmpty()) Long.MAX_VALUE else endPart.toLong()
         if (start >= bytes.size) return MockResponse().setResponseCode(416)
-        val requestedEnd = value.substringAfter('-').toLong()
         val end = minOf(requestedEnd, (bytes.size - 1).toLong())
         return MockResponse().setResponseCode(206)
             .setHeader("Content-Range", "bytes $start-$end/${bytes.size}")

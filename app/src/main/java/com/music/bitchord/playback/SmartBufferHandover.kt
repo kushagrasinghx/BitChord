@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.TrackLog
 import java.io.IOException
 
 /**
@@ -398,6 +399,12 @@ internal class HandoverEngine<T>(
         if (at <= prefix) return
         if (view.availableFrom(at) > 0) return
         val requested = rangeRequestBytesFor(playbackUri, if (length > 0) length else 0L)
+        TrackLog.d(
+            TAG,
+            "seek-ahead at byte $at requesting $requested bytes " +
+                "(${SmartBufferProtocol.describeUrl(playbackUri)})",
+            about = mediaIdFrom(playbackUri),
+        )
         view.requestRange(at, requested)
     }
 
@@ -450,5 +457,6 @@ internal class HandoverEngine<T>(
     companion object {
         const val HANDOVER_CHECK_EVERY_BYTES = 256L * 1024
         private const val MAX_READ_TRANSITIONS = 16
+        const val TAG = "BitChord"
     }
 }

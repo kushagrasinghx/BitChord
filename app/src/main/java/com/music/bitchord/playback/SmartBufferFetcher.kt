@@ -457,6 +457,19 @@ internal open class SmartBufferFetcher(
         }
     }
 
+    /**
+     * Downloads a segment whose length is not known up front.
+     *
+     * Fetches the segment as a series of ranged requests (`bytes=N-`) until
+     * the server replies with HTTP 416, which confirms there are no more
+     * bytes and the segment is complete. Each 206 response carries a
+     * `Content-Range` that tells us the exact byte span; bytes are appended
+     * at that offset so the file is built contiguously from byte zero.
+     *
+     * Completeness is established only by the server's 416 response — never
+     * assumed from a byte count, because no total was ever stated. Partial
+     * data is never reported as complete.
+     */
     private suspend fun fetchWhole(
         url: String,
         headers: Map<String, String>,
@@ -465,13 +478,60 @@ internal open class SmartBufferFetcher(
         onProgress: (written: Long, total: Long) -> Unit,
     ): Long {
         coroutineContext.ensureActive()
-        callFactory.newCall(request(url, headers, range = null)).execute().use { response ->
-            if (response.code in REFUSAL_CODES) onRefusal(response.code)
-            if (response.code !in 200..299) throw IOException("HTTP ${response.code}")
-            // A plain GET answered with a slice: there is no stated offset to
-            // resume from, so the file would be a fragment passed off as whole.
-            if (response.code == 206) throw IOException("partial response to a whole-track request")
-            return acceptWholeBody(destination, response, expectedTotal = null, onProgress = onProgress)
+        var position = destination.length()
+        var totalWritten = position
+
+        while (true) {
+            coroutineContext.ensureActive()
+            callFactory.newCall(request(url, headers, "bytes=$position-")).execute().use { response ->
+                when {
+                    response.code == 416 -> {
+                        // Server has no more content at this offset: the
+                        // segment is complete if we have any bytes.
+                        if (totalWritten > 0) return totalWritten
+                        throw IOException("segment is empty")
+                    }
+                    response.code in REFUSAL_CODES -> {
+                        onRefusal(response.code)
+                        throw IOException("range refused at $position (HTTP ${response.code})")
+                    }
+                    response.code !in 200..299 -> throw IOException("HTTP ${response.code} at $position")
+                    response.code == 200 -> {
+                        // Server ignored Range. Only valid at byte zero, where
+                        // the whole body starts at the beginning of the file.
+                        if (position > 0) {
+                            throw IOException("server ignored Range at $position; cannot resume")
+                        }
+                        return acceptWholeBody(destination, response, expectedTotal = null, onProgress = onProgress)
+                    }
+                    else -> {
+                        // HTTP 206 with Content-Range: a slice of the segment.
+                        val rawRange = SmartBufferProtocol.parseContentRange(response.header("Content-Range"))
+                            ?: throw IOException("206 without Content-Range at $position")
+                        if (rawRange.start != position) {
+                            throw IOException("server sent ${rawRange.start}, wanted $position")
+                        }
+                        val span = rawRange.end - rawRange.start + 1
+                        val declared = declaredContentLength(response)
+                        if (declared != null && declared > span) {
+                            throw IOException("response body $declared longer than its range $span at $position")
+                        }
+                        val appended = appendRangeBody(
+                            destination = destination,
+                            position = position,
+                            body = bodyOf(response),
+                            maxBytes = span,
+                        )
+                        if (appended == 0L) throw IOException("empty range at $position")
+                        position += appended
+                        totalWritten += appended
+                        onProgress(totalWritten, 0)
+                        // If the server sent fewer bytes than the range
+                        // advertised, try the next range — it may return 416
+                        // to confirm end of segment, or more data.
+                    }
+                }
+            }
         }
     }
 

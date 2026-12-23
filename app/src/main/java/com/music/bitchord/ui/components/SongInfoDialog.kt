@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.music.bitchord.R
+import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.SongInfo
 import com.music.bitchord.data.SongInfoRepository
 import com.music.bitchord.data.compactCount
@@ -53,6 +55,8 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
     }
     val creditsScroll = rememberScrollState()
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val currentStats by NerdStats.current.collectAsState()
+    val playbackStats = currentStats?.takeIf { it.matchesSong(song) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -97,7 +101,7 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
             AlertRule()
             val surface = MaterialTheme.colorScheme.surface
             SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
-                val rowsHeight = subcompose("rows") { SongInfoStandardRows(info, song) }
+                val rowsHeight = subcompose("rows") { SongInfoStandardRows(info, song, playbackStats) }
                     .first().measure(constraints).height
                 val body = subcompose("content") {
                     Box(Modifier.fillMaxWidth().height(rowsHeight.toDp())) {
@@ -119,7 +123,7 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
                                     }
                                 },
                         ) {
-                            SongInfoStandardRows(info, song)
+                            SongInfoStandardRows(info, song, playbackStats)
                             info?.credits?.takeIf { it.isNotEmpty() }?.forEach { credit ->
                                 AlertRule(Modifier.padding(start = 16.dp))
                                 SongInfoCreditRow(role = credit.role, names = credit.text)
@@ -157,20 +161,42 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SongInfoStandardRows(info: SongInfo?, song: Song) {
+private fun SongInfoStandardRows(
+    info: SongInfo?,
+    song: Song,
+    playbackStats: NerdStats.Snapshot?,
+) {
     val unavailable = stringResource(R.string.song_info_unavailable)
-    val rows = listOf(
+    val streamLabel = stringResource(R.string.song_info_stream)
+    val formatLabel = stringResource(R.string.song_info_format)
+    // Reuse the localized Mono/Stereo terms while still letting plural rules
+    // describe surround layouts.
+    val channelLabel = playbackStats?.channels?.takeIf { it > 0 }?.let { channels ->
+        when (channels) {
+            1 -> stringResource(R.string.mono)
+            2 -> stringResource(R.string.stereo)
+            else -> pluralStringResource(R.plurals.song_info_channel_count, channels, channels)
+        }
+    }
+    val streamValue = playbackStats?.let { streamSummary(it, channelLabel) }
+    val formatValue = playbackStats?.let(::formatSummary)
+    val metadataRows = listOf(
         R.string.song_info_album to (info?.album ?: song.albumName),
         R.string.song_info_release_date to (info?.releaseDate ?: info?.releaseYear),
         R.string.song_info_views to info?.views?.let(::compactCount),
         R.string.song_info_likes to info?.likes,
         R.string.song_info_comments to info?.comments,
-    )
+    ).map { (label, value) -> stringResource(label) to value }
+    val rows = buildList {
+        addAll(metadataRows)
+        streamValue?.let { add(streamLabel to it) }
+        formatValue?.let { add(formatLabel to it) }
+    }
     Column {
         rows.forEachIndexed { index, (label, value) ->
             if (index > 0) AlertRule(Modifier.padding(start = 16.dp))
             SongInfoRow(
-                label = stringResource(label),
+                label = label,
                 value = value ?: unavailable.takeIf { info != null },
             )
         }

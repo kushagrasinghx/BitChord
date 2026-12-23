@@ -1018,7 +1018,7 @@ private fun PipelineNote(text: String) {
 }
 
 /** 44100 -> "44.1 kHz", 2822400 -> "2.8224 MHz". */
-private fun rateText(hz: Int): String =
+internal fun rateText(hz: Int): String =
     NerdStats.megahertzLabel(hz) ?: "${"%.1f".format(Locale.ROOT, hz / 1000f).removeSuffix(".0")} kHz"
 
 internal fun formatUsbCapability(raw: String): String {

@@ -1,5 +1,9 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.data.canvas.CanvasArtwork
+import com.music.bitchord.data.model.artworkAt
+import coil3.request.ImageRequest
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -234,14 +238,14 @@ private fun LockTransport(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (canLike) {
-            CircleGlyph(
+            // Dodged into the cover as the lyrics glyph is, outlined or filled.
+            BottomGlyph(
                 icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,
                 contentDescription = stringResource(if (liked) Res.string.remove_from_liked else Res.string.like),
                 onClick = onToggleLike,
-                active = liked,
                 haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
-                showDisc = false,
                 iconSize = 25.dp,
+                vibrant = true,
             )
         } else {
             Spacer(Modifier.size(34.dp))
@@ -370,6 +374,23 @@ fun Modifier.lockScreenTrackSwipe(
         )
     }
 }
+
+/**
+ * The clip the main player would play for [this] in a window [windowWidth]
+ * wide — the tall rendition where it runs full-window — so the lock screen
+ * asks for the same file and the canvas cache serves it, rather than a second
+ * rendition coming over the network.
+ */
+fun CanvasArtwork.lockScreenRendition(windowWidth: Dp): CanvasArtwork =
+    nowPlayingRendition(playerFillsWindow(windowWidth))
+
+/**
+ * The main player's own cover request for [artworkUrl]: the same URL, size and
+ * memory-cache key, so the lock screen draws the decode the player already
+ * holds instead of decoding — or fetching — it again.
+ */
+fun lockScreenCoverRequest(context: Context, artworkUrl: String?): ImageRequest.Builder =
+    playerCoverRequest(context, artworkUrl.artworkAt(ART_PX))
 
 /**
  * The main player's lyrics panel, for the lock screen: the same lines, sweep,

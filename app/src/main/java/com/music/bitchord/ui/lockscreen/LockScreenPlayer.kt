@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import com.music.bitchord.ui.player.lockScreenCoverRequest
+import com.music.bitchord.ui.player.lockScreenRendition
 import androidx.compose.ui.geometry.Size
 import kotlin.math.ceil
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -117,7 +119,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import com.composables.sfsymbols.SfSymbols
 import com.composables.sfsymbols.monochrome.SFFlashlightOffFill
 import com.composables.sfsymbols.monochrome.SFFlashlightOnFill
@@ -395,14 +396,9 @@ private fun LockScreenSleeve(
     val tallArtwork by AppSettings.lockScreenTallArtwork.collectAsStateWithLifecycle()
     val animatedArtwork by AppSettings.lockScreenAnimatedArtwork.collectAsStateWithLifecycle()
     val canvas = rememberCanvasArtwork(song).takeIf { animatedArtwork }
-    // The tall rendition where the provider has one: the lock screen is a
-    // portrait surface, as the phone player's full-window clip is.
-    val clip = remember(canvas) {
-        canvas?.let { c ->
-            val tall = c.portraitUrl
-            if (tall != null) c.copy(url = tall, fallbackUrl = c.url, portraitUrl = null) else c
-        }
-    }
+    // The rendition the main player picks at this width, so the clip it has
+    // already cached is the one played here rather than a second download.
+    val clip = remember(canvas, width) { canvas?.lockScreenRendition(width) }
     val spotify = clip?.source == CanvasSource.SPOTIFY
     var clipAspect by remember(clip?.url) { mutableFloatStateOf(0f) }
     var clipRendered by remember(clip?.url) { mutableStateOf(false) }
@@ -432,7 +428,8 @@ private fun LockScreenSleeve(
             SleeveBackdrop(blur, backdropFrame, Modifier.fillMaxSize())
             if (stillAlpha > 0f && artworkUrl != null) {
                 AsyncImage(
-                    model = ImageRequest.Builder(context).data(artworkUrl).size(PLAYER_ART_PX).build(),
+                    // The player's own request: its decode, not a second one.
+                    model = lockScreenCoverRequest(context, remoteArt).build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -980,7 +977,7 @@ private class GlassGlyphs(val path: Path, val size: IntSize)
 
 private val clockGlassStyle = HazeStyle(
     backgroundColor = Color.Transparent,
-    tints = listOf(HazeTint(Color.White.copy(alpha = 0.3f))),
+    tints = listOf(HazeTint(Color.White.copy(alpha = 0.38f))),
     blurRadius = 14.dp,
     noiseFactor = 0f,
     fallbackTint = HazeTint(Color.White.copy(alpha = 0.6f)),

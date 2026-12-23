@@ -2310,6 +2310,18 @@ class PlaybackService : MediaLibraryService() {
             androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
         refreshCarConnection()
+        // The lock screen player: up over the keyguard when the screen goes off
+        // mid-song, gone again once the phone unlocks. See LockScreenController.
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            screenStateReceiver,
+            android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         scope.launch {
             ListenTogether.state
                 .map { s ->
@@ -2562,6 +2574,12 @@ class PlaybackService : MediaLibraryService() {
 
                 override fun outgoingLeadMs(): Long = spareFilter.leadUs / 1000
 
+                override fun incomingEq(lowDb: Float, midDb: Float, highDb: Float) =
+                    activeFilter.setEq(lowDb, midDb, highDb)
+
+                override fun outgoingEq(lowDb: Float, midDb: Float, highDb: Float) =
+                    spareFilter.setEq(lowDb, midDb, highDb)
+
                 override fun incomingEcho(delaySeconds: Float, send: Float, dry: Float) =
                     activeFilter.setEcho(delaySeconds, send, dry)
 
@@ -2607,49 +2625,7 @@ class PlaybackService : MediaLibraryService() {
                     trackAnalyzer.mixWaveform(item.mediaId, uri, durationMs / 1000.0, from, to, bins)
                 }
             },
-            // Each sink's loop-mix port rides on its transition filter, so the
-            // player and the port trade roles together at every handoff.
-            loopPortOf = { target ->
-                when {
-                    target === player -> activeFilter.loop
-                    target === spare -> spareFilter.loop
-                    else -> null
-                }
-            },
-            loopRegion = { item, durationMs, from, to, rate ->
-                item.localConfiguration?.uri?.let { uri ->
-                    trackAnalyzer.loopRegion(item.mediaId, uri, durationMs / 1000.0, from, to, rate)
-                }
-            },
-            syncedLines = ::loopMixLyrics,
-            loudnessGain = ::loudnessGainFor,
-            onMixPositionJump = { wrapped -> activeSessionPlayer?.announceMixPosition(wrapped) },
         )
-
-    /**
-     * A track's synced lyrics for the loop mix, which lets a loop be vouched
-     * instrumental by when its lines are sung rather than by the vocal model.
-     * Only with synced lyrics switched on, and never for longer than
-     * [LOOP_MIX_LYRICS_TIMEOUT_MS]: the mask stands in for whatever doesn't come.
-     */
-    private suspend fun loopMixLyrics(item: MediaItem, durationMs: Long): List<LyricLine>? {
-        if (!AppSettings.syncedLyrics.value) return null
-        val song = item.toSong()
-        return kotlinx.coroutines.withTimeoutOrNull(LOOP_MIX_LYRICS_TIMEOUT_MS) {
-            // Only timed lines say when a loop is sung; the file's plain words can't.
-            song.localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
-                ?.takeIf(EmbeddedLyrics::isSynced)
-                ?: LyricsRepository.lyrics(
-                    videoId = song.videoId,
-                    title = song.title,
-                    artist = song.artist,
-                    durationMs = durationMs,
-                    album = song.albumName,
-                    sources = AppSettings.lyricsSources.value,
-                    order = AppSettings.lyricsSourceOrder.value,
-                )?.lines
-        }
-    }
 
     /**
      * Whether Like is offered for [item] — the player's own rule, so no surface
@@ -2764,6 +2740,22 @@ class PlaybackService : MediaLibraryService() {
 
     private val carConnectionReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = refreshCarConnection()
+    }
+
+    /** Screen off, on and unlocked, for the lock screen player. */
+    private val screenStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // Buffering counts as playing: the listener asked for sound. A
+            // paused track counts too, if the listener asked for that.
+            val playing = player?.let {
+                it.mediaItemCount > 0 && (it.playWhenReady || AppSettings.lockScreenWhenPaused.value)
+            } == true
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> com.music.bitchord.ui.lockscreen.LockScreenController.onScreenOff(context, playing)
+                Intent.ACTION_SCREEN_ON -> com.music.bitchord.ui.lockscreen.LockScreenController.onScreenOn(context, playing)
+                Intent.ACTION_USER_PRESENT -> com.music.bitchord.ui.lockscreen.LockScreenController.onUserPresent()
+            }
+        }
     }
 
     private fun refreshCarConnection() {
@@ -4857,6 +4849,8 @@ class PlaybackService : MediaLibraryService() {
         // The entry this track is read from now counts as played — the only
         // kind the Cached songs folder lists. See [AudioCache.Origin].
         mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
+        // Where the Santa cap's in-order playlist has got to, for its next tap.
+        ChristmasProgress.onTrackBecameCurrent(this, mediaItem)
         scheduleForeignCachePurge()
         mediaItem?.mediaId?.let { id ->
             resolveLocalBitrate(id, mediaItem)
@@ -9339,6 +9333,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(carConnectionReceiver) }
+        runCatching { unregisterReceiver(screenStateReceiver) }
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()
         queueUndoRestoreBatch = null
@@ -9538,7 +9533,7 @@ class PlaybackService : MediaLibraryService() {
         val exoPlayer = player ?: return
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
         val lines = serviceLyrics?.takeIf { serviceLyricsFor == currentSong.videoId }
-        val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
+        val pos = exoPlayer.currentPosition
         // Not while a car is connected. Each line is a fresh now-playing update, every
         // couple of seconds, and Android Auto redraws Now Playing and its queue on each
         // one: a driver scrolling the queue was thrown back to the top. Lyrics streaming
@@ -9723,44 +9718,11 @@ class PlaybackService : MediaLibraryService() {
 
         override fun getPlaybackState() = if (cast.active) cast.playbackState else super.getPlaybackState()
 
-        // During a loop mix the song loops and follows the tempo ramp, so its
-        // playhead is the mix's own, not the player's: the seek bar, the
-        // lyrics and every controller read it here.
         override fun getCurrentPosition() =
-            if (cast.active) cast.positionMs else crossfade.loopPositionMs() ?: super.getCurrentPosition()
+            if (cast.active) cast.positionMs else super.getCurrentPosition()
 
         override fun getContentPosition() =
-            if (cast.active) cast.positionMs else crossfade.loopPositionMs() ?: super.getContentPosition()
-
-        private var lastMixPositionMs = C.TIME_UNSET
-
-        /**
-         * Re-anchors every controller on the loop mix's playhead. A wrap is a
-         * deliberate jump back, announced as one (the lyrics follow it); a
-         * re-anchor through the ramp is reported moving forward, so nothing
-         * reads it as a seek.
-         */
-        fun announceMixPosition(wrapped: Boolean) {
-            val now = currentPosition
-            val before = if (wrapped && lastMixPositionMs != C.TIME_UNSET) lastMixPositionMs else (now - 1).coerceAtLeast(0L)
-            lastMixPositionMs = now
-            fun info(position: Long) = Player.PositionInfo(
-                null,
-                currentMediaItemIndex,
-                currentMediaItem,
-                null,
-                currentPeriodIndex,
-                position,
-                position,
-                C.INDEX_UNSET,
-                C.INDEX_UNSET,
-            )
-            val old = info(before)
-            val new = info(now)
-            listeners.forEach { it.onPositionDiscontinuity(old, new, Player.DISCONTINUITY_REASON_INTERNAL) }
-            val events = Player.Events(FlagSet.Builder().add(Player.EVENT_POSITION_DISCONTINUITY).build())
-            listeners.forEach { it.onEvents(this, events) }
-        }
+            if (cast.active) cast.positionMs else super.getContentPosition()
 
         override fun getBufferedPosition() = if (cast.active) cast.positionMs else super.getBufferedPosition()
 
@@ -12000,9 +11962,6 @@ class PlaybackService : MediaLibraryService() {
 
         /** Shortest gap "skip silence" is allowed to touch. */
         const val MIN_SILENCE_US = 1_000_000L
-
-        /** How long the loop mix waits for a song's synced lyrics before planning on the vocal mask. */
-        const val LOOP_MIX_LYRICS_TIMEOUT_MS = 10_000L
 
         /** Past any song, so the byte ceiling is what stops loading. */
         const val FAR_BUFFER_MS = 15 * 60 * 1000

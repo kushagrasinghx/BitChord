@@ -221,6 +221,8 @@
     <string name="automix_overview">Automix genel bakışı</string>
     <string name="automix_performance">Automix performansı</string>
     <string name="automix_performance_subtitle">Arka plan analizinin ne kadar CPU kullanabileceğini ayarlar</string>
+    <string name="automix_same_album">Albüm parçalarını miksle</string>
+    <string name="automix_same_album_subtitle">Aynı albümden art arda gelen şarkıları da boşluksuz çalmak yerine miksle</string>
     <string name="automix_performance_warning">Daha yüksek performans, parçaları daha hızlı analiz eder ancak daha fazla pil kullanabilir ve telefonu ısıtabilir.</string>
     <string name="automix_mode_efficient">Verimli</string>
     <string name="automix_mode_efficient_subtitle">1 iş parçacığı · en düşük ısı ve pil kullanımı · analiz daha uzun sürebilir</string>

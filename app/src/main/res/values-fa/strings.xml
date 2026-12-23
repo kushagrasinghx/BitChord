@@ -271,6 +271,8 @@
     <string name="automix_mini_art_transition_subtitle">گذار تصاویر جلد را در طول اتومیکس در پخش‌کنندهٔ کوچک نمایش می‌دهد.</string>
     <string name="automix_performance">عملکرد اتومیکس</string>
     <string name="automix_performance_subtitle">تعیین می‌کند تحلیل پس‌زمینه تا چه حد از پردازنده استفاده کند</string>
+    <string name="automix_same_album">میکس قطعه‌های آلبوم</string>
+    <string name="automix_same_album_subtitle">آهنگ‌های پشت‌سرهم از یک آلبوم را هم میکس کن، به‌جای پخش بدون فاصله</string>
     <string name="automix_performance_warning">عملکرد بالاتر قطعات را سریع‌تر تحلیل می‌کند، اما ممکن است باتری بیشتری مصرف کند و گوشی را گرم‌تر کند.</string>
     <string name="automix_mode_efficient">کم‌مصرف</string>
     <string name="automix_mode_efficient_subtitle">۱ رشته · کمترین گرما و مصرف باتری · تحلیل ممکن است بیشتر طول بکشد</string>

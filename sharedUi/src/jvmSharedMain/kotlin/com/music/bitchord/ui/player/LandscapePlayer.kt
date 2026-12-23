@@ -1,6 +1,5 @@
 package com.music.bitchord.ui.player
 
-import dev.chrisbanes.haze.HazeState
 import com.music.bitchord.sharedui.resources.*
 
 import androidx.compose.animation.Crossfade
@@ -26,6 +25,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,10 +47,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -67,6 +74,7 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.usesDeviceLikes
 
 /**
  * The widest the two columns are allowed to get between them, centred in
@@ -140,8 +148,13 @@ private val LANDSCAPE_HANDLE_STRIP = 24.dp
 internal fun LandscapePlayerLayout(
     pane: PlayerPane,
     background: @Composable (Modifier) -> Unit,
-    /** The sleeve; handed a modifier that already fixes its square size. */
-    artwork: @Composable (Modifier) -> Unit,
+    /**
+     * The sleeve. Handed a modifier that already fixes its size — the square
+     * in the left column, or under [fullBleedArtwork] the whole left half of
+     * the window — and the padding that keeps anything laid over it inside
+     * the left column and clear of the row at its foot. Zero for the square.
+     */
+    artwork: @Composable (Modifier, PaddingValues) -> Unit,
     /** The row under the sleeve, emitted into its column. */
     actions: @Composable () -> Unit,
     /** Credits and transport. [compact] is a phone-height window. */
@@ -149,9 +162,55 @@ internal fun LandscapePlayerLayout(
     lyricsPane: @Composable () -> Unit,
     queuePane: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * The landscape answer to the portrait player's full-bleed banner: the
+     * sleeve runs edge to edge down the whole left half of the window, under
+     * the system bars, and a little way into the right column's gutter for
+     * its feather to land in. The left column keeps its row at the foot,
+     * drawn over the artwork rather than under it.
+     */
+    fullBleedArtwork: Boolean = false,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         background(Modifier.fillMaxSize())
+
+        // The row at the foot of the left column, as measured, so whatever the
+        // full-bleed sleeve lays over itself stops above it.
+        var actionsHeight by remember { mutableStateOf(0.dp) }
+        if (fullBleedArtwork) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val direction = LocalLayoutDirection.current
+                val density = LocalDensity.current
+                val insets = WindowInsets.safeDrawing.union(stableStatusBarInsets()).asPaddingValues(density)
+                val insetStart = insets.calculateStartPadding(direction)
+                val insetEnd = insets.calculateEndPadding(direction)
+                val insetTop = insets.calculateTopPadding()
+                val insetBottom = insets.calculateBottomPadding()
+                // The same arithmetic the columns below are laid out by: the
+                // row held to its widest and centred in the safe area, split in
+                // two equal halves.
+                val available = (maxWidth - insetStart - insetEnd).coerceAtLeast(0.dp)
+                val row = minOf(available, LANDSCAPE_PLAYER_MAX_WIDTH)
+                val columnStart = insetStart + (available - row) / 2
+                val columnEnd = columnStart + row / 2
+                val compact = maxHeight - insetTop - insetBottom < LANDSCAPE_COMPACT_HEIGHT
+                val gutter = if (compact) LANDSCAPE_GUTTER_COMPACT else PLAYER_GUTTER
+                val bottomPad = if (compact) 8.dp else 20.dp
+                val actionsGap = if (compact) 12.dp else 24.dp
+                artwork(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .width(columnEnd + gutter)
+                        .fillMaxHeight(),
+                    PaddingValues(
+                        start = columnStart + gutter,
+                        top = insetTop + LANDSCAPE_HANDLE_STRIP,
+                        end = gutter * 2,
+                        bottom = insetBottom + bottomPad + actionsHeight + actionsGap,
+                    ),
+                )
+            }
+        }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -185,16 +244,35 @@ internal fun LandscapePlayerLayout(
                     // the column's width on a big tablet, the height on
                     // anything shorter. Measured here rather than estimated,
                     // so the row under it can never be pushed off the bottom.
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        artwork(Modifier.size(minOf(maxWidth, maxHeight)))
+                    if (fullBleedArtwork) {
+                        // The sleeve is drawn behind the whole column above;
+                        // this only pushes the row down to its foot.
+                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+                        val density = LocalDensity.current
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged {
+                                    val measured = with(density) { it.height.toDp() }
+                                    if (measured != actionsHeight) actionsHeight = measured
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            actions()
+                        }
+                    } else {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            artwork(Modifier.size(minOf(maxWidth, maxHeight)), PaddingValues(0.dp))
+                        }
+                        Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+                        actions()
                     }
-                    Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
-                    actions()
                 }
 
                 AnimatedContent(
@@ -247,7 +325,8 @@ internal fun LandscapePlayerLayout(
 
             // The sheet closes from a downward drag anywhere nothing else
             // claims, as it does in portrait; this is only the promise.
-            Box(
+            val hideHandle by PlayerSettings.hidePlayerHandle.collectAsStateWithLifecycle()
+            if (!hideHandle) Box(
                 Modifier
                     .align(Alignment.TopCenter)
                     .offset(y = 8.dp)
@@ -305,9 +384,24 @@ internal fun LandscapeArtwork(
     sleeveShape: () -> Shape = { LandscapeArtShape },
     /** How much of the sleeve's shadow is cast, 1 at rest. */
     shadowFraction: () -> Float = { 1f },
+    /**
+     * The clip's own share of the feather a full-bleed sleeve is drawn with —
+     * see [CanvasArtworkPlayer]'s `endFade`. The still cover's is the caller's
+     * to draw: a Compose mask reaches it, and doesn't reach the clip.
+     */
+    clipEndFade: Float = 0f,
+    /** Frames off the clip for a live backdrop — see [CanvasArtworkPlayer]'s parameters of the same names. */
+    frameCapturePx: Int = 0,
+    refreshFrameEveryMs: Long? = null,
+    onFrameCaptured: (ImageBitmap) -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val casts = artLoaded || canvasRendered
+    // How much of the still the clip is hiding — see [CanvasArtworkPlayer]'s
+    // `onCoverChanged`. Only asked under a feather: two feathered layers
+    // stacked show the lower one through the upper one's edge, so the still
+    // goes once the clip covers it, as it does under the portrait banner.
+    val clipCover = remember(canvas?.url) { mutableFloatStateOf(0f) }
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
@@ -347,7 +441,8 @@ internal fun LandscapeArtwork(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithContent {
-                        if (artLoaded || !canvasRendered) drawContent()
+                        val underFeatheredClip = clipEndFade > 0f && !hideCanvas && clipCover.floatValue >= 1f
+                        if ((artLoaded || !canvasRendered) && !underFeatheredClip) drawContent()
                         if (!hideCanvas && canvas?.source == CanvasSource.APPLE && transitionStillVisible()) {
                             transitionStill()?.let { drawCropped(it, if (artLoaded) transitionAlpha() else 1f) }
                         }
@@ -380,6 +475,11 @@ internal fun LandscapeArtwork(
                     revealInstantly = standby,
                     nowPlaying = true,
                     organicReveal = if (standby) canvasPair?.standbyReveal(!pausedForTransition) else null,
+                    endFade = clipEndFade,
+                    onCoverChanged = { if (!standby) clipCover.floatValue = it },
+                    frameCapturePx = if (standby || hideCanvas) 0 else frameCapturePx,
+                    refreshFrameEveryMs = refreshFrameEveryMs.takeUnless { standby || hideCanvas || pausedForTransition },
+                    onFrameCaptured = { if (!standby && !hideCanvas) onFrameCaptured(it) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -464,9 +564,7 @@ internal fun LandscapeCredits(
     /** Null browse id for anyone but the lead credit — see [NowPlayingScreen]. */
     onOpenArtist: (browseId: String?, name: String) -> Unit,
     modifier: Modifier = Modifier,
-    /** Blurred behind the star and ⋯ — see [GlassDiscPair]. */
-    hazeState: HazeState? = null,
-    overlayOpen: () -> Boolean = { false },
+    iconSize: androidx.compose.ui.unit.Dp = 19.dp,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         SlidingSongInfo(
@@ -508,10 +606,10 @@ internal fun LandscapeCredits(
         }
         Spacer(Modifier.width(10.dp))
         // Same gate as the portrait player's: no account to like against for a
-        // guest — but a local file or a finished download is liked on the
-        // device, which needs none.
-        GlassDiscPair(hazeState = hazeState, overlayOpen = overlayOpen) {
-            if (signedIn || song.localUri != null) {
+        // guest — but a device file is liked on the device, which needs none.
+        // An in-app YouTube download keeps its account identity.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (signedIn || song.usesDeviceLikes(signedIn)) {
                 val liked = likeStatus == LikeStatus.LIKE
                 CircleGlyph(
                     icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,
@@ -521,6 +619,8 @@ internal fun LandscapeCredits(
                     onClick = onToggleLike,
                     active = liked,
                     haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
+                    showDisc = false,
+                    iconSize = iconSize,
                 )
                 Spacer(Modifier.width(8.dp))
             }
@@ -529,6 +629,8 @@ internal fun LandscapeCredits(
                 contentDescription = stringResource(Res.string.more),
                 onClick = onOpenMenu,
                 modifier = Modifier.menuAnchor(),
+                showDisc = false,
+                iconSize = iconSize,
             )
         }
     }
@@ -594,9 +696,12 @@ internal fun LandscapeLyricsPane(
                 .padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Fixed slots either side whether or not the toggles are drawn, so
-            // the status line stays centred as lyrics arrive.
-            Box(Modifier.size(34.dp)) { if (hasLyrics) romanizationToggle() }
+            // Slots either side, two buttons wide whether or not the toggles are
+            // drawn, so the status line stays centred as lyrics arrive. Karaoke, on
+            // the right, is there with lyrics or without: it splits the audio itself.
+            Box(Modifier.height(34.dp).widthIn(min = LYRICS_TOGGLE_SLOT), contentAlignment = Alignment.CenterStart) {
+                if (hasLyrics) romanizationToggle()
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -608,8 +713,13 @@ internal fun LandscapeLyricsPane(
                     onStatusClick = onStatusClick,
                 )
             }
-            Box(Modifier.size(34.dp)) { if (hasLyrics) translationToggle() }
+            Box(Modifier.height(34.dp).widthIn(min = LYRICS_TOGGLE_SLOT), contentAlignment = Alignment.CenterEnd) {
+                translationToggle()
+            }
         }
         }
     }
 }
+
+/** Two 34dp lyrics toggles and the gap between them: romanization and translation on the left. */
+private val LYRICS_TOGGLE_SLOT = 76.dp

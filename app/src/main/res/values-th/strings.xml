@@ -1429,6 +1429,12 @@
     <string name="song_info_views">จำนวนการเล่น / การดู</string>
     <string name="song_info_likes">การกดชอบ</string>
     <string name="song_info_comments">ความคิดเห็น</string>
+    <string name="song_info_stream">สตรีม</string>
+    <string name="song_info_format">รูปแบบ</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d ช่อง</item>
+        <item quantity="other">%1$d ช่อง</item>
+    </plurals>
     <string name="song_info_unavailable">ไม่มีข้อมูล</string>
     <string name="song_info_error">ไม่สามารถโหลดข้อมูลบางส่วนได้</string>
     <string name="song_info_retry">ลองอีกครั้ง</string>

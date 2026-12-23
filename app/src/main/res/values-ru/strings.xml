@@ -1478,6 +1478,14 @@
     <string name="song_info_views">Прослушивания / просмотры</string>
     <string name="song_info_likes">Отметки «Нравится»</string>
     <string name="song_info_comments">Комментарии</string>
+    <string name="song_info_stream">Поток</string>
+    <string name="song_info_format">Формат</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d канал</item>
+        <item quantity="few">%1$d канала</item>
+        <item quantity="many">%1$d каналов</item>
+        <item quantity="other">%1$d канала</item>
+    </plurals>
     <string name="song_info_unavailable">Недоступно</string>
     <string name="song_info_error">Не удалось загрузить часть информации.</string>
     <string name="song_info_retry">Повторить</string>

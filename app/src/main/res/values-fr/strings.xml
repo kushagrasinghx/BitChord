@@ -1447,6 +1447,12 @@
     <string name="song_info_views">Écoutes / vues</string>
     <string name="song_info_likes">Mentions J’aime</string>
     <string name="song_info_comments">Commentaires</string>
+    <string name="song_info_stream">Flux</string>
+    <string name="song_info_format">Format</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d canal</item>
+        <item quantity="other">%1$d canaux</item>
+    </plurals>
     <string name="song_info_unavailable">Non disponible</string>
     <string name="song_info_error">Certaines informations n’ont pas pu être chargées.</string>
     <string name="song_info_retry">Réessayer</string>

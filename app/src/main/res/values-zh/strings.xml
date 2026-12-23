@@ -1423,6 +1423,12 @@
     <string name="song_info_views">播放 / 观看次数</string>
     <string name="song_info_likes">点赞数</string>
     <string name="song_info_comments">评论数</string>
+    <string name="song_info_stream">串流</string>
+    <string name="song_info_format">格式</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d 个声道</item>
+        <item quantity="other">%1$d 个声道</item>
+    </plurals>
     <string name="song_info_unavailable">暂无信息</string>
     <string name="song_info_error">部分信息无法加载。</string>
     <string name="song_info_retry">重试</string>

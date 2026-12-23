@@ -1455,6 +1455,14 @@
     <string name="song_info_views">השמעות / צפיות</string>
     <string name="song_info_likes">לייקים</string>
     <string name="song_info_comments">תגובות</string>
+    <string name="song_info_stream">זרם</string>
+    <string name="song_info_format">פורמט</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d ערוץ</item>
+        <item quantity="two">%1$d ערוצים</item>
+        <item quantity="many">%1$d ערוצים</item>
+        <item quantity="other">%1$d ערוצים</item>
+    </plurals>
     <string name="song_info_unavailable">לא זמין</string>
     <string name="song_info_error">לא ניתן לטעון חלק מהמידע.</string>
     <string name="song_info_retry">ניסיון חוזר</string>

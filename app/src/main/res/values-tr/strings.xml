@@ -1338,6 +1338,12 @@
     <string name="song_info_views">Dinlenme / görüntülenme</string>
     <string name="song_info_likes">Beğeniler</string>
     <string name="song_info_comments">Yorumlar</string>
+    <string name="song_info_stream">Akış</string>
+    <string name="song_info_format">Biçim</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d kanal</item>
+        <item quantity="other">%1$d kanal</item>
+    </plurals>
     <string name="song_info_unavailable">Mevcut değil</string>
     <string name="song_info_error">Bazı bilgiler yüklenemedi.</string>
     <string name="song_info_retry">Tekrar dene</string>

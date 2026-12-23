@@ -1446,6 +1446,12 @@
     <string name="song_info_views">प्ले / व्यू</string>
     <string name="song_info_likes">पसंद</string>
     <string name="song_info_comments">टिप्पणियाँ</string>
+    <string name="song_info_stream">स्ट्रीम</string>
+    <string name="song_info_format">फ़ॉर्मेट</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d चैनल</item>
+        <item quantity="other">%1$d चैनल</item>
+    </plurals>
     <string name="song_info_unavailable">उपलब्ध नहीं</string>
     <string name="song_info_error">कुछ जानकारी लोड नहीं हो सकी।</string>
     <string name="song_info_retry">फिर से कोशिश करें</string>

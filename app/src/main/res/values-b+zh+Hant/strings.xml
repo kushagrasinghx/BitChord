@@ -1404,6 +1404,12 @@
     <string name="song_info_views">播放 / 觀看次數</string>
     <string name="song_info_likes">喜歡次數</string>
     <string name="song_info_comments">留言數</string>
+    <string name="song_info_stream">串流</string>
+    <string name="song_info_format">格式</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d 個聲道</item>
+        <item quantity="other">%1$d 個聲道</item>
+    </plurals>
     <string name="song_info_unavailable">暫無資訊</string>
     <string name="song_info_error">部分資訊無法載入。</string>
     <string name="song_info_retry">重試</string>

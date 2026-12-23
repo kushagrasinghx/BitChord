@@ -1250,6 +1250,12 @@
     <string name="song_info_views">Uppspelningar / visningar</string>
     <string name="song_info_likes">Gillningar</string>
     <string name="song_info_comments">Kommentarer</string>
+    <string name="song_info_stream">Ström</string>
+    <string name="song_info_format">Format</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d kanal</item>
+        <item quantity="other">%1$d kanaler</item>
+    </plurals>
     <string name="song_info_unavailable">Inte tillgängligt</string>
     <string name="song_info_error">En del information kunde inte laddas.</string>
     <string name="song_info_retry">Försök igen</string>

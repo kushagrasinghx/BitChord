@@ -1249,6 +1249,12 @@
     <string name="song_info_views">پخش / بازدید</string>
     <string name="song_info_likes">پسندها</string>
     <string name="song_info_comments">دیدگاه‌ها</string>
+    <string name="song_info_stream">جریان</string>
+    <string name="song_info_format">فرمت</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d کانال</item>
+        <item quantity="other">%1$d کانال</item>
+    </plurals>
     <string name="song_info_unavailable">در دسترس نیست</string>
     <string name="song_info_error">بارگذاری برخی اطلاعات ممکن نشد.</string>
     <string name="song_info_retry">تلاش مجدد</string>

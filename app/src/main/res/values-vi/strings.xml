@@ -1363,6 +1363,12 @@
     <string name="song_info_views">Lượt phát / lượt xem</string>
     <string name="song_info_likes">Lượt thích</string>
     <string name="song_info_comments">Bình luận</string>
+    <string name="song_info_stream">Luồng</string>
+    <string name="song_info_format">Định dạng</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d kênh</item>
+        <item quantity="other">%1$d kênh</item>
+    </plurals>
     <string name="song_info_unavailable">Không có thông tin</string>
     <string name="song_info_error">Không thể tải một số thông tin.</string>
     <string name="song_info_retry">Thử lại</string>

@@ -1423,6 +1423,12 @@
     <string name="song_info_views">Pemutaran / penayangan</string>
     <string name="song_info_likes">Suka</string>
     <string name="song_info_comments">Komentar</string>
+    <string name="song_info_stream">Stream</string>
+    <string name="song_info_format">Format</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d saluran</item>
+        <item quantity="other">%1$d saluran</item>
+    </plurals>
     <string name="song_info_unavailable">Tidak tersedia</string>
     <string name="song_info_error">Sebagian informasi tidak dapat dimuat.</string>
     <string name="song_info_retry">Coba lagi</string>

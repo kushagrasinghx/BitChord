@@ -1312,6 +1312,12 @@
     <string name="song_info_views">재생수 / 조회수</string>
     <string name="song_info_likes">좋아요</string>
     <string name="song_info_comments">댓글</string>
+    <string name="song_info_stream">스트림</string>
+    <string name="song_info_format">형식</string>
+    <plurals name="song_info_channel_count">
+        <item quantity="one">%1$d채널</item>
+        <item quantity="other">%1$d채널</item>
+    </plurals>
     <string name="song_info_unavailable">정보 없음</string>
     <string name="song_info_error">일부 정보를 불러오지 못했습니다.</string>
     <string name="song_info_retry">재시도</string>

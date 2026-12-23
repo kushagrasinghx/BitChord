@@ -19,8 +19,8 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * The cryptography of BitChord Connect, byte for byte what the desktop app's
- * `web/desktop/src/connect/crypto.ts` does: change one and the other in the
- * same commit, and keep `ConnectCryptoTest`'s vector passing on both.
+ * `desktop/src/connect/crypto.ts` (TeamBitChord/BitChord-PC) does: change one and the other
+ * together, and keep `ConnectCryptoTest`'s vector passing on both.
  *
  * - **Pairing** is an ephemeral P-256 ECDH. Both screens show a six-digit
  *   code taken from the shared secret and everything both sides said, so a

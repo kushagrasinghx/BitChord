@@ -36,7 +36,7 @@ object EqLayout {
     val MANUAL_BANDS_HZ = floatArrayOf(60f, 150f, 400f, 1_000f, 2_500f, 6_000f, 14_000f)
 
     /**
-     * Wide enough to overlap its neighbours — the centres are about 1.3 octaves
+     * Wide enough to overlap its neighbours — the centres are about 1.3 references
      * apart, so a Q near 1 means pushing every slider up lifts the whole band
      * evenly instead of leaving scallops between them.
      */

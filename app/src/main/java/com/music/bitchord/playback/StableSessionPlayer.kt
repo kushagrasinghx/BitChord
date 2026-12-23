@@ -44,9 +44,9 @@ internal class StableSessionPlayer(
     /** What controllers are shown of the delegate's playback speed; see PlaybackService. */
     private val shownParameters: (PlaybackParameters) -> PlaybackParameters = { it },
     /**
-     * Whether the delegate's own same-item jumps are reported. Not in a car: a loop mix wraps
-     * every bar or two, each report is a fresh playback state, and Android Auto redraws its
-     * queue from the top on each one. The car's bar runs on through the loop instead.
+     * Whether the delegate's own same-item jumps are reported. Not in a car: each report is a
+     * fresh playback state, and Android Auto redraws its queue from the top on each one. The
+     * car's bar runs on through the jump instead.
      * A Repeat One lap is always reported: it is one a song, and without it every bar runs on
      * past the end.
      */
@@ -62,7 +62,7 @@ internal class StableSessionPlayer(
         /**
          * The service's facade while it runs, for the phone's own UI in the same process. Its
          * currentPosition is the delegate's, live; in a car controllers are shown a steadied one
-         * (no loop-mix wraps, the listener's own speed through a tempo ease), and the phone's
+         * (no internal same-item jumps, the listener's own speed through a tempo ease), and the phone's
          * scrubber and lyrics, which read the same session, drifted with it.
          */
         @Volatile var running: StableSessionPlayer? = null

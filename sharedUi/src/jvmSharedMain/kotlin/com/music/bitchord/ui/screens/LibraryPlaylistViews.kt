@@ -210,7 +210,6 @@ private fun LibraryPlaylistCard(
             onClick = { onClick(entry.item) },
             onLongPress = { onLongPress(entry.item) },
             modifier = modifier,
-            isPinned = entry.isPinned,
             interactive = interactive,
             hiddenFromLibraryPreview = hiddenFromLibraryPreview,
         )

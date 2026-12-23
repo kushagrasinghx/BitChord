@@ -19,13 +19,13 @@ enum class LibraryPlaylistSurface {
 }
 
 internal sealed class LibraryPlaylistEntry(val key: String, val canReorder: Boolean) {
-    class Playlist(key: String, val item: ShelfItem, stable: Boolean, val isPinned: Boolean) :
+    class Playlist(key: String, val item: ShelfItem, stable: Boolean) :
         LibraryPlaylistEntry(key, stable)
 
     class Action(val action: LibraryPlaylistAction) : LibraryPlaylistEntry(action.key, true)
 }
 
-/** One collection, with upstream pin priority in the default order and independent custom ranks. */
+/** One collection, with feed order by default and independent custom ranks. */
 class LibraryPlaylistLayout(
     val shelf: HomeShelf,
     internal val hidden: Set<String>,
@@ -33,9 +33,7 @@ class LibraryPlaylistLayout(
     private val saved: LibraryPlaylistOrder,
     includeNew: Boolean = true,
     includeImport: Boolean = true,
-    private val pinnedPlaylists: List<String> = emptyList(),
 ) {
-    private val pinnedKeys = pinnedPlaylists.map(::libraryPlaylistKey).distinct()
     private val playlists = buildList {
         val seen = HashSet<String>()
         shelf.items.forEachIndexed { index, item ->
@@ -46,7 +44,6 @@ class LibraryPlaylistLayout(
                 key = key,
                 item = item,
                 stable = stable,
-                isPinned = key in pinnedKeys,
             ))
         }
     }
@@ -54,13 +51,11 @@ class LibraryPlaylistLayout(
     private val importCard = if (includeImport) LibraryPlaylistEntry.Action(LibraryPlaylistAction.IMPORT_SPOTIFY) else null
     private val actionCards = listOfNotNull(newCard, importCard)
     private val entries = (playlists + actionCards).associateBy { it.key }
-    private val pinnedFirst = pinnedKeys.mapNotNull { entries[it] as? LibraryPlaylistEntry.Playlist } +
-        playlists.filterNot { it.isPinned }
-    private val previewDefault = pinnedFirst + actionCards
+    private val previewDefault = playlists + actionCards
     private val gridDefault = listOfNotNull(newCard) + when (sort) {
-        LibrarySort.DEFAULT -> pinnedFirst
-        LibrarySort.TITLE_ASC -> pinnedFirst.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.item.title })
-        LibrarySort.TITLE_DESC -> pinnedFirst.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.item.title })
+        LibrarySort.DEFAULT -> playlists
+        LibrarySort.TITLE_ASC -> playlists.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.item.title })
+        LibrarySort.TITLE_DESC -> playlists.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.item.title })
     } + listOfNotNull(importCard)
 
     private val custom = if (saved.active && saved.keys.isNotEmpty()) {
@@ -93,8 +88,7 @@ class LibraryPlaylistLayout(
         canStart(key) && displayed(surface).any { it.key == key }
 
     internal fun isCompatible(other: LibraryPlaylistLayout): Boolean =
-        entries.keys == other.entries.keys && hidden == other.hidden && sort == other.sort && saved == other.saved &&
-            pinnedPlaylists == other.pinnedPlaylists
+        entries.keys == other.entries.keys && hidden == other.hidden && sort == other.sort && saved == other.saved
 
     private fun projectPreview(full: List<LibraryPlaylistEntry>): List<LibraryPlaylistEntry> {
         val eligible = full.filterNot { it.key in hidden }

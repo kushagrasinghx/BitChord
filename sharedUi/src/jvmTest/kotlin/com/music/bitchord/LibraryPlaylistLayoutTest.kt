@@ -119,34 +119,31 @@ class LibraryPlaylistLayoutTest {
     }
 
     @Test
-    fun `both surfaces can move pinned entries or cross them without clearing pins`() {
-        val pins = listOf("PinnedA", "PinnedB")
-        val savedOrder = LibraryPlaylistOrder(keys("PinnedA PinnedB C D") + listOf(create, spotify), active = true)
-        val collection = layout("D C PinnedB PinnedA", saved = savedOrder, pins = pins)
+    fun `both surfaces can move the first playlist and save another in its place`() {
+        val savedOrder = LibraryPlaylistOrder(keys("A B C D") + listOf(create, spotify), active = true)
+        val collection = layout("D C B A", saved = savedOrder)
         for (surface in listOf(preview, grid)) {
-            val movePin = LibraryPlaylistReorderSession(collection, surface)
-            assertTrue(movePin.move(id("PinnedB"), id("C")))
-            val saved = requireNotNull(movePin.result(collection))
-            val refreshed = layout("C D PinnedA PinnedB", saved = LibraryPlaylistOrder(saved, active = true), pins = pins)
-            assertEquals(keys("PinnedA C PinnedB D") + listOf(create, spotify), refreshed.keys(grid))
+            val draft = LibraryPlaylistReorderSession(collection, surface)
+            assertTrue(draft.move(id("A"), id("C")))
+            val saved = requireNotNull(draft.result(collection))
+            val refreshed = layout("C D A B", saved = LibraryPlaylistOrder(saved, active = true))
+            assertEquals(keys("B C A D") + listOf(create, spotify), refreshed.keys(grid))
             assertEquals(refreshed.keys(grid), refreshed.keys(preview))
-            assertTrue((refreshed.entry(id("PinnedB")) as LibraryPlaylistEntry.Playlist).isPinned)
 
-            val moveBeforePin = LibraryPlaylistReorderSession(collection, surface)
-            assertTrue(moveBeforePin.move(id("D"), id("PinnedA")))
-            assertEquals(keys("D PinnedA PinnedB C") + listOf(create, spotify), moveBeforePin.result(collection))
+            val moveToFront = LibraryPlaylistReorderSession(collection, surface)
+            assertTrue(moveToFront.move(id("D"), id("A")))
+            assertEquals(keys("D A B C") + listOf(create, spotify), moveToFront.result(collection))
         }
     }
 
     @Test
-    fun `pins prioritize default order but not alphabetical sorting or hidden preview entries`() {
-        val pins = listOf("F", "E", "B")
+    fun `default uses feed order and alphabetical sorting affects only the full grid`() {
         val hidden = setOf(id("F"))
-        val collection = layout("A B C D E F", hidden = hidden, pins = pins)
+        val collection = layout("F E B A C D", hidden = hidden)
         assertEquals(keys("E B A C") + listOf(create, spotify), collection.keys(preview))
         assertEquals(listOf(create) + keys("F E B A C D") + spotify, collection.keys(grid))
 
-        val sorted = layout("A B C D E F", hidden = hidden, pins = pins, sort = LibrarySort.TITLE_ASC)
+        val sorted = layout("F E B A C D", hidden = hidden, sort = LibrarySort.TITLE_ASC)
         assertEquals(collection.keys(preview), sorted.keys(preview))
         assertEquals(listOf(create) + keys("A B C D E F") + spotify, sorted.keys(grid))
     }
@@ -160,7 +157,6 @@ class LibraryPlaylistLayoutTest {
         assertNull(draft.result(layout("A B")))
         assertNull(draft.result(layout("A B C", hidden = setOf(id("C")))))
         assertNull(draft.result(layout("A B C", includeImport = false)))
-        assertNull(draft.result(layout("A B C", pins = listOf("C"))))
         assertEquals(draft.result(collection), draft.result(layout("A B C", titlePrefix = "Renamed ")))
     }
 
@@ -196,7 +192,6 @@ class LibraryPlaylistLayoutTest {
         saved: LibraryPlaylistOrder = LibraryPlaylistOrder(),
         includeImport: Boolean = true,
         titlePrefix: String = "",
-        pins: List<String> = emptyList(),
     ) = LibraryPlaylistLayout(
         shelf = HomeShelf("Playlists", ids.split(' ').map { key ->
             ShelfItem(titlePrefix + key, "Playlist", thumbnailUrl = null, videoId = null, browseId = key)
@@ -205,7 +200,6 @@ class LibraryPlaylistLayoutTest {
         sort = sort,
         saved = saved,
         includeImport = includeImport,
-        pinnedPlaylists = pins,
     )
 
     private fun id(value: String) = libraryPlaylistKey(value)

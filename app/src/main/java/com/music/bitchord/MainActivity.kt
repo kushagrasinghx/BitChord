@@ -6446,7 +6446,7 @@ private fun BrowseTargetMenuContent(
     val hiddenFromPreview = libraryKey != null && libraryKey in hiddenLibraryEntries
     // Device playlists and directories have no corresponding card in the account shelf.
     val pinnableId = target.browseId?.takeIf {
-        target.type == BrowseType.PLAYLIST &&
+        target.libraryPlaylistSurface == null && target.type == BrowseType.PLAYLIST &&
             !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
     }
     // One of the offline player's own playlists, which are the user's

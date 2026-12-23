@@ -63,10 +63,9 @@ internal fun rememberLibraryPlaylistEditor(
 ): LibraryPlaylistEditor {
     val hidden by AppUi.host.hiddenLibraryPlaylistEntries.collectAsStateWithLifecycle()
     val order by AppSettings.libraryPlaylistOrder.collectAsStateWithLifecycle()
-    val pinned by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
     val shelf = playlistShelf(state, signedIn)
-    val layout = remember(shelf, hidden, sort, order, pinned) {
-        LibraryPlaylistLayout(shelf, hidden, sort, order, pinnedPlaylists = pinned)
+    val layout = remember(shelf, hidden, sort, order) {
+        LibraryPlaylistLayout(shelf, hidden, sort, order)
     }
     var draft by remember(surface, routeId, accountId, profileId) {
         mutableStateOf<PlaylistDraft?>(null)
@@ -123,7 +122,6 @@ internal fun rememberLibraryPlaylistEditor(
                     hidden = AppSettings.hiddenLibraryPlaylistEntries.value,
                     sort = AppSettings.librarySort.value,
                     saved = AppSettings.libraryPlaylistOrder.value,
-                    pinnedPlaylists = AppSettings.pinnedPlaylists.value,
                 )
                 pending.result(current)?.let(AppSettings::saveLibraryPlaylistOrder)
             }

@@ -175,7 +175,7 @@ class TransitionFilter {
 
         private const val MIN_HZ = 10f
 
-        /** Two cascaded second-order sections: 24 dB/octave, the usual DJ-filter slope. */
+        /** Two cascaded second-order sections: 24 dB/reference, the usual DJ-filter slope. */
         private const val STAGES = 2
 
         /** Section Qs for a maximally flat (Butterworth) fourth-order response. */

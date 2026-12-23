@@ -50,6 +50,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.OutputStream
 import java.io.File
+import java.nio.file.Files
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -553,7 +554,7 @@ object Downloads {
         val recorded = _saved.value[videoId] ?: return@withContext false
         val uri = recorded.toUri()
         val deleted = DownloadStore.delete(context, uri)
-        if (deleted || !DownloadStore.exists(context, uri)) forgetFile(recorded)
+        if (deleted || isConfirmedMissingFile(uri)) forgetFile(recorded)
         deleted
     }
 
@@ -568,6 +569,12 @@ object Downloads {
             meta = { entries -> entries.filterValues { it.uri != uri } },
         )
     }
+
+    /** A failed provider open or an inaccessible path does not prove a download is gone. */
+    private fun isConfirmedMissingFile(uri: Uri): Boolean =
+        uri.takeIf { it.scheme == "file" }?.path?.let { path ->
+            runCatching { Files.notExists(File(path).toPath()) }.getOrDefault(false)
+        } == true
 
     /**
      * Drop the record for [videoId] because a read of the file it names has
@@ -1117,10 +1124,9 @@ object Downloads {
                 if (!seenUris.add(uriString)) return@mapNotNull null
                 val uri = uriString.toUri()
                 if (!DownloadStore.exists(context, uri)) {
-                    // Both a video id and its catalogue replacement can name
-                    // this file. Prune every alias now that the one disk check
-                    // has established that the shared file is gone.
-                    forgetFile(uriString)
+                    // This also runs during membership refresh. An unreadable
+                    // provider URI must not erase any download aliases.
+                    if (isConfirmedMissingFile(uri)) forgetFile(uriString)
                     return@mapNotNull null
                 }
 

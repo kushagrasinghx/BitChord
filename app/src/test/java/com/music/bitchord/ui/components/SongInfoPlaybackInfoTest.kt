@@ -47,7 +47,7 @@ class SongInfoPlaybackInfoTest {
             "FLAC · 24-bit · 96 kHz · 1540 kbps · Stereo · Tidal",
             streamSummary(stats),
         )
-        assertEquals("FLAC · 24-bit · 96 kHz", formatSummary(stats))
+        assertEquals("FLAC", formatSummary(stats))
     }
 
     @Test
@@ -67,11 +67,11 @@ class SongInfoPlaybackInfoTest {
             "ALAC · 24-bit · 48 kHz · 1000 kbps · Stereo · Apple Music",
             streamSummary(stats),
         )
-        assertEquals("ALAC · 24-bit · 48 kHz", formatSummary(stats))
+        assertEquals("ALAC", formatSummary(stats))
     }
 
     @Test
-    fun lossyStreamOmitsUnknownDepthAndUsesMeasuredFormatWhenSourceDeclaredNothing() {
+    fun lossyStreamOmitsUnknownDepthAndUsesMeasuredCodecWhenSourceDeclaredNothing() {
         val stats = NerdStats.Snapshot(
             mimeType = "audio/opus",
             bitrateKbps = 160,
@@ -85,7 +85,30 @@ class SongInfoPlaybackInfoTest {
             "Opus · 48 kHz · 160 kbps · Stereo · YouTube",
             streamSummary(stats),
         )
-        assertEquals("Opus · 48 kHz · 160 kbps", formatSummary(stats))
+        assertEquals("Opus", formatSummary(stats))
+    }
+
+    @Test
+    fun measuredMimeTypesMapToFormatNamesOnly() {
+        val expected = mapOf(
+            "audio/mp4a-latm" to "AAC",
+            "audio/mpeg" to "MP3",
+            "audio/opus" to "Opus",
+            "audio/vorbis" to "Vorbis",
+            "audio/flac" to "FLAC",
+            "audio/alac" to "ALAC",
+        )
+        for ((mime, label) in expected) {
+            val stats = NerdStats.Snapshot(
+                mimeType = mime,
+                bitrateKbps = 320,
+                sampleRateHz = 48_000,
+                channels = 2,
+                bitDepth = 24,
+                mediaId = mime,
+            )
+            assertEquals(label, formatSummary(stats))
+        }
     }
 
     @Test
@@ -101,7 +124,7 @@ class SongInfoPlaybackInfoTest {
         )
 
         assertEquals("Opus · 48 kHz · 160 kbps · Stereo · Addon", streamSummary(stats))
-        assertEquals("FLAC · 24-bit · 96 kHz", formatSummary(stats))
+        assertEquals("FLAC", formatSummary(stats))
     }
 
     @Test
@@ -117,7 +140,7 @@ class SongInfoPlaybackInfoTest {
         )
 
         assertEquals("MP3 · Mono · JioSaavn", streamSummary(stats))
-        assertEquals("MP3 · 320 kbps", formatSummary(stats))
+        assertEquals("MP3", formatSummary(stats))
     }
 
     @Test
@@ -137,7 +160,7 @@ class SongInfoPlaybackInfoTest {
             "DSD64 · 1-bit · 2.8224 MHz · 5644 kbps · Stereo · Local Storage",
             streamSummary(stats),
         )
-        assertEquals("DSF · 2822.4 kHz", formatSummary(stats))
+        assertEquals("DSF", formatSummary(stats))
     }
 
     @Test

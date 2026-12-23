@@ -142,7 +142,11 @@ object LanConnect {
 
     private lateinit var app: Context
     private var store: ConnectStore? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Logged rather than thrown: nothing Connect does is worth the app.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> Log.w(TAG, "connect: ${e.message}", e) },
+    )
     private val main = Handler(Looper.getMainLooper())
 
     private var server: EmbeddedServer<*, *>? = null
@@ -380,7 +384,13 @@ object LanConnect {
         if (server != null) return
         _enabled.value = true
         scope.launch {
-            val started = listOf(ConnectProtocol.DEFAULT_PORT, 0).firstNotNullOfOrNull { candidate ->
+            // The default port only if nothing holds it — another BitChord on
+            // this phone, say the installed build beside a dev one. CIO binds
+            // in a coroutine of its own after start() returns, so a taken port
+            // never reaches the runCatching below: it crashed the app instead
+            // of falling back to a port of the system's choosing.
+            val candidates = listOf(ConnectProtocol.DEFAULT_PORT).filter(::portFree) + 0
+            val started = candidates.firstNotNullOfOrNull { candidate ->
                 runCatching {
                     embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
                         install(WebSockets) {
@@ -409,6 +419,11 @@ object LanConnect {
             withContext(Dispatchers.Main) { registerNsd() }
         }
     }
+
+    /** Whether [port] can be listened on right now. */
+    private fun portFree(port: Int): Boolean = runCatching {
+        java.net.ServerSocket().use { it.bind(java.net.InetSocketAddress(port)) }
+    }.isSuccess
 
     private fun stop() {
         _enabled.value = false

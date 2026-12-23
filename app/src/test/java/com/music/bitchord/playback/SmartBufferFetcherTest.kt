@@ -64,6 +64,34 @@ class SmartBufferFetcherTest {
     }
 
     @Test
+    fun `a stream profile enlarges range requests for a declared bitrate`() = runBlocking {
+        server.dispatcher = rangeAware()
+        val destination = file("profiled.part")
+        val fetcher = SmartBufferFetcher(OkHttpClient(), chunkBytes = CHUNK_BYTES)
+        fetcher.profile = SmartBufferProtocol.BufferProfile(
+            bytesPerSecond = 25_000.0,
+            chunkBytes = 100_000L,
+            seekAheadBytes = 100_000L,
+        )
+
+        val total = fetcher.fetch(
+            url = server.url("/profiled").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = payload.size.toLong(),
+        )
+
+        assertEquals(payload.size.toLong(), total)
+        assertArrayEquals(payload, destination.readBytes())
+        val asked = ranges().sortedBy { it.start }
+        assertEquals(2, asked.size)
+        assertEquals(0L, asked[0].start)
+        assertEquals(99_999L, asked[0].end)
+        assertEquals(100_000L, asked[1].start)
+        assertEquals(payload.size.toLong() - 1, asked[1].end)
+    }
+
+    @Test
     fun `a short range is resumed at the byte it stopped at`() = runBlocking {
         // A server that honours Range but answers each one with a third of it.
         server.dispatcher = object : Dispatcher() {

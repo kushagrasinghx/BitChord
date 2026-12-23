@@ -2202,19 +2202,26 @@ class PlaybackService : MediaLibraryService() {
             // hand. See [StreamContainer].
             streamResolver.resolveDataSpec(dataSpec).also { resolved ->
                 val resolvedUrl = resolved.uri.toString()
+                val mediaId = mediaIdIn(dataSpec.uri)
                 // The resolver seam is the one place where the virtual
                 // playback URI and the stream the player actually opens are
                 // both in hand. Smart Track Buffering copies exactly this
                 // stream for this URI (including forced/automatic upgrades,
                 // source-backed rows and plain URLs), and refuses to hand over
                 // a copy made from any other rendition.
+                val described = mediaId?.let { StreamChoice.of(it) }
+                    ?.takeIf { it.url == resolvedUrl }
+                    ?: QualityUpgrade.forcedStream(dataSpec.uri)
+                        ?.takeIf { it.url == resolvedUrl }
                 SmartTrackBuffer.recordResolvedStream(
                     playbackUri = dataSpec.uri.toString(),
                     url = resolvedUrl,
                     headers = resolved.httpRequestHeaders,
+                    format = described?.format,
+                    durationSec = described?.durationSec,
                 )
-                mediaIdIn(dataSpec.uri)?.let { mediaId ->
-                    StreamContainer.served(mediaId, resolvedUrl)
+                mediaId?.let {
+                    StreamContainer.served(it, resolvedUrl)
                     if (reopenManifests && DirectSourceGate.isActive() &&
                         dataSpec.uri.scheme == "bitchord" && dataSpec.uri.host == "watch" &&
                         QualityUpgrade.cacheTag(dataSpec.uri) == null &&
@@ -5216,22 +5223,35 @@ class PlaybackService : MediaLibraryService() {
         SmartTrackBuffer.resolvedStreamOf(uri.toString())?.let { return it }
         // An upgrade or a revert carries its stream on the URI's marker, and
         // that is the one the player is reading.
-        QualityUpgrade.forcedStream(uri)?.let { return SmartTrackBuffer.Stream(it.url, it.headers) }
+        QualityUpgrade.forcedStream(uri)?.let {
+            return SmartTrackBuffer.Stream(it.url, it.headers, it.format, it.durationSec)
+        }
         // Once playback has settled on a stream, copy that one: a second
         // resolution for a source-backed track could land on another server
         // and produce a file that is a different cut of the same song.
-        StreamChoice.of(mediaId)?.let { return SmartTrackBuffer.Stream(it.url, it.headers) }
+        StreamChoice.of(mediaId)?.let {
+            return SmartTrackBuffer.Stream(it.url, it.headers, it.format, it.durationSec)
+        }
         return when (uri.authority) {
             "watch" -> {
                 val videoId = uri.getQueryParameter("v") ?: return null
                 val url = StreamResolver.resolve(videoId)
-                SmartTrackBuffer.Stream(url, StreamResolver.mediaHeadersFor(url))
+                SmartTrackBuffer.Stream(
+                    url = url,
+                    headers = StreamResolver.mediaHeadersFor(url),
+                    format = SmartBufferProtocol.formatFromUrl(url),
+                )
             }
-            "source" -> SourceResolver.resolve(uri)?.let { SmartTrackBuffer.Stream(it.url, it.headers) }
+            "source" -> SourceResolver.resolve(uri)?.let {
+                SmartTrackBuffer.Stream(it.url, it.headers, it.format, it.durationSec)
+            }
             else -> when (uri.scheme) {
                 // WebDAV and other plain-URL rows; the player's own HTTP stack
                 // already carries whatever auth they need.
-                "http", "https" -> SmartTrackBuffer.Stream(uri.toString())
+                "http", "https" -> SmartTrackBuffer.Stream(
+                    url = uri.toString(),
+                    format = SmartBufferProtocol.formatFromUrl(uri.toString()),
+                )
                 else -> null
             }
         }

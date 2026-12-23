@@ -9,6 +9,7 @@ import androidx.media3.datasource.TransferListener
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.sources.StreamFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
@@ -80,7 +81,12 @@ object SmartTrackBuffer {
     }
 
     /** The stream to copy, as playback resolved it. */
-    data class Stream(val url: String, val headers: Map<String, String> = emptyMap())
+    data class Stream(
+        val url: String,
+        val headers: Map<String, String> = emptyMap(),
+        val format: StreamFormat? = null,
+        val durationSec: Int? = null,
+    )
 
     /** A whole copy on disk, and the playback URI it belongs to. */
     data class BufferedCopy(
@@ -115,6 +121,8 @@ object SmartTrackBuffer {
 
         var scope: CoroutineScope? = null
         var fetchPriority: (suspend (start: Long, length: Long) -> SmartBufferFetcher.RangeResult?)? = null
+        @Volatile
+        var profile: SmartBufferProtocol.BufferProfile = SmartBufferProtocol.BufferProfile()
 
         /** Verified seek-ahead ranges, bounded in count and bytes. */
         val segments = LinkedHashMap<Long, ByteArray>()
@@ -134,6 +142,7 @@ object SmartTrackBuffer {
     private const val MAX_RESOLVED_STREAMS = 128
     private const val MAX_PRIORITY_SEGMENTS = 4
     private const val MAX_PRIORITY_SEGMENT_BYTES = 8L * 1024 * 1024
+    private const val MIN_ADAPTIVE_PRIORITY_FETCH_BYTES = 128L * 1024
     private const val MIN_PRIORITY_FETCH_BYTES = 256L * 1024
     private const val MAX_PRIORITY_FETCH_BYTES = 2L * 1024 * 1024
 
@@ -221,7 +230,13 @@ object SmartTrackBuffer {
     /**
      * Records the URL the resolver really handed to the player for [playbackUri].
      */
-    fun recordResolvedStream(playbackUri: String, url: String, headers: Map<String, String>) {
+    fun recordResolvedStream(
+        playbackUri: String,
+        url: String,
+        headers: Map<String, String>,
+        format: StreamFormat? = null,
+        durationSec: Int? = null,
+    ) {
         if (playbackUri.isEmpty() || url.isEmpty()) return
         synchronized(lock) {
             while (resolvedStreams.size >= MAX_RESOLVED_STREAMS) {
@@ -233,7 +248,7 @@ object SmartTrackBuffer {
                     break
                 }
             }
-            resolvedStreams[playbackUri] = Stream(url, headers)
+            resolvedStreams[playbackUri] = Stream(url, headers, format, durationSec)
         }
     }
 
@@ -323,13 +338,30 @@ object SmartTrackBuffer {
 
     private fun currentAvailablePrefixLocked(record: TrackRecord): Long {
         if (record.complete) return record.totalBytes.coerceAtLeast(0)
-        val declared = record.availablePrefix.coerceAtLeast(0)
-        val actual = runCatching { record.file.length() }.getOrDefault(0L)
-        if (declared > actual) {
-            record.availablePrefix = actual
-            return actual
-        }
-        return declared
+        // availablePrefix is published only after the bytes are written and
+        // flushed, so the streaming read path does not need a stat per read.
+        // An open/probe still verifies the file against it, and a local read
+        // that unexpectedly reaches EOF clamps it.
+        return record.availablePrefix.coerceAtLeast(0)
+    }
+
+    /**
+     * How many upstream bytes may be played before checking whether this
+     * track's local buffer can take over.
+     */
+    internal fun handoverCheckBytesFor(playbackUri: String): Long = synchronized(lock) {
+        val record = recordsByUri[playbackUri]
+            ?: return@synchronized HandoverEngine.HANDOVER_CHECK_EVERY_BYTES
+        SmartBufferProtocol.handoverCheckBytes(
+            profile = record.profile,
+            default = HandoverEngine.HANDOVER_CHECK_EVERY_BYTES,
+        )
+    }
+
+    /** How many bytes a seek-ahead range should request for this track. */
+    internal fun seekAheadBytesFor(playbackUri: String, requested: Long): Long = synchronized(lock) {
+        val record = recordsByUri[playbackUri] ?: return@synchronized requested
+        SmartBufferProtocol.seekAheadBytesFor(record.profile, requested)
     }
 
     /** Whether a whole, still-authoritative copy of [mediaId] is on disk. */
@@ -367,6 +399,12 @@ object SmartTrackBuffer {
         val startedAt = System.nanoTime()
         val part = File(directory, "$token-$startedAt-$run.part")
         val hint = SmartBufferProtocol.contentLengthFromQuery(stream.url)
+        val profile = SmartBufferProtocol.profileFor(
+            format = stream.format,
+            durationSec = stream.durationSec,
+            totalBytes = hint,
+            url = stream.url,
+        )
         var record: TrackRecord? = null
         var readyCandidate: File? = null
 
@@ -393,6 +431,8 @@ object SmartTrackBuffer {
                 complete = false,
             )
             newRecord.files += part
+            newRecord.profile = profile
+            fetcher.profile = profile
             val priorityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             newRecord.scope = priorityScope
             newRecord.fetchPriority = { start, length ->
@@ -472,7 +512,9 @@ object SmartTrackBuffer {
                     }
                     val ready = withContext(Dispatchers.IO) {
                         coroutineContext.ensureActive()
-                        val candidate = prepareReady(part, directory, total)
+                        val codecHint = stream.format?.codec
+                            ?: SmartBufferProtocol.formatFromUrl(stream.url)?.codec
+                        val candidate = prepareReady(part, directory, total, codecHint)
                         synchronized(lock) {
                             newRecord.files += candidate
                             readyCandidate = candidate
@@ -651,18 +693,18 @@ object SmartTrackBuffer {
         }
     }
 
-    private fun prepareReady(part: File, directory: File, expectedTotal: Long): File {
+    private fun prepareReady(part: File, directory: File, expectedTotal: Long, codecHint: String? = null): File {
         val length = part.length()
         if (length != expectedTotal) {
             part.delete()
             throw IOException("incomplete copy: $length of $expectedTotal bytes")
         }
         val head = headOf(part)
-        if (!SmartBufferProtocol.looksLikeAudio(head)) {
+        if (!SmartBufferProtocol.looksLikeAudio(head, codecHint)) {
             part.delete()
             throw NotAudioException("served bytes are not a recognised audio container")
         }
-        val extension = SmartBufferProtocol.containerExtension(head) ?: "audio"
+        val extension = SmartBufferProtocol.containerExtension(head, codecHint) ?: "audio"
         val base = part.name.removeSuffix(".part")
         val ready = File(directory, "$base.$extension")
         runCatching { ready.delete() }
@@ -720,10 +762,18 @@ object SmartTrackBuffer {
         // Sequential frontier is already being fetched by the main job.
         if (position <= prefix) return
         if (findSegmentLocked(record, position) != null) return
-        val desired = if (length > 0) {
-            length.coerceIn(MIN_PRIORITY_FETCH_BYTES, MAX_PRIORITY_FETCH_BYTES)
+        val minFetchBytes = if (record.profile.seekAheadBytes > 0) {
+            MIN_ADAPTIVE_PRIORITY_FETCH_BYTES
         } else {
-            MAX_PRIORITY_FETCH_BYTES
+            // Unknown bitrate keeps the original 256 KiB floor so plain and
+            // unprofiled streams do not lose seek-ahead coverage.
+            MIN_PRIORITY_FETCH_BYTES
+        }
+        val desired = if (length > 0) {
+            length.coerceIn(minFetchBytes, MAX_PRIORITY_FETCH_BYTES)
+        } else {
+            SmartBufferProtocol.seekAheadBytesFor(record.profile, 0L)
+                .coerceIn(minFetchBytes, MAX_PRIORITY_FETCH_BYTES)
         }
         val span = if (total > 0) minOf(desired, total - position) else desired
         if (span <= 0) return
@@ -850,6 +900,12 @@ object SmartTrackBuffer {
                     if (want <= 0) return 0
                     reader.seek(position)
                     val read = reader.read(buffer, offset, want)
+                    if (read < 0 && !isComplete) {
+                        val actual = runCatching { record.file.length() }.getOrDefault(0L)
+                        synchronized(lock) {
+                            if (actual < record.availablePrefix) record.availablePrefix = actual
+                        }
+                    }
                     return when {
                         read > 0 -> read
                         isComplete && position >= prefixEnd -> -1
@@ -940,6 +996,8 @@ object SmartTrackBuffer {
             },
             acquirePlayback = { playbackUri -> acquirePlaybackBuffer(playbackUri) },
             onEvent = { message, mediaId -> TrackLog.d(TAG, message, about = mediaId) },
+            checkBytesFor = { playbackUri -> handoverCheckBytesFor(playbackUri) },
+            rangeRequestBytesFor = { playbackUri, requested -> seekAheadBytesFor(playbackUri, requested) },
             onLocalOpen = { payload, _, _ ->
                 openedSpec = payload
                 listeners.forEach { listener ->

@@ -55,6 +55,14 @@ internal open class SmartBufferFetcher(
     private val holdLimitMs: Long = DEFAULT_HOLD_LIMIT_MS,
 ) {
 
+    /**
+     * What the source knows about this stream's encoded rate. Attached by
+     * [SmartTrackBuffer.download] before fetching; a plan only, because the
+     * connection still decides the real window and throughput.
+     */
+    @Volatile
+    internal var profile: SmartBufferProtocol.BufferProfile = SmartBufferProtocol.BufferProfile()
+
     /** A verified, bounded slice fetched on demand for a seek ahead. */
     internal data class RangeResult(
         val start: Long,
@@ -84,7 +92,8 @@ internal open class SmartBufferFetcher(
         if (length > MAX_RANGE_FETCH_BYTES) {
             throw IOException("range length $length is too large for a seek fetch")
         }
-        val out = java.io.ByteArrayOutputStream(minOf(length, Int.MAX_VALUE.toLong()).toInt())
+        val out = ByteArray(minOf(length, Int.MAX_VALUE.toLong()).toInt())
+        var outFilled = 0
         var position = start
         var knownTotal = expectedTotal?.takeIf { it > 0 }
         val requestedEndExclusive = start + length
@@ -125,25 +134,27 @@ internal open class SmartBufferFetcher(
                         throw IOException("server stated total ${range.total}, expected $knownTotal")
                     }
                     val span = range.end - range.start + 1
+                    if (outFilled + span > out.size) {
+                        throw IOException("range response exceeded requested length at $position")
+                    }
                     val declared = declaredContentLength(response)
                     if (declared != null && declared > span) {
                         throw IOException("response body $declared longer than its range $span at $position")
                     }
-                    val part = ByteArray(span.toInt())
                     var filled = 0
                     bodyOf(response).use { body ->
-                        while (filled < part.size) {
+                        while (filled < span.toInt()) {
                             coroutineContext.ensureActive()
-                            val read = body.read(part, filled, part.size - filled)
+                            val read = body.read(out, outFilled + filled, span.toInt() - filled)
                             if (read == -1) break
                             if (read <= 0) continue
                             filled += read
                         }
                     }
-                    if (filled != part.size) {
-                        throw IOException("incomplete range at $position: $filled of ${part.size} bytes")
+                    if (filled != span.toInt()) {
+                        throw IOException("incomplete range at $position: $filled of $span bytes")
                     }
-                    out.write(part)
+                    outFilled += span.toInt()
                     position += span
                 }
         }
@@ -155,8 +166,8 @@ internal open class SmartBufferFetcher(
         if (position < effectiveEnd) {
             throw IOException("incomplete range at $start: stopped at $position of $effectiveEnd")
         }
-        val bytes = out.toByteArray()
-        if (bytes.isEmpty()) throw IOException("empty range at $start")
+        if (outFilled <= 0) throw IOException("empty range at $start")
+        val bytes = if (outFilled == out.size) out else out.copyOf(outFilled)
         RangeResult(start, bytes, knownTotal ?: (start + bytes.size))
     }
 
@@ -258,11 +269,24 @@ internal open class SmartBufferFetcher(
 
         var committed = destination.length()
         var scheduled = committed
-        val inFlight = ArrayDeque<Pair<Long, Deferred<ByteArray>>>()
+        val inFlight = ArrayDeque<InFlightChunk>()
+        var spare: ByteArray? = null
         var window = 1
         var bestRate = 0.0
         var lastAt = System.nanoTime()
         var emptyPasses = 0
+        val plan = profile
+        val effectiveChunk = SmartBufferProtocol.chunkBytesFor(
+            configuredChunkBytes = chunkBytes,
+            profile = plan,
+            remaining = total.coerceAtLeast(1L),
+            clientCap = PlayerClient.rangeBytesFor(url),
+        )
+        val maxParallel = SmartBufferProtocol.maxParallelRanges(
+            profile = plan,
+            chunkBytes = effectiveChunk,
+            hardMax = MAX_PARALLEL_RANGES,
+        )
         // While playback is starving the copy must yield to it, but never
         // forever: a stuck STATE_BUFFERING (or a position that never moves
         // past zero) must not leave the current track's copy permanently
@@ -271,64 +295,94 @@ internal open class SmartBufferFetcher(
         var holdStartedAt = 0L
         val holdLimitNanos = holdLimitMs.coerceAtLeast(0L) * 1_000_000L
 
-        while (committed < total) {
-            coroutineContext.ensureActive()
-            val holding = isHolding()
-            if (holding) {
-                val now = System.nanoTime()
-                if (holdStartedAt == 0L) holdStartedAt = now
-                if (now - holdStartedAt < holdLimitNanos) {
-                    delay(minOf(HOLD_POLL_MS, (holdLimitNanos - (now - holdStartedAt)) / 1_000_000L + 1L))
-                    lastAt = System.nanoTime()
-                    continue
+        if (committed < total) {
+            // One write handle per pass rather than one per range: the file is
+            // still flushed after every committed range so readers see exactly
+            // the contiguous prefix that is complete.
+            FileOutputStream(destination, true).use { sink ->
+                while (committed < total) {
+                    coroutineContext.ensureActive()
+                    val holding = isHolding()
+                    if (holding) {
+                        val now = System.nanoTime()
+                        if (holdStartedAt == 0L) holdStartedAt = now
+                        if (now - holdStartedAt < holdLimitNanos) {
+                            delay(minOf(HOLD_POLL_MS, (holdLimitNanos - (now - holdStartedAt)) / 1_000_000L + 1L))
+                            lastAt = System.nanoTime()
+                            continue
+                        }
+                    } else {
+                        holdStartedAt = 0L
+                    }
+                    // Playback is starving: hold every request that has not left yet.
+                    // The ones already in flight finish, then at most one new request
+                    // is let through each hold period so the copy still makes bounded
+                    // progress. This is the whole of "buffering must never cost the
+                    // listener their audio" while not parking the job indefinitely.
+                    val allowedWindow = if (holding) 1 else window
+                    while (inFlight.size < allowedWindow && scheduled < total) {
+                        val start = scheduled
+                        val length = rangeLength(url, start, total, plan)
+                        if (length > Int.MAX_VALUE) {
+                            throw IOException("range length $length cannot be buffered")
+                        }
+                        val size = length.toInt()
+                        val recycled = spare
+                        spare = null
+                        val buffer = recycled?.takeIf { it.size == size } ?: ByteArray(size)
+                        val slot = InFlightChunk(start, size, buffer)
+                        inFlight.addLast(slot)
+                        slot.result = async {
+                            fetchChunk(url, headers, start, length, total, onRefusal, buffer)
+                        }
+                        scheduled += length
+                    }
+
+                    val pending = inFlight.removeFirst()
+                    try {
+                        pending.result.await()
+                    } catch (e: Exception) {
+                        // Let the coroutine's children finish/cancel before surfacing.
+                        inFlight.forEach { runCatching { it.result.cancel() } }
+                        throw e
+                    }
+                    if (pending.start != committed) {
+                        throw IOException("${pending.start} arrived where $committed was expected")
+                    }
+                    if (destination.length() != committed) {
+                        throw IOException("file moved from $committed to ${destination.length()} before a commit")
+                    }
+                    val bytes = pending.buffer
+                    sink.write(bytes, 0, pending.size)
+                    sink.flush()
+                    committed += pending.size.toLong()
+                    spare = bytes
+                    emptyPasses = if (pending.size == 0) emptyPasses + 1 else 0
+                    if (emptyPasses >= MAX_EMPTY_PASSES) throw IOException("stalled at $committed")
+                    if (holdStartedAt != 0L) holdStartedAt = 0L
+
+                    val now = System.nanoTime()
+                    val rate = pending.size.toDouble() / (((now - lastAt) / 1_000_000L).coerceAtLeast(1))
+                    if (rate > bestRate) bestRate = rate
+                    window = SmartBufferProtocol.nextWindow(window, rate, bestRate, maxParallel)
+                    lastAt = now
+                    onProgress(committed, total)
                 }
-            } else {
-                holdStartedAt = 0L
             }
-            // Playback is starving: hold every request that has not left yet.
-            // The ones already in flight finish, then at most one new request
-            // is let through each hold period so the copy still makes bounded
-            // progress. This is the whole of "buffering must never cost the
-            // listener their audio" while not parking the job indefinitely.
-            val allowedWindow = if (holding) 1 else window
-            while (inFlight.size < allowedWindow && scheduled < total) {
-                val start = scheduled
-                val length = rangeLength(url, start, total)
-                inFlight.addLast(
-                    start to async {
-                        fetchChunk(url, headers, start, length, total, onRefusal)
-                    },
-                )
-                scheduled += length
-            }
-
-            val (start, chunk) = inFlight.removeFirst()
-            val bytes = try {
-                chunk.await()
-            } catch (e: Exception) {
-                // Let the coroutine's children finish/cancel before surfacing.
-                inFlight.forEach { runCatching { it.second.cancel() } }
-                throw e
-            }
-            if (start != committed) throw IOException("$start arrived where $committed was expected")
-            appendBytes(destination, committed, bytes)
-            committed += bytes.size
-            emptyPasses = if (bytes.isEmpty()) emptyPasses + 1 else 0
-            if (emptyPasses >= MAX_EMPTY_PASSES) throw IOException("stalled at $committed")
-            if (holdStartedAt != 0L) holdStartedAt = 0L
-
-            val now = System.nanoTime()
-            val rate = bytes.size.toDouble() / (((now - lastAt) / 1_000_000L).coerceAtLeast(1))
-            if (rate > bestRate) bestRate = rate
-            window = SmartBufferProtocol.nextWindow(window, rate, bestRate, MAX_PARALLEL_RANGES)
-            lastAt = now
-            onProgress(committed, total)
         }
         total
     }
 
+    private class InFlightChunk(
+        val start: Long,
+        val size: Int,
+        val buffer: ByteArray,
+    ) {
+        lateinit var result: Deferred<Unit>
+    }
+
     /**
-     * One range, read completely and held in memory.
+     * One range, read completely into [out] and held in memory.
      *
      * Kept whole so the writer can commit ranges in order: a range that is
      * written straight to the file would leave a hole whenever a later one
@@ -336,7 +390,7 @@ internal open class SmartBufferFetcher(
      * that is done".
      *
      * A server that answers with less than was asked for is asked again for
-     * the remainder, so the returned chunk is always its full length. Every
+     * the remainder, so the buffer is always filled to its full length. Every
      * response is checked against the same total and the requested range, so
      * a partial or mismatched answer can never be committed beyond its span.
      */
@@ -347,11 +401,11 @@ internal open class SmartBufferFetcher(
         length: Long,
         total: Long,
         onRefusal: (Int) -> Unit,
-    ): ByteArray = withContext(Dispatchers.IO) {
-        if (length <= 0 || length > Int.MAX_VALUE) {
+        out: ByteArray,
+    ) {
+        if (length <= 0 || length > Int.MAX_VALUE || out.size != length.toInt()) {
             throw IOException("range length $length cannot be buffered")
         }
-        val out = ByteArray(length.toInt())
         var filled = 0
         while (filled < length) {
             coroutineContext.ensureActive()
@@ -401,7 +455,6 @@ internal open class SmartBufferFetcher(
                     filled += read
                 }
         }
-        out
     }
 
     private suspend fun fetchWhole(
@@ -532,27 +585,21 @@ internal open class SmartBufferFetcher(
         return appended
     }
 
-    /** Appends a whole chunk at [position], which must be the end of the file. */
-    private fun appendBytes(destination: File, position: Long, bytes: ByteArray) {
-        if (bytes.isEmpty()) return
-        if (destination.length() != position) {
-            throw IOException("file moved from $position to ${destination.length()} before a commit")
-        }
-        FileOutputStream(destination, true).use { sink ->
-            sink.write(bytes)
-            sink.flush()
-        }
-    }
-
     private fun truncate(destination: File) {
         FileOutputStream(destination, false).close()
     }
 
-    private fun rangeLength(url: String, position: Long, total: Long): Long =
-        SmartBufferProtocol.nextChunk(
-            position,
-            total,
-            minOf(chunkBytes, PlayerClient.rangeBytesFor(url)),
+    private fun rangeLength(
+        url: String,
+        position: Long,
+        total: Long,
+        plan: SmartBufferProtocol.BufferProfile = profile,
+    ): Long =
+        SmartBufferProtocol.chunkBytesFor(
+            configuredChunkBytes = chunkBytes,
+            profile = plan,
+            remaining = (total - position).coerceAtLeast(1L),
+            clientCap = PlayerClient.rangeBytesFor(url),
         ).coerceAtLeast(1)
 
     private fun bodyOf(response: Response): InputStream =

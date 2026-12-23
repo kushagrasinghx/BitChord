@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.sources.StreamFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -96,12 +97,94 @@ class SmartBufferProtocolTest {
     }
 
     @Test
+    fun `a stream profile drives range size concurrency and handover checks`() {
+        val mp3 = SmartBufferProtocol.profileFor(
+            format = StreamFormat(codec = "mp3", kbps = 128),
+            durationSec = 180,
+            totalBytes = 2_880_000,
+            url = "https://cdn.example/audio",
+        )
+        assertEquals(16_000.0, mp3.bytesPerSecond!!, 0.01)
+        assertEquals(64_000L, mp3.chunkBytes)
+        assertEquals(128L * 1024, mp3.seekAheadBytes)
+        val lowChunk = SmartBufferProtocol.chunkBytesFor(2L * 1024 * 1024, mp3, Long.MAX_VALUE, Long.MAX_VALUE)
+        assertEquals(2L * 1024 * 1024, lowChunk)
+        assertEquals(2, SmartBufferProtocol.maxParallelRanges(mp3, lowChunk, hardMax = 4))
+        assertEquals(16L * 1024, SmartBufferProtocol.handoverCheckBytes(mp3, 256L * 1024))
+        assertEquals(128L * 1024, SmartBufferProtocol.seekAheadBytesFor(mp3, Long.MAX_VALUE))
+
+        val hires = SmartBufferProtocol.profileFor(
+            format = StreamFormat(codec = "flac", sampleRateHz = 192_000, bitDepth = 24),
+            durationSec = 12,
+            totalBytes = 15_000_000,
+            url = "https://cdn.example/hires",
+        )
+        assertEquals(4L * 1024 * 1024, hires.chunkBytes)
+        assertEquals(2L * 1024 * 1024, hires.seekAheadBytes)
+        assertEquals(
+            4L * 1024 * 1024,
+            SmartBufferProtocol.chunkBytesFor(2L * 1024 * 1024, hires, Long.MAX_VALUE, Long.MAX_VALUE),
+        )
+        assertEquals(
+            1L * 1024 * 1024,
+            SmartBufferProtocol.chunkBytesFor(2L * 1024 * 1024, hires, Long.MAX_VALUE, 1L * 1024 * 1024),
+        )
+        assertEquals(2, SmartBufferProtocol.maxParallelRanges(hires, hires.chunkBytes, hardMax = 4))
+        assertEquals(256L * 1024, SmartBufferProtocol.handoverCheckBytes(hires, 256L * 1024))
+
+        // Lossless metadata without an explicit bitrate uses an uncompressed
+        // stereo upper bound (not a file extension guess).
+        val cd = SmartBufferProtocol.profileFor(
+            format = StreamFormat(codec = "flac", sampleRateHz = 44_100, bitDepth = 16),
+            durationSec = null,
+            totalBytes = null,
+            url = "https://cdn.example/audio",
+        )
+        assertEquals(44_100.0 * 16 * 2 / 8, cd.bytesPerSecond!!, 0.01)
+        assertEquals(176_400L, SmartBufferProtocol.handoverCheckBytes(cd, 256L * 1024))
+    }
+
+    @Test
+    fun `url mime and bitrate supply a profile when no format was carried`() {
+        val format = SmartBufferProtocol.formatFromUrl(
+            "https://rr1.googlevideo.com/videoplayback?mime=audio%2Fflac&bitrate=1411200",
+        )
+        assertEquals("flac", format?.codec)
+        assertEquals(1411, format?.kbps)
+        val profile = SmartBufferProtocol.profileFor(
+            format = null,
+            durationSec = null,
+            totalBytes = null,
+            url = "https://rr1.googlevideo.com/videoplayback?mime=audio%2Fflac&bitrate=1411200",
+        )
+        assertEquals(1411 * 125.0, profile.bytesPerSecond!!, 0.01)
+        assertNull(SmartBufferProtocol.formatFromUrl("https://cdn.example/audio.flac"))
+    }
+
+    @Test
     fun `recognised containers are named and anything else is refused`() {
         assertEquals("flac", SmartBufferProtocol.containerExtension("fLaC\u0000\u0000".toBytes()))
         assertEquals("webm", SmartBufferProtocol.containerExtension(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 0, 0)))
         assertEquals("m4a", SmartBufferProtocol.containerExtension("\u0000\u0000\u0000 ftypM4A ".toBytes()))
         assertEquals("mp3", SmartBufferProtocol.containerExtension("ID3\u0004".toBytes()))
         assertEquals("wav", SmartBufferProtocol.containerExtension("RIFF\u0000\u0000\u0000\u0000WAVE".toBytes()))
+        assertEquals("dsf", SmartBufferProtocol.containerExtension("DSD ".toBytes()))
+        assertEquals("dff", SmartBufferProtocol.containerExtension("FRM8".toBytes()))
+        assertEquals("aac", SmartBufferProtocol.containerExtension("ID3\u0004".toBytes(), codecHint = "aac"))
+        // ADTS sync (layer bits zero) must not be labelled MP3.
+        assertEquals(
+            "aac",
+            SmartBufferProtocol.containerExtension(byteArrayOf(0xFF.toByte(), 0xF1.toByte(), 0, 0)),
+        )
+        // MPEG-2 ADTS (ID=1, layer=00).
+        assertEquals(
+            "aac",
+            SmartBufferProtocol.containerExtension(byteArrayOf(0xFF.toByte(), 0xF9.toByte(), 0, 0)),
+        )
+        assertEquals(
+            "mp3",
+            SmartBufferProtocol.containerExtension(byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0, 0)),
+        )
 
         assertNull(SmartBufferProtocol.containerExtension("HTTP/1.1 200 OK".toBytes()))
         assertNull(SmartBufferProtocol.containerExtension("{\"error\":\"nope\"}".toBytes()))

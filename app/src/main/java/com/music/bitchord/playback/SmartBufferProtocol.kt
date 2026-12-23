@@ -1,17 +1,37 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.sources.StreamFormat
+import kotlin.math.ceil
+
 /**
  * The parts of Smart Track Buffering that are decisions rather than IO.
  *
  * Kept apart from [SmartTrackBuffer] so they can be tested on the plain JVM:
  * what a byte count means, whether a range response can be appended to what is
- * already on disk, and what the first bytes of a response actually are. None of
- * this needs Android, a player or a network.
+ * already on disk, what the first bytes of a response actually are, and how
+ * large a range/concurrency window should be for a given bitrate. None of this
+ * needs Android, a player or a network.
  */
 internal object SmartBufferProtocol {
 
     /** One `Content-Range: bytes start-end/total` header, parsed. */
     data class ContentRange(val start: Long, val end: Long, val total: Long)
+
+    /**
+     * What is known about the bitrate of the stream being buffered.
+     *
+     * [bytesPerSecond] is the expected encoded rate. Zero/null means the
+     * provider stated nothing usable and the fetcher keeps its configured
+     * defaults. It is a plan, not a verdict: the fetcher still measures real
+     * throughput and adapts its window to what actually arrives.
+     */
+    data class BufferProfile(
+        val bytesPerSecond: Double? = null,
+        /** Preferred steady-state range size, zero when bitrate is unknown. */
+        val chunkBytes: Long = 0L,
+        /** Preferred seek-ahead range size, zero when bitrate is unknown. */
+        val seekAheadBytes: Long = 0L,
+    )
 
     /**
      * The whole track's size, taken from googlevideo's `clen` parameter.
@@ -75,6 +95,163 @@ internal object SmartBufferProtocol {
     }
 
     /**
+     * A stream-specific buffer plan from whatever metadata is authoritative.
+     *
+     * Bitrate is taken from what the source declared, what the whole track's
+     * byte count and duration imply, the uncompressed sample rate and bit depth
+     * for lossless codecs (a safe upper bound), or the URL's own `bitrate`
+     * parameter — in that order. Nothing is guessed from a file extension.
+     */
+    fun profileFor(
+        format: StreamFormat?,
+        durationSec: Int?,
+        totalBytes: Long?,
+        url: String,
+    ): BufferProfile {
+        val stated = format ?: formatFromUrl(url)
+        val explicitKbps = stated?.kbps?.takeIf { it > 0 && !stated.kbpsInferred }
+        val inferredKbps = stated?.kbps?.takeIf { it > 0 }
+        val perSecond = explicitKbps?.let { it * 125.0 }
+            ?: if (totalBytes != null && totalBytes > 0 && durationSec != null && durationSec > 0) {
+                totalBytes.toDouble() / durationSec
+            } else {
+                null
+            }
+            ?: losslessBytesPerSecond(stated)
+            ?: inferredKbps?.let { it * 125.0 }
+            ?: bitrateFromUrl(url)?.let { it * 125.0 }
+        if (perSecond == null || perSecond <= 0.0) return BufferProfile()
+        // Aim for enough audio in one range to amortise request overhead while
+        // still keeping the in-memory pipeline bounded. At low bitrates the
+        // configured default already covers far more than this; at hi-res it
+        // grows to a few seconds of audio and cuts request count substantially.
+        val chunk = ceil(perSecond * TARGET_CHUNK_SECONDS)
+            .toLong()
+            .coerceAtMost(MAX_ADAPTIVE_CHUNK_BYTES)
+        val seek = ceil(perSecond * TARGET_SEEK_SECONDS)
+            .toLong()
+            .coerceIn(MIN_ADAPTIVE_SEEK_BYTES, MAX_ADAPTIVE_SEEK_BYTES)
+        return BufferProfile(perSecond, chunk, seek)
+    }
+
+    /**
+     * A [StreamFormat] taken from URL query parameters, for providers without
+     * out-of-band metadata.
+     *
+     * `mime` is a media type rather than an extension, and googlevideo's
+     * `bitrate` is bits per second. Only values actually present are filled in.
+     */
+    fun formatFromUrl(url: String): StreamFormat? {
+        val query = url.substringAfter('?', "").substringBefore('#')
+        if (query.isEmpty()) return null
+        var mime: String? = null
+        for (pair in query.split('&')) {
+            if (pair.substringBefore('=') != "mime") continue
+            mime = pair.substringAfter('=', "").replace("%2F", "/", ignoreCase = true)
+            break
+        }
+        val codec = mime?.substringAfterLast('/')?.substringBefore(';')?.trim()
+            ?.lowercase()?.let { subtype ->
+                when (subtype) {
+                    "x-flac" -> "flac"
+                    "mpeg", "mp3" -> "mp3"
+                    "mp4", "aac", "x-aac" -> "aac"
+                    "x-wav", "vnd.wave" -> "wav"
+                    "x-dsf" -> "dsf"
+                    "x-dff" -> "dff"
+                    else -> subtype.takeIf { it.isNotEmpty() }
+                }
+            }
+        val kbps = bitrateFromUrl(url)
+        if (codec == null && kbps == null) return null
+        return StreamFormat(codec = codec, kbps = kbps)
+    }
+
+    /**
+     * The range size to ask for next, combining the caller's configured size,
+     * the stream's profile, the client's range cap and what is left.
+     */
+    fun chunkBytesFor(
+        configuredChunkBytes: Long,
+        profile: BufferProfile,
+        remaining: Long,
+        clientCap: Long,
+    ): Long {
+        val configured = configuredChunkBytes.coerceAtLeast(1L)
+        val desired = maxOf(configured, profile.chunkBytes)
+        return minOf(desired, MAX_SEQUENTIAL_CHUNK_BYTES, remaining, clientCap)
+            .coerceAtLeast(1L)
+    }
+
+    /**
+     * How many bytes to pre-fetch for a seek ahead at this stream's bitrate.
+     *
+     * Bounded in both directions: a lossy stream never asks for a token range
+     * that would need many round trips, and hi-res lossless never asks for so
+     * much that seek-ahead memory grows without bound.
+     */
+    fun seekAheadBytesFor(profile: BufferProfile, requested: Long): Long {
+        val base = requested
+            .takeIf { it in 1..DEFAULT_SEEK_AHEAD_BYTES }
+            ?: DEFAULT_SEEK_AHEAD_BYTES
+        val desired = if (profile.seekAheadBytes > 0) {
+            profile.seekAheadBytes
+        } else {
+            base
+        }
+        return desired.coerceIn(MIN_ADAPTIVE_SEEK_BYTES, MAX_ADAPTIVE_SEEK_BYTES)
+    }
+
+    /**
+     * How many upstream bytes may be played before checking whether the local
+     * buffer can take over. At low bitrates a fixed 256 KiB was many seconds of
+     * extra network; one second of encoded audio keeps latency small without
+     * adding a lock or file-open probe to every read.
+     */
+    fun handoverCheckBytes(
+        profile: BufferProfile,
+        default: Long,
+    ): Long {
+        val perSecond = profile.bytesPerSecond?.takeIf { it > 0.0 }
+            ?: return default
+        return ceil(perSecond * TARGET_HANDOVER_CHECK_SECONDS)
+            .toLong()
+            .coerceIn(MIN_HANDOVER_CHECK_BYTES, default)
+    }
+
+    /** A bitrate stated in the URL's query string, in kbps. */
+    fun bitrateFromUrl(url: String): Int? {
+        val query = url.substringAfter('?', "").substringBefore('#')
+        if (query.isEmpty()) return null
+        for (pair in query.split('&')) {
+            val name = pair.substringBefore('=')
+            val value = pair.substringAfter('=', "").toLongOrNull()?.takeIf { it > 0 } ?: continue
+            when (name) {
+                // googlevideo's `bitrate` is bits per second.
+                "bitrate" -> return ((value + 500) / 1000).coerceAtLeast(1).toInt()
+                "kbps" -> return value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }
+        }
+        return null
+    }
+
+    private fun losslessBytesPerSecond(format: StreamFormat?): Double? {
+        if (format == null) return null
+        val codec = format.codec?.lowercase()
+        val lossless = format.isLossless == true ||
+            codec in setOf("wav", "aiff", "dsf", "dff")
+        if (!lossless) return null
+        val rate = format.sampleRateHz?.takeIf { it > 0 } ?: return null
+        val depth = format.bitDepth?.takeIf { it > 0 } ?: when (codec) {
+            "dsf", "dff" -> 1
+            else -> 16
+        }
+        // Music is stereo; an upper bound is the right direction for sizing
+        // the pipeline, because underestimating a lossless stream starves it.
+        return rate.toDouble() * depth * 2.0 / 8.0
+    }
+
+    /**
      * How many range requests may be in flight at once, given this pass's
      * throughput and the best one seen so far.
      *
@@ -97,6 +274,28 @@ internal object SmartBufferProtocol {
             bytesPerMs < best * 0.4 -> 1
             else -> current
         }
+    }
+
+    /**
+     * How many requests may be in flight at once for a stream at [profile]'s
+     * bitrate with ranges of [chunkBytes].
+     *
+     * The ceiling is a memory bound first (ranges are held until committed in
+     * order) and a concurrency bound second. Lower-bitrate streams are already
+     * far ahead with fewer connections; hi-res streams get the full window.
+     */
+    fun maxParallelRanges(
+        profile: BufferProfile,
+        chunkBytes: Long,
+        hardMax: Int,
+    ): Int {
+        if (hardMax <= 1) return 1
+        val bitsPerSecond = profile.bytesPerSecond?.let { it * 8.0 } ?: 0.0
+        // Below ~512kbps a single connection is already multiple times the
+        // stream rate; allow two for round-trip overlap but no more.
+        val byBitrate = if (bitsPerSecond in 1.0..512_000.0) 2 else hardMax
+        val byMemory = if (chunkBytes <= 0) hardMax else (MAX_INFLIGHT_BYTES / chunkBytes).toInt()
+        return byMemory.coerceIn(1, minOf(hardMax, byBitrate))
     }
 
     /**
@@ -124,10 +323,11 @@ internal object SmartBufferProtocol {
      * refuse to call a file "fully buffered" when what landed on disk is not
      * audio at all.
      */
-    fun looksLikeAudio(head: ByteArray): Boolean = containerExtension(head) != null
+    fun looksLikeAudio(head: ByteArray, codecHint: String? = null): Boolean =
+        containerExtension(head, codecHint) != null
 
     /** A file extension for [head], or null when the container is not recognised. */
-    fun containerExtension(head: ByteArray): String? {
+    fun containerExtension(head: ByteArray, codecHint: String? = null): String? {
         if (head.size < 4) return null
         fun ascii(from: Int, to: Int): String? {
             if (to > head.size) return null
@@ -137,15 +337,45 @@ internal object SmartBufferProtocol {
             ascii(0, 4) == "fLaC" -> "flac"
             ascii(0, 4) == "OggS" -> "ogg"
             ascii(0, 4) == "RIFF" && ascii(8, 12) == "WAVE" -> "wav"
-            ascii(0, 3) == "ID3" -> "mp3"
+            // DSD: the two containers DsdExtractor plays. The extractor
+            // sniffs these bytes itself, but a saved copy still needs the
+            // right extension because the file is later opened by path.
+            ascii(0, 4) == "DSD " -> "dsf"
+            ascii(0, 4) == "FRM8" -> "dff"
+            ascii(0, 3) == "ID3" -> {
+                // An ID3 tag commonly precedes either MP3 or ADTS AAC. Only
+                // the source's own codec word breaks that tie without scanning
+                // a tag that can be megabytes long.
+                if (codecHint.equals("aac", ignoreCase = true) ||
+                    codecHint.equals("adts", ignoreCase = true)
+                ) "aac" else "mp3"
+            }
             // WebM/Matroska: EBML magic.
             head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() &&
                 head[2] == 0xDF.toByte() && head[3] == 0xA3.toByte() -> "webm"
             // ISO base media: a four-byte box size followed by "ftyp".
             ascii(4, 8) == "ftyp" -> "m4a"
-            // MPEG audio / ADTS frame sync: eleven set bits.
-            head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE0) == 0xE0 -> "mp3"
+            // ADTS and MPEG audio share the sync prefix but differ in the
+            // layer bits; naming both `.mp3` leaves an AAC stream with the
+            // wrong container hint for extractor selection.
+            head[0] == 0xFF.toByte() && (head[1].toInt() and 0xE0) == 0xE0 -> {
+                val second = head[1].toInt() and 0xFF
+                // ADTS always carries layer 00; MPEG audio layers are 01-11.
+                if (second and 0x06 == 0) "aac" else "mp3"
+            }
             else -> null
         }
     }
+
+    private const val TARGET_CHUNK_SECONDS = 4.0
+    private const val TARGET_SEEK_SECONDS = 4.0
+    private const val TARGET_HANDOVER_CHECK_SECONDS = 1.0
+    private const val MIN_ADAPTIVE_SEEK_BYTES = 128L * 1024
+    private const val MAX_ADAPTIVE_SEEK_BYTES = 2L * 1024 * 1024
+    private const val DEFAULT_SEEK_AHEAD_BYTES = 2L * 1024 * 1024
+    private const val MIN_HANDOVER_CHECK_BYTES = 16L * 1024
+    private const val MAX_SEQUENTIAL_CHUNK_BYTES = 4L * 1024 * 1024
+    private const val MAX_ADAPTIVE_CHUNK_BYTES = MAX_SEQUENTIAL_CHUNK_BYTES
+    /** Ranges held in memory until committed, kept comparable to the old 4×1–2 MiB ceiling. */
+    private const val MAX_INFLIGHT_BYTES = 8L * 1024 * 1024
 }

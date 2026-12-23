@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.sources.StreamFormat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -253,6 +254,63 @@ class SmartTrackBufferSeekTest {
     }
 
     @Test
+    fun `a low bitrate stream hands over after one second of audio instead of 256 KiB`() = runBlocking {
+        val bytes = makePayload(600_000)
+        val prefix = 100_000
+        val seekOffset = 300_000L
+        val mediaId = "seek-ahead-low-bitrate"
+        val playbackUri = "bitchord://watch?v=$mediaId"
+        val url = "https://seek.example/low?clen=${bytes.size}"
+        val format = StreamFormat(codec = "mp3", kbps = 128)
+        SmartTrackBuffer.recordResolvedStream(playbackUri, url, emptyMap(), format, durationSec = 30)
+        val paused = PausedPrefixFetcher(bytes, prefix)
+        val job = launch(Dispatchers.Default) {
+            SmartTrackBuffer.download(
+                mediaId = mediaId,
+                playbackUri = playbackUri,
+                stream = SmartTrackBuffer.Stream(url, format = format, durationSec = 30),
+                fetcher = paused,
+                retryDelayMs = 1L,
+            )
+        }
+        paused.started.await()
+
+        val tracker = Tracker().apply { networkAvailable = true }
+        val engine = engine(
+            tracker = tracker,
+            checkBytesFor = { uri -> SmartTrackBuffer.handoverCheckBytesFor(uri) },
+            rangeRequestBytesFor = { uri, requested -> SmartTrackBuffer.seekAheadBytesFor(uri, requested) },
+        )
+        try {
+            engine.open(HandoverRequest(playbackUri, seekOffset, -1L, FakePayload(bytes, tracker)))
+            val (rangeStart, rangeLength) = withTimeout(5_000) { paused.rangeStarted.await() }
+            assertEquals(seekOffset, rangeStart)
+            assertEquals("a 128kbps seek-ahead range is four seconds", 128L * 1024, rangeLength)
+
+            paused.rangeAllow.complete(Unit)
+            awaitAvailableFrom(playbackUri, seekOffset)
+
+            val out = engine.readToEnd()
+            assertArrayEquals(bytes.copyOfRange(seekOffset.toInt(), bytes.size), out)
+            assertEquals(
+                "one second of 128kbps audio is 16 KiB upstream before handover",
+                16L * 1024,
+                tracker.upstreamBytesAtFirstLocal,
+            )
+            assertEquals(seekOffset + 16L * 1024, tracker.localOpenPositions.first())
+            // The first handover happened after one second of audio; later
+            // reopens can occur at the edges of the paused seek-ahead ranges
+            // while the sequential copy is still held by the test.
+            assertTrue(tracker.localOpened >= 1)
+        } finally {
+            engine.close()
+            job.cancel()
+            job.join()
+        }
+        assertTrue(directory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
     fun `seeking during handover closes the old source and starts from the new offset`() = runBlocking {
         val bytes = makePayload(200_000)
         server.dispatcher = wholeBody(bytes)
@@ -366,7 +424,11 @@ class SmartTrackBufferSeekTest {
         }
     }
 
-    private fun engine(tracker: Tracker): HandoverEngine<FakePayload> =
+    private fun engine(
+        tracker: Tracker,
+        checkBytesFor: (String) -> Long = { HandoverEngine.HANDOVER_CHECK_EVERY_BYTES },
+        rangeRequestBytesFor: (String, Long) -> Long = { _, requested -> requested },
+    ): HandoverEngine<FakePayload> =
         HandoverEngine(
             createUpstream = { payload ->
                 tracker.upstreamCreated++
@@ -381,6 +443,9 @@ class SmartTrackBufferSeekTest {
                 }
             },
             onLocalOpen = { _, position, length ->
+                if (tracker.upstreamBytesAtFirstLocal < 0) {
+                    tracker.upstreamBytesAtFirstLocal = tracker.upstreamBytes
+                }
                 tracker.localOpened++
                 tracker.localOpenPositions += position
                 tracker.localOpenLengths += length
@@ -391,6 +456,8 @@ class SmartTrackBufferSeekTest {
             onLocalClose = {
                 tracker.localClosed++
             },
+            checkBytesFor = checkBytesFor,
+            rangeRequestBytesFor = rangeRequestBytesFor,
         )
 
     private fun HandoverEngine<FakePayload>.readToEnd(): ByteArray {
@@ -431,6 +498,7 @@ class SmartTrackBufferSeekTest {
         var upstreamOpened = 0
         var upstreamClosed = 0
         var upstreamBytes = 0L
+        var upstreamBytesAtFirstLocal = -1L
         val upstreamOpenPositions = mutableListOf<Long>()
         var localCreated = 0
         var localOpened = 0

@@ -87,6 +87,18 @@ internal class HandoverEngine<T>(
     private val onLocalOpen: (T, Long, Long) -> Unit = { _, _, _ -> },
     private val onLocalRead: (T, Int) -> Unit = { _, _ -> },
     private val onLocalClose: (T) -> Unit = {},
+    /**
+     * How many upstream bytes to play before checking whether local bytes can
+     * take over. A provider returns the fixed default when the stream has no
+     * known bitrate.
+     */
+    private val checkBytesFor: (String) -> Long = { HANDOVER_CHECK_EVERY_BYTES },
+    /**
+     * The seek-ahead range length to request for a playback URI. The provider
+     * may shape it from the stream's bitrate; the default leaves the request
+     * unchanged.
+     */
+    private val rangeRequestBytesFor: (String, Long) -> Long = { _, requested -> requested },
 ) {
 
     /** The active upstream source, or null while bytes are being served locally. */
@@ -103,6 +115,7 @@ internal class HandoverEngine<T>(
     private var position = 0L
     private var bytesRead = 0L
     private var nextHandoverAt = 0L
+    private var checkEveryBytes = HANDOVER_CHECK_EVERY_BYTES
 
     fun open(req: HandoverRequest<T>): Long {
         closeActive()
@@ -124,12 +137,15 @@ internal class HandoverEngine<T>(
         // The requested byte is not buffered yet. This is a seek ahead: ask the
         // copy job for that range while opening upstream at exactly the same
         // offset so playback does not have to wait for it.
-        if (buffer != null) requestMissingRange(buffer, position, req.length)
+        if (buffer != null) requestMissingRange(buffer, position, req.length, req.playbackUri)
 
         try {
             val upstream = createUpstream(req.payload)
             activeChannel = upstream
-            nextHandoverAt = bytesRead + HANDOVER_CHECK_EVERY_BYTES
+            checkEveryBytes = checkBytesFor(req.playbackUri)
+                .coerceAtLeast(1L)
+                .coerceAtMost(HANDOVER_CHECK_EVERY_BYTES)
+            nextHandoverAt = bytesRead + checkEveryBytes
             return upstream.open(req.payload, req.position, req.length)
         } catch (e: Throwable) {
             // A range fetch can complete between the check and the failed open.
@@ -175,7 +191,7 @@ internal class HandoverEngine<T>(
                 // Gap inside the buffered view (prefix/range boundary). Ask for
                 // the range at the exact gap offset, then continue online from
                 // the same byte if the fetch is not instantly available.
-                requestMissingRange(bufferView, position, remaining)
+                requestMissingRange(bufferView, position, remaining, req.playbackUri)
                 if (canServe(bufferView, position)) continue
                 deactivateLocal(req.payload)
                 val upstream = try {
@@ -188,7 +204,10 @@ internal class HandoverEngine<T>(
                     throw IOException("no buffered bytes at $position and upstream open failed", e)
                 }
                 activeChannel = upstream
-                nextHandoverAt = bytesRead + HANDOVER_CHECK_EVERY_BYTES
+                checkEveryBytes = checkBytesFor(req.playbackUri)
+                    .coerceAtLeast(1L)
+                    .coerceAtMost(HANDOVER_CHECK_EVERY_BYTES)
+                nextHandoverAt = bytesRead + checkEveryBytes
                 continue
             }
 
@@ -205,7 +224,7 @@ internal class HandoverEngine<T>(
                     activateLocal(req, position, bound - position)
                     continue
                 }
-                if (localNow != null) requestMissingRange(localNow, position, remaining)
+                if (localNow != null) requestMissingRange(localNow, position, remaining, req.playbackUri)
                 activeChannel = try {
                     openUpstream(req, position)
                 } catch (e: Throwable) {
@@ -215,7 +234,10 @@ internal class HandoverEngine<T>(
                     }
                     throw e
                 }
-                nextHandoverAt = bytesRead + HANDOVER_CHECK_EVERY_BYTES
+                checkEveryBytes = checkBytesFor(req.playbackUri)
+                    .coerceAtLeast(1L)
+                    .coerceAtMost(HANDOVER_CHECK_EVERY_BYTES)
+                nextHandoverAt = bytesRead + checkEveryBytes
             }
 
             if (bytesRead >= nextHandoverAt) {
@@ -238,7 +260,10 @@ internal class HandoverEngine<T>(
                     )
                     continue
                 }
-                nextHandoverAt = bytesRead + HANDOVER_CHECK_EVERY_BYTES
+                checkEveryBytes = checkBytesFor(req.playbackUri)
+                    .coerceAtLeast(1L)
+                    .coerceAtMost(HANDOVER_CHECK_EVERY_BYTES)
+                nextHandoverAt = bytesRead + checkEveryBytes
             }
 
             val upstream = activeChannel ?: continue
@@ -334,14 +359,20 @@ internal class HandoverEngine<T>(
         return -1L
     }
 
-    private fun requestMissingRange(view: BufferedPlayback, at: Long, length: Long) {
+    private fun requestMissingRange(
+        view: BufferedPlayback,
+        at: Long,
+        length: Long,
+        playbackUri: String,
+    ) {
         if (view.complete) return
         val prefix = view.availablePrefix
         // At the sequential frontier the copy job is already fetching this
         // byte; only a position beyond that frontier is a seek-ahead range.
         if (at <= prefix) return
         if (view.availableFrom(at) > 0) return
-        view.requestRange(at, if (length > 0) length else DEFAULT_RANGE_REQUEST_BYTES)
+        val requested = rangeRequestBytesFor(playbackUri, if (length > 0) length else 0L)
+        view.requestRange(at, requested)
     }
 
     private fun activateLocal(req: HandoverRequest<T>, at: Long, length: Long) {
@@ -387,6 +418,5 @@ internal class HandoverEngine<T>(
     companion object {
         const val HANDOVER_CHECK_EVERY_BYTES = 256L * 1024
         private const val MAX_READ_TRANSITIONS = 16
-        private const val DEFAULT_RANGE_REQUEST_BYTES = 2L * 1024 * 1024
     }
 }

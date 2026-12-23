@@ -334,6 +334,23 @@ class DownloadSessionTest {
     }
 
     @Test
+    fun `reordered YouTube playlist projects the same order onto just its downloaded tracks`() {
+        val downloaded = listOf(onDisk("a"), onDisk("b"), onDisk("c"))
+        Downloads.rememberCollection(DownloadTarget(id = "VLPL1", title = "Original", playlist = true), downloaded)
+        Downloads.rememberCollection(DownloadTarget(id = "PL2", title = "Other", playlist = true), downloaded)
+        val disk = onDiskMap("a", "b", "c")
+        val savedFiles = Downloads.saved.value
+
+        Downloads.observePlaylistSongs("PL1", listOf(song("c"), song("not-downloaded"), song("b"), song("a")))
+
+        val expected = mapOf("VLPL1" to listOf("c", "b", "a"), "PL2" to listOf("a", "b", "c"))
+        assertEquals(expected, Downloads.savedReleases(disk).associate { it.id to it.videoIds })
+        assertEquals(expected, Downloads.collectionsAmong(downloaded).associate { it.id to it.songs.map(Song::videoId) })
+        assertEquals(listOf("a", "b", "c"), Downloads.collections.value.getValue("VLPL1").videoIds)
+        assertEquals(savedFiles, Downloads.saved.value)
+    }
+
+    @Test
     fun `observing a playlist does not create a download or change an album`() {
         Downloads.rememberCollection(DownloadTarget(id = "MPREb1", title = "Motion"), listOf(onDisk("a")))
         Downloads.observePlaylistSongs("MPREb1", listOf(song("b")))

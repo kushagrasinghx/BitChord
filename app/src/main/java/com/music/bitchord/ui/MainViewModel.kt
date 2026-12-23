@@ -1497,6 +1497,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (Boolean) -> Unit = {},
     ) {
         if (!requireSignIn()) return onResult(false)
+        val listener = listenerKey()
         viewModelScope.launch {
             YtMusicRepository.reorderPlaylist(
                 playlist.playlistId,
@@ -1505,6 +1506,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ).fold(
                 onSuccess = {
                     libraryStale = true
+                    if (listener != null && listener == listenerKey()) {
+                        // Use the acknowledged order rather than fetching a potentially stale page.
+                        Downloads.observePlaylistSongs(playlist.browseId, reordered)
+                    }
                     _detailStack.value = _detailStack.value.map { page ->
                         if (page.browseId != playlist.browseId || page.songs !is UiState.Success) {
                             page

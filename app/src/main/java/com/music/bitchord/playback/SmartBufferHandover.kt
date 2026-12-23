@@ -345,13 +345,20 @@ internal class HandoverEngine<T>(
     private fun localOpenLength(req: HandoverRequest<T>, view: BufferedPlayback, at: Long): Long {
         val total = view.totalBytes
         if (total > 0 && at >= total) return 0
+        // Whenever the track's total is known, report the real remaining
+        // length even if the file is still filling. Media3 hands this to the
+        // extractor, and several extractors (MP3, ADTS AAC) fall back to an
+        // *unseekable* seek map when the length is unknown — so answering
+        // C.LENGTH_UNSET for a partial copy silently broke seeking after the
+        // first handover. Gaps are still the data source's job: it fetches
+        // them upstream, exactly as an HTTP source would.
+        if (total > 0) {
+            val remaining = (total - at).coerceAtLeast(0)
+            return if (req.length >= 0) minOf(req.length, remaining) else remaining
+        }
         if (view.complete) {
-            val remaining = if (total > 0) (total - at).coerceAtLeast(0) else -1L
-            return when {
-                req.length >= 0 && remaining >= 0 -> minOf(req.length, remaining)
-                req.length >= 0 -> req.length
-                else -> remaining
-            }
+            // No total was ever stated, so only the end of the copy is known.
+            return if (req.length >= 0) req.length else -1L
         }
         // The eventual track end is still unknown; only advertise a bounded
         // length when the contiguous local bytes can actually satisfy it.

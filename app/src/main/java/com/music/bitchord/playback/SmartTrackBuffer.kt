@@ -133,8 +133,10 @@ object SmartTrackBuffer {
     }
 
     private const val DIR_NAME = "smart_buffer"
-    private const val MAX_ATTEMPTS = 3
     private const val RETRY_DELAY_MS = 2_000L
+    private const val MAX_RETRY_DELAY_MS = 60_000L
+    private const val RETRY_WINDOW_MS = 15 * 60_000L
+    private const val EMPTY_COPY_ATTEMPTS = 3
     private const val MIN_HEADROOM_BYTES = 32L * 1024 * 1024
     internal const val MAX_TRACK_BYTES = 512L * 1024 * 1024
     private const val HEAD_BYTES = 64
@@ -224,7 +226,11 @@ object SmartTrackBuffer {
     fun holdsBandwidthForCurrentTrack(): Boolean {
         if (!isEnabled()) return false
         val state = _status.value.state
-        return state == State.BUFFERING || state == State.PARTIALLY_BUFFERED
+        if (state != State.BUFFERING && state != State.PARTIALLY_BUFFERED) return false
+        // A partial copy whose job has stopped (a dead connection, a refusal)
+        // still serves playback, but it is no longer spending bandwidth and
+        // must stop making read-ahead of the next track wait.
+        return synchronized(lock) { recordsByUri.values.any { it.scope != null } }
     }
 
     /**
@@ -386,6 +392,14 @@ object SmartTrackBuffer {
         stream: Stream,
         fetcher: SmartBufferFetcher = SmartBufferFetcher(Http.client),
         retryDelayMs: Long = RETRY_DELAY_MS,
+        /**
+         * How long a copy that keeps failing is retried in place. The job is
+         * per-track and cancelled when the queue moves on, so this is a share
+         * of one track's lifetime: long enough for a dropped connection to
+         * come back, short enough that a dead URL stops asking. Whatever was
+         * downloaded before the failures stays usable for playback either way.
+         */
+        retryWindowMs: Long = RETRY_WINDOW_MS,
     ): File? {
         coroutineContext.ensureActive()
         val directory = root ?: return null
@@ -468,19 +482,30 @@ object SmartTrackBuffer {
 
             publishIfCurrent(run, Status(mediaId, State.BUFFERING, 0, hint ?: 0))
             var lastWritten = 0L
+            var lastProgressAt = startedAt
+            var refusedCode: Int? = null
+            fun onRefusal(code: Int) {
+                refusedCode = code
+                com.music.bitchord.data.innertube.StreamResolver.onPlaybackRefused(stream.url, code)
+            }
 
-            repeat(MAX_ATTEMPTS) { attempt ->
-                if (attempt > 0) delay(retryDelayMs * attempt)
+            var attempt = 0
+            while (true) {
+                if (attempt > 0) {
+                    val backoff = minOf(
+                        retryDelayMs * (1L shl minOf(attempt - 1, 5)),
+                        MAX_RETRY_DELAY_MS,
+                    )
+                    if (backoff > 0) delay(backoff)
+                }
                 try {
+                    refusedCode = null
                     val total = fetcher.fetch(
                         url = stream.url,
                         headers = stream.headers,
                         destination = part,
                         totalHint = hint,
-                        onRefusal = { code ->
-                            com.music.bitchord.data.innertube.StreamResolver
-                                .onPlaybackRefused(stream.url, code)
-                        },
+                        onRefusal = ::onRefusal,
                         onProgress = { written, declaredTotal ->
                             if (written > MAX_TRACK_BYTES) {
                                 throw IOException("track is over the buffer's ceiling")
@@ -488,6 +513,7 @@ object SmartTrackBuffer {
                             if (directory.usableSpace < MIN_HEADROOM_BYTES) {
                                 throw IOException("temporary storage is nearly full")
                             }
+                            if (written > lastWritten) lastProgressAt = System.nanoTime()
                             lastWritten = maxOf(lastWritten, written)
                             val total = declaredTotal.takeIf { it > 0 } ?: hint ?: 0
                             val progressState = SmartBufferProtocol.stateOf(written, total).let {
@@ -564,14 +590,43 @@ object SmartTrackBuffer {
                 } catch (e: NotAudioException) {
                     return failed(mediaId, run, newRecord, part, e.message ?: "not audio")
                 } catch (e: Exception) {
+                    attempt++
                     TrackLog.w(
                         TAG,
-                        "buffer attempt ${attempt + 1} for $mediaId failed: ${e.message}",
+                        "buffer attempt $attempt for $mediaId failed: ${e.message}",
                         about = mediaId,
                     )
+                    // A refusal is the server saying this URL will not serve
+                    // these bytes; retrying the same URL cannot change that.
+                    // A network failure is different: the bytes on disk are
+                    // still good and the next attempt resumes from them, so a
+                    // copy with a prefix keeps trying in place until its
+                    // window runs out instead of throwing that prefix away.
+                    // A copy with nothing in it has nothing to protect and
+                    // keeps the old, short attempt budget.
+                    val permanent = refusedCode != null
+                    val hasPrefix = part.length() > 0
+                    val expired = if (hasPrefix) {
+                        retryWindowMs <= 0 ||
+                            System.nanoTime() - lastProgressAt >= retryWindowMs * 1_000_000L
+                    } else {
+                        attempt >= EMPTY_COPY_ATTEMPTS
+                    }
+                    if (permanent || expired) {
+                        return stopKeepingBuffer(
+                            mediaId = mediaId,
+                            run = run,
+                            record = newRecord,
+                            part = part,
+                            why = if (permanent) {
+                                "refused with HTTP $refusedCode at $lastWritten bytes"
+                            } else {
+                                "gave up at $lastWritten bytes"
+                            },
+                        )
+                    }
                 }
             }
-            return failed(mediaId, run, newRecord, part, "stopped after $MAX_ATTEMPTS attempts at $lastWritten bytes")
         } catch (e: CancellationException) {
             readyCandidate?.let { candidate ->
                 // If a record exists its retirement below owns the candidate
@@ -751,6 +806,39 @@ object SmartTrackBuffer {
         }
     }
 
+    /**
+     * Stops filling a copy but keeps what is already on disk usable.
+     *
+     * A connection that dies mid-track is not a reason to take the downloaded
+     * prefix away from the player: offline playback and seeks inside it read
+     * from it, and the record is retired when the queue moves on like any
+     * other. Only a copy with nothing in it is discarded outright.
+     */
+    private fun stopKeepingBuffer(
+        mediaId: String,
+        run: Long,
+        record: TrackRecord,
+        part: File,
+        why: String,
+    ): File? {
+        val prefix = record.availablePrefix
+        if (prefix <= 0) return failed(mediaId, run, record, part, why)
+        TrackLog.d(TAG, "smart buffering stopped for $mediaId at $prefix bytes: $why", about = mediaId)
+        synchronized(lock) {
+            if (recordsByUri[record.playbackUri] === record) {
+                val scope = record.scope
+                record.scope = null
+                record.fetchPriority = null
+                record.inFlight.clear()
+                runCatching { scope?.cancel() }
+                if (activeRun == run) {
+                    _status.value = Status(mediaId, State.PARTIALLY_BUFFERED, prefix, record.totalBytes)
+                }
+            }
+        }
+        return null
+    }
+
     private fun requestPriorityRangeLocked(record: TrackRecord, position: Long, length: Long) {
         if (record.retired || record.failed || record.complete) return
         if (position < 0) return
@@ -841,12 +929,15 @@ object SmartTrackBuffer {
     }
 
     private fun findSegmentLocked(record: TrackRecord, position: Long): Segment? {
-        for ((start, bytes) in record.segments) {
-            if (position >= start && position < start + bytes.size) {
-                return Segment(start, bytes)
-            }
-        }
-        return null
+        val entry = record.segments.entries
+            .firstOrNull { position >= it.key && position < it.key + it.value.size }
+            ?: return null
+        // Least-recently-used eviction: a range a reader is on is moved to the
+        // end so a burst of seek-ahead fetches cannot throw away the bytes
+        // being played (offline, they could not be fetched again).
+        record.segments.remove(entry.key)
+        record.segments[entry.key] = entry.value
+        return Segment(entry.key, entry.value)
     }
 
     private data class Segment(val start: Long, val bytes: ByteArray)

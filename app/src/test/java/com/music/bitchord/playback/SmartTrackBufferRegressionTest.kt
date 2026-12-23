@@ -347,11 +347,26 @@ class SmartTrackBufferRegressionTest {
             stream = SmartTrackBuffer.Stream(url),
             fetcher = fetcher,
             retryDelayMs = 1L,
+            retryWindowMs = 0L,
         )
 
         assertNull(file)
-        assertEquals(SmartTrackBuffer.State.BUFFERING_FAILED, SmartTrackBuffer.status.value.state)
+        // The failed copy is not complete, but the bytes it did download stay
+        // readable: a player that lost its connection can still seek inside
+        // them and finish the track from disk once it is whole.
+        assertEquals(SmartTrackBuffer.State.PARTIALLY_BUFFERED, SmartTrackBuffer.status.value.state)
         assertNull(SmartTrackBuffer.copyForPlayback(playbackUri))
+        val view = SmartTrackBuffer.acquirePlaybackBuffer(playbackUri)
+        assertNotNull("the downloaded prefix must stay usable", view)
+        try {
+            assertEquals(30_000L, view!!.availablePrefix)
+            val buffer = ByteArray(30_000)
+            assertEquals(30_000, view.readAt(0L, buffer, 0, buffer.size))
+            assertArrayEquals(bytes.copyOfRange(0, 30_000), buffer)
+        } finally {
+            view!!.close()
+        }
+        SmartTrackBuffer.forget(mediaId)
         assertTrue(directory.listFiles()?.isEmpty() == true)
     }
 
@@ -677,7 +692,8 @@ class SmartTrackBufferRegressionTest {
         )
 
         assertNull(file)
-        assertEquals(3, server.requestCount)
+        // A 410 is a verdict, not a flaky connection: one request, no retries.
+        assertEquals(1, server.requestCount)
         assertEquals(SmartTrackBuffer.State.BUFFERING_FAILED, SmartTrackBuffer.status.value.state)
         assertNull(SmartTrackBuffer.copyForPlayback(playbackUri))
         assertTrue(directory.listFiles()?.isEmpty() == true)

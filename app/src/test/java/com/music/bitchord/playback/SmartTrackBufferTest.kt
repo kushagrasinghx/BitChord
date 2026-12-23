@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -225,6 +226,151 @@ class SmartTrackBufferTest {
         assertTrue(second!!.exists())
         assertNull(SmartTrackBuffer.copyForPlayback("bitchord://watch?v=video-8"))
         assertNotNull(SmartTrackBuffer.copyForPlayback("bitchord://watch?v=video-9"))
+    }
+
+    @Test
+    fun `downloadSegment downloads a segment and serves it locally`() = runBlocking {
+        val segmentBytes = ByteArray(50_000) { index -> (index % 251).toByte() }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val range = request.getHeader("Range")
+                if (range == null) {
+                    // Whole-body request (no clen hint)
+                    return MockResponse().setResponseCode(200)
+                        .setHeader("Content-Length", segmentBytes.size.toString())
+                        .setBody(Buffer().write(segmentBytes))
+                }
+                val value = range.removePrefix("bytes=")
+                val start = value.substringBefore('-').toLong()
+                val end = value.substringAfter('-').toLong()
+                return MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes $start-$end/${segmentBytes.size}")
+                    .setHeader("Content-Length", (end - start + 1).toString())
+                    .setBody(Buffer().write(segmentBytes, start.toInt(), (end - start + 1).toInt()))
+            }
+        }
+        val segmentUrl = server.url("/segment1.mp4?clen=${segmentBytes.size}&token=abc").toString()
+        val mediaId = "dash-track-1"
+        // Simulate the resolver seam recording the segment URL, as it does in
+        // production for every DataSource.open call.
+        SmartTrackBuffer.recordResolvedStream(segmentUrl, segmentUrl, emptyMap())
+
+        val file = SmartTrackBuffer.downloadSegment(
+            playbackUri = segmentUrl,
+            mediaId = mediaId,
+            stream = SmartTrackBuffer.Stream(segmentUrl),
+            fetcher = SmartBufferFetcher(OkHttpClient()),
+        )
+
+        assertNotNull(file)
+        assertTrue(file!!.exists())
+        assertArrayEquals(segmentBytes, file.readBytes())
+
+        // The segment is available via acquirePlaybackBuffer using its URI.
+        val view = SmartTrackBuffer.acquirePlaybackBuffer(segmentUrl)
+        assertNotNull(view)
+        try {
+            assertTrue(view!!.complete)
+            assertEquals(segmentBytes.size.toLong(), view.availablePrefix)
+            assertEquals(segmentBytes.size.toLong(), view.availableFrom(0))
+            val buf = ByteArray(100)
+            assertEquals(100, view.readAt(0, buf, 0, 100))
+            assertArrayEquals(segmentBytes.copyOfRange(0, 100), buf.copyOfRange(0, 100))
+        } finally {
+            view!!.close()
+        }
+    }
+
+    @Test
+    fun `downloadSegment failure does not crash and leaves no usable copy`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(500)
+        }
+        val segmentUrl = server.url("/segment-fail.mp4?clen=100&token=xyz").toString()
+        SmartTrackBuffer.recordResolvedStream(segmentUrl, segmentUrl, emptyMap())
+
+        val file = SmartTrackBuffer.downloadSegment(
+            playbackUri = segmentUrl,
+            mediaId = "dash-track-fail",
+            stream = SmartTrackBuffer.Stream(segmentUrl),
+            fetcher = SmartBufferFetcher(OkHttpClient()),
+        )
+
+        assertNull(file)
+        // No usable copy should be available.
+        val view = SmartTrackBuffer.acquirePlaybackBuffer(segmentUrl)
+        assertNull(view)
+    }
+
+    @Test
+    fun `multiple segments for same mediaId are tracked independently`() = runBlocking {
+        val seg1Bytes = ByteArray(30_000) { index -> (index % 251).toByte() }
+        val seg2Bytes = ByteArray(40_000) { index -> ((index + 100) % 251).toByte() }
+        var seg1Served = false
+        var seg2Served = false
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path ?: ""
+                if (path.contains("segment1")) {
+                    seg1Served = true
+                    return MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes 0-${seg1Bytes.size - 1}/${seg1Bytes.size}")
+                        .setHeader("Content-Length", seg1Bytes.size.toString())
+                        .setBody(Buffer().write(seg1Bytes))
+                }
+                if (path.contains("segment2")) {
+                    seg2Served = true
+                    return MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes 0-${seg2Bytes.size - 1}/${seg2Bytes.size}")
+                        .setHeader("Content-Length", seg2Bytes.size.toString())
+                        .setBody(Buffer().write(seg2Bytes))
+                }
+                return MockResponse().setResponseCode(404)
+            }
+        }
+        val mediaId = "dash-track-multi"
+        val seg1Url = server.url("/segment1.mp4?clen=${seg1Bytes.size}&token=1").toString()
+        val seg2Url = server.url("/segment2.mp4?clen=${seg2Bytes.size}&token=2").toString()
+        SmartTrackBuffer.recordResolvedStream(seg1Url, seg1Url, emptyMap())
+        SmartTrackBuffer.recordResolvedStream(seg2Url, seg2Url, emptyMap())
+
+        val f1 = SmartTrackBuffer.downloadSegment(
+            seg1Url, mediaId, SmartTrackBuffer.Stream(seg1Url),
+            fetcher = SmartBufferFetcher(OkHttpClient()),
+        )
+        val f2 = SmartTrackBuffer.downloadSegment(
+            seg2Url, mediaId, SmartTrackBuffer.Stream(seg2Url),
+            fetcher = SmartBufferFetcher(OkHttpClient()),
+        )
+
+        assertNotNull(f1)
+        assertNotNull(f2)
+        assertTrue(seg1Served)
+        assertTrue(seg2Served)
+
+        // Both segments are independently available.
+        val v1 = SmartTrackBuffer.acquirePlaybackBuffer(seg1Url)
+        assertNotNull(v1)
+        try {
+            assertTrue(v1!!.complete)
+            assertEquals(seg1Bytes.size.toLong(), v1.availablePrefix)
+        } finally {
+            v1!!.close()
+        }
+        val v2 = SmartTrackBuffer.acquirePlaybackBuffer(seg2Url)
+        assertNotNull(v2)
+        try {
+            assertTrue(v2!!.complete)
+            assertEquals(seg2Bytes.size.toLong(), v2.availablePrefix)
+        } finally {
+            v2!!.close()
+        }
+
+        // Forgetting the mediaId removes both segment records.
+        SmartTrackBuffer.forget(mediaId)
+        assertNull(SmartTrackBuffer.acquirePlaybackBuffer(seg1Url))
+        assertNull(SmartTrackBuffer.acquirePlaybackBuffer(seg2Url))
     }
 
     @Test

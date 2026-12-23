@@ -204,6 +204,34 @@ class SmartBufferProtocolTest {
         assertEquals("bitchord://watch?v=…", SmartBufferProtocol.describeUrl("bitchord://watch?v=abc"))
     }
 
+    @Test
+    fun `format from url uses extension hint only when a query string is present`() {
+        // Segment URL with token query: extension hint applies.
+        val segment = SmartBufferProtocol.formatFromUrl(
+            "https://sp-ad-fa.audio.tidal.com/mediatracks/blob/0.mp4?token=abc123",
+        )
+        assertEquals("aac", segment?.codec)
+
+        // Vanity URL with extension but no query: extension alone is not enough.
+        assertNull(
+            SmartBufferProtocol.formatFromUrl("https://cdn.example/audio.flac"),
+        )
+
+        // Query with mime= still takes precedence over extension.
+        val mimeFirst = SmartBufferProtocol.formatFromUrl(
+            "https://example.com/stream.xyz?mime=audio%2Fflac",
+        )
+        assertEquals("flac", mimeFirst?.codec)
+
+        // No query, no extension: null.
+        assertNull(
+            SmartBufferProtocol.formatFromUrl("https://cdn.example/stream"),
+        )
+        assertNull(
+            SmartBufferProtocol.formatFromUrl("https://cdn.example/stream?"),
+        )
+    }
+
     /** Latin-1 so every byte in the string is one byte on disk. */
     private fun String.toBytes() = toByteArray(Charsets.ISO_8859_1)
 }

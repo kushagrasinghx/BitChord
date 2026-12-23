@@ -1,6 +1,7 @@
 package com.music.bitchord.playback
 
 import com.music.bitchord.data.sources.StreamFormat
+import java.util.Locale
 import kotlin.math.ceil
 
 /**
@@ -140,10 +141,21 @@ internal object SmartBufferProtocol {
      *
      * `mime` is a media type rather than an extension, and googlevideo's
      * `bitrate` is bits per second. Only values actually present are filled in.
+     *
+     * File extensions alone are never used to identify format — that would
+     * violate the requirement that extensions are not authoritative. The only
+     * exception is when a query string is present (indicating a parameterised
+     * URL such as a DASH/HLS media segment with a token): in that case the
+     * path extension is used as a conservative hint so segment URLs like
+     * `…/blob/0.mp4?token=…` are logged with a format instead of
+     * `format unknown`. A vanity URL like `https://cdn.example/audio.flac`
+     * with no query string still returns null.
      */
     fun formatFromUrl(url: String): StreamFormat? {
-        val query = url.substringAfter('?', "").substringBefore('#')
-        if (query.isEmpty()) return null
+        val withoutFragment = url.substringBefore('#')
+        val hasQuery = withoutFragment.contains('?')
+        val query = if (hasQuery) withoutFragment.substringAfter('?', "") else ""
+        if (!hasQuery && withoutFragment.substringAfterLast('.').isEmpty()) return null
         var mime: String? = null
         for (pair in query.split('&')) {
             if (pair.substringBefore('=') != "mime") continue
@@ -162,9 +174,34 @@ internal object SmartBufferProtocol {
                     else -> subtype.takeIf { it.isNotEmpty() }
                 }
             }
+            ?: if (hasQuery) codecFromExtension(withoutFragment) else null
         val kbps = bitrateFromUrl(url)
         if (codec == null && kbps == null) return null
         return StreamFormat(codec = codec, kbps = kbps)
+    }
+
+    /**
+     * Infers a codec hint from a URL's path extension. Used only when a query
+     * string is present but no `mime=` parameter, as with DASH/HLS media
+     * segment URLs that carry only a token. The extension is a guess, never
+     * authoritative — it exists so segments like `…/blob/0.mp4?token=…` are
+     * logged with a format instead of `format unknown`.
+     */
+    private fun codecFromExtension(url: String): String? {
+        // Strip the query string before reading the extension: a segment URL
+        // like …/blob/0.mp4?token=abc must yield ext "mp4", not "mp4?token=abc".
+        val path = url.substringBefore('?')
+        val ext = path.substringAfterLast('.').lowercase(Locale.ROOT)
+        return when (ext) {
+            "mp4", "m4a", "m4s", "m4v" -> "aac"
+            "mp3" -> "mp3"
+            "flac" -> "flac"
+            "webm" -> "opus"
+            "ts" -> "aac"
+            "ogg", "opus" -> "opus"
+            "wav" -> "wav"
+            else -> null
+        }
     }
 
     /**

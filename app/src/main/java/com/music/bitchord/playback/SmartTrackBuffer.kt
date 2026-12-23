@@ -26,6 +26,7 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
@@ -151,6 +152,13 @@ object SmartTrackBuffer {
     private const val MIN_PRIORITY_FETCH_BYTES = 256L * 1024
     private const val MAX_PRIORITY_FETCH_BYTES = 2L * 1024 * 1024
 
+    /** At most this many segment downloads may run at once, per buffer instance. */
+    internal const val MAX_CONCURRENT_SEGMENTS = 4
+    /** A segment is given up after this many failed attempts. */
+    private const val SEGMENT_MAX_ATTEMPTS = 3
+    /** No segment may exceed this size — guards against a runaway manifest. */
+    internal const val MAX_SEGMENT_BYTES = 64L * 1024 * 1024
+
     private val _status = MutableStateFlow(Status(null, State.IDLE, 0, 0))
     val status: StateFlow<Status> = _status.asStateFlow()
 
@@ -187,8 +195,43 @@ object SmartTrackBuffer {
     @Volatile
     private var root: File? = null
 
+    /** Number of segment downloads currently in flight, guarded by [lock]. */
+    private var segmentDownloadsInProgress = 0
+
+    /**
+     * Media ids whose resolved stream is a DASH or HLS manifest. Their audio
+     * lives in individual segment files opened through separate
+     * [DataSource.open] calls, not in the manifest URL itself. Segments for
+     * these tracks are cached on first read and served locally thereafter,
+     * including after network loss.
+     */
+    @Volatile
+    private var manifestTracked = mutableSetOf<String>()
+
     fun setHolding(value: Boolean) {
         holding = value
+    }
+
+    /**
+     * Whether [mediaId]'s resolved stream is a manifest whose segments are
+     * eligible for segment-level caching.
+     */
+    fun isManifestTracked(mediaId: String): Boolean = mediaId in manifestTracked
+
+    /**
+     * Marks [mediaId] as manifest-based so its segments are cached on first
+     * read rather than the manifest being downloaded as an audio file.
+     */
+    internal fun markManifestTracked(mediaId: String) {
+        manifestTracked += mediaId
+    }
+
+    /**
+     * Removes [mediaId] from manifest tracking, for example when the track is
+     * no longer playing.
+     */
+    internal fun unmarkManifestTracked(mediaId: String) {
+        manifestTracked -= mediaId
     }
 
     /** Wipes anything a previous process left and claims a fresh directory. */
@@ -726,6 +769,163 @@ object SmartTrackBuffer {
         }
     }
 
+    /**
+     * Downloads a single media segment (DASH/HLS) to disk for later local
+     * playback.
+     *
+     * Unlike [download], this does not manage [activeRun], does not touch
+     * [uriByMediaId], and does not verify the audio header — segments are raw
+     * media fragments, not standalone files. Each segment URI gets its own
+     * [TrackRecord], keyed by the segment URI itself, so
+     * [acquirePlaybackBuffer] can serve it locally on subsequent reads,
+     * including after network loss.
+     *
+     * Segment downloads are bounded: only [MAX_CONCURRENT_SEGMENTS] may be in
+     * flight at once, each segment is limited to [MAX_SEGMENT_BYTES], and a
+     * segment that fails [SEGMENT_MAX_ATTEMPTS] times is given up.
+     */
+    internal suspend fun downloadSegment(
+        playbackUri: String,
+        mediaId: String,
+        stream: Stream,
+        fetcher: SmartBufferFetcher = SmartBufferFetcher(Http.client),
+    ): File? {
+        coroutineContext.ensureActive()
+        val directory = root ?: return null
+        val startedAt = System.nanoTime()
+        val part = File(directory, "seg-${kotlin.math.abs(mediaId.hashCode())}-$startedAt.part")
+        val hint = SmartBufferProtocol.contentLengthFromQuery(stream.url)
+
+        // Bound concurrent segment downloads so a burst of segment requests
+        // cannot starve playback or fill disk uncontrollably.
+        while (segmentDownloadsInProgress >= MAX_CONCURRENT_SEGMENTS) {
+            delay(50)
+        }
+        segmentDownloadsInProgress++
+
+        var record: TrackRecord? = null
+        try {
+            coroutineContext.ensureActive()
+            runCatching {
+                directory.mkdirs()
+                part.createNewFile()
+            }
+            val newRecord = TrackRecord(
+                mediaId = mediaId,
+                playbackUri = playbackUri,
+                streamUrl = stream.url,
+                run = 0L,
+                file = part,
+                totalBytes = hint ?: 0L,
+                availablePrefix = 0L,
+                complete = false,
+            )
+            newRecord.files += part
+            newRecord.profile = SmartBufferProtocol.BufferProfile() // segments use defaults
+            record = newRecord
+            synchronized(lock) {
+                recordsByUri[playbackUri] = newRecord
+            }
+
+            TrackLog.d(
+                TAG,
+                "segment download starting $mediaId ${SmartBufferProtocol.describeUrl(stream.url)} " +
+                    "(total=${hint ?: "unknown"})",
+                about = mediaId,
+            )
+
+            var lastWritten = 0L
+            var lastLoggedAt = 0L
+            var attempt = 0
+            while (true) {
+                if (attempt > 0) {
+                    val backoff = minOf(
+                        RETRY_DELAY_MS * (1L shl minOf(attempt - 1, 3)),
+                        MAX_RETRY_DELAY_MS,
+                    )
+                    if (backoff > 0) delay(backoff)
+                }
+                try {
+                    val total = fetcher.fetch(
+                        url = stream.url,
+                        headers = stream.headers,
+                        destination = part,
+                        totalHint = hint,
+                        onRefusal = {},
+                        onProgress = { written, declaredTotal ->
+                            if (written > MAX_TRACK_BYTES) {
+                                throw IOException("segment is over the buffer's ceiling")
+                            }
+                            if (directory.usableSpace < MIN_HEADROOM_BYTES) {
+                                throw IOException("temporary storage is nearly full")
+                            }
+                            if (written > lastWritten) lastWritten = written
+                            val total = declaredTotal.takeIf { it > 0 } ?: hint ?: 0
+                            if (written - lastLoggedAt >= PROGRESS_LOG_BYTES || (total > 0 && written >= total)) {
+                                lastLoggedAt = written
+                                TrackLog.d(
+                                    TAG,
+                                    "segment $mediaId buffered $written/${total.coerceAtLeast(0)} bytes",
+                                    about = mediaId,
+                                )
+                            }
+                            synchronized(lock) {
+                                newRecord.availablePrefix = written.coerceAtLeast(0)
+                                if (total > 0) newRecord.totalBytes = total
+                            }
+                        },
+                        isHolding = { holding },
+                    )
+                    lastWritten = maxOf(lastWritten, part.length())
+                    if (total <= 0) throw IOException("provider stated no length and sent no bytes")
+                    if (part.length() != total) {
+                        throw IOException("incomplete segment: ${part.length()} of $total bytes")
+                    }
+                    // Segments are raw media fragments — no audio header verification.
+                    synchronized(lock) {
+                        newRecord.file = part
+                        newRecord.totalBytes = total
+                        newRecord.availablePrefix = total
+                        newRecord.complete = true
+                    }
+                    TrackLog.d(
+                        TAG,
+                        "segment $mediaId complete (${part.length() / 1024}kB in " +
+                            "${(System.nanoTime() - startedAt) / 1_000_000}ms)",
+                        about = mediaId,
+                    )
+                    return part
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    attempt++
+                    TrackLog.w(
+                        TAG,
+                        "segment download attempt $attempt for $mediaId failed: ${e.message}",
+                        about = mediaId,
+                    )
+                    if (attempt >= SEGMENT_MAX_ATTEMPTS) {
+                        TrackLog.d(
+                            TAG,
+                            "segment download gave up for $mediaId at $lastWritten bytes",
+                            about = mediaId,
+                        )
+                        return null
+                    }
+                }
+            }
+        } finally {
+            segmentDownloadsInProgress--
+            synchronized(lock) {
+                val rec = recordsByUri[playbackUri]
+                if (rec != null && !rec.complete) {
+                    rec.failed = true
+                    retireRecordLocked(rec)
+                }
+            }
+        }
+    }
+
     private fun unpinLocked(record: TrackRecord) {
         if (record.pins > 0) record.pins--
         releaseFilesIfUnpinnedLocked(record)
@@ -1151,6 +1351,8 @@ object SmartTrackBuffer {
     ) : DataSource {
         private val listeners = java.util.concurrent.CopyOnWriteArrayList<TransferListener>()
         private var openedSpec: DataSpec? = null
+        /** Launches background segment downloads for DASH/HLS media segments. */
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val engine = HandoverEngine<DataSpec>(
             createUpstream = { payload ->
                 MediaChannel(
@@ -1192,6 +1394,22 @@ object SmartTrackBuffer {
             val scheme = dataSpec.uri.scheme
             val playbackUri = if (scheme == "file" || scheme == "content") "" else dataSpec.uri.toString()
             openedSpec = dataSpec
+
+            // For HTTPS media segment URLs (DASH/HLS segments), start a background
+            // download so subsequent reads — including after network loss — can
+            // be served locally. The manifest itself is never downloaded as
+            // audio: it has no media extension and is excluded below.
+            if ((scheme == "https" || scheme == "http") && isMediaSegmentUrl(playbackUri)) {
+                val stream = SmartTrackBuffer.Stream(
+                    url = playbackUri,
+                    headers = dataSpec.httpRequestHeaders,
+                    format = SmartBufferProtocol.formatFromUrl(playbackUri),
+                )
+                scope.launch {
+                    SmartTrackBuffer.downloadSegment(playbackUri, "", stream)
+                }
+            }
+
             return engine.open(
                 HandoverRequest(
                     playbackUri = playbackUri,
@@ -1200,6 +1418,24 @@ object SmartTrackBuffer {
                     payload = dataSpec,
                 ),
             )
+        }
+
+        /** Whether [url] looks like a media segment rather than a manifest or document. */
+        private fun isMediaSegmentUrl(url: String): Boolean {
+            val path = url.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
+            // Manifests and documents are never segments.
+            if (path.contains("manifest") || path.endsWith(".mpd") || path.endsWith(".m3u8")) {
+                return false
+            }
+            // Recognised media container extensions indicate a segment.
+            return path.substringAfterLast('.').let { ext ->
+                ext.isNotEmpty() && ext in setOf("mp4", "m4a", "m4s", "m4v", "mp3", "flac", "webm", "ts", "ogg", "opus", "wav")
+            }
+        }
+
+        override fun close() {
+            scope.cancel()
+            engine.close()
         }
 
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
@@ -1212,7 +1448,5 @@ object SmartTrackBuffer {
 
         override fun getResponseHeaders(): Map<String, List<String>> =
             (engine.activeChannel as? MediaChannel)?.source?.responseHeaders ?: emptyMap()
-
-        override fun close() = engine.close()
     }
 }

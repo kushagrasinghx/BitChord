@@ -1507,6 +1507,10 @@ class PlaybackService : MediaLibraryService() {
                 smartBufferFor = null
                 smartBufferUri = null
                 SmartTrackBuffer.setHolding(false)
+                endedId?.let { id ->
+                    SmartTrackBuffer.unmarkManifestTracked(id)
+                    manifestTracked.remove(id)
+                }
                 SmartTrackBuffer.forget(endedId)
                 // The queue ran dry, so no transition will ever close the last
                 // track out. Without this its history entry keeps whatever
@@ -5158,6 +5162,16 @@ class PlaybackService : MediaLibraryService() {
     private val smartBufferFailed = mutableSetOf<String>()
 
     /**
+     * Media ids whose resolved stream is a DASH or HLS manifest. Their audio
+     * lives in individual segment files opened through separate
+     * [DataSource.open] calls, not in the manifest URL itself. Segments for
+     * these tracks are cached on first read by
+     * [SmartTrackBuffer.downloadSegment] and served locally thereafter,
+     * including after network loss.
+     */
+    private val manifestTracked = mutableSetOf<String>()
+
+    /**
      * Starts copying the playing track, if Smart Track Buffering is on and the
      * track is not already local.
      *
@@ -5185,8 +5199,13 @@ class PlaybackService : MediaLibraryService() {
             smartBufferJob = null
             SmartTrackBuffer.setHolding(false)
             SmartTrackBuffer.forget(previous)
+            previous?.let { id ->
+                SmartTrackBuffer.unmarkManifestTracked(id)
+                manifestTracked.remove(id)
+            }
             smartBufferFor = null
             smartBufferUri = null
+            manifestTracked.clear()
             // A new track or rendition is a new decision; the last one's
             // failures say nothing about this one.
             smartBufferFailed.clear()
@@ -5232,12 +5251,19 @@ class PlaybackService : MediaLibraryService() {
                 "smart buffer stream for $mediaId: ${SmartBufferProtocol.describeUrl(stream.url)}",
                 about = mediaId,
             )
-            // A DASH/HLS manifest is an index, not audio: copying its bytes
-            // produces a file no extractor can open. Those tracks keep
-            // streaming, which is the honest outcome rather than a broken copy.
+            // A DASH/HLS manifest is an index, not audio: its bytes must never
+            // be downloaded as an audio file. Instead the track is marked as
+            // manifest-based so that individual media segments — opened through
+            // separate DataSource.open calls — are cached on first read and
+            // served locally thereafter, including after network loss.
             if (StreamContainer.manifestMimeOf(stream.url) != null) {
-                TrackLog.d("BitChord", "no smart buffer for $mediaId: its stream is a manifest", about = mediaId)
-                smartBufferFailed += mediaId
+                TrackLog.d(
+                    "BitChord",
+                    "manifest stream for $mediaId: segments will be cached on first read",
+                    about = mediaId,
+                )
+                SmartTrackBuffer.markManifestTracked(mediaId)
+                manifestTracked += mediaId
                 return@launch
             }
             val file = SmartTrackBuffer.download(mediaId, uriText, stream)
@@ -5349,6 +5375,10 @@ class PlaybackService : MediaLibraryService() {
         smartBufferFor = null
         smartBufferUri = null
         SmartTrackBuffer.setHolding(false)
+        current?.let { id ->
+            SmartTrackBuffer.unmarkManifestTracked(id)
+            manifestTracked.remove(id)
+        }
         // Retire the copy. If playback already handed over to it, the active
         // handover source holds a reader pin and the file is deleted when that
         // source closes; otherwise it is gone now. Playback is not cut off.
@@ -9760,6 +9790,7 @@ class PlaybackService : MediaLibraryService() {
         // Every player has now closed its data sources (and released any
         // handover reader pins), so retiring the copy directory cannot unlink
         // a file anything is reading.
+        manifestTracked.clear()
         SmartTrackBuffer.release()
         AudioOutputStatus.reset()
         NerdStats.forgetLastSession()

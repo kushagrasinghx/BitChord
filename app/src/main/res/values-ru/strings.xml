@@ -70,6 +70,7 @@
         <item quantity="other">%1$d альбома</item>
     </plurals>
     <string name="songs">Песни</string>
+    <string name="episodes">Выпуски</string>
     <string name="artists">Исполнители</string>
     <string name="albums">Альбомы</string>
     <string name="no_album_metadata">Ни один из этих треков не указывает свой альбом.</string>
@@ -194,6 +195,7 @@
     <string name="turkish">Турецкий</string>
     <string name="thai">Тайский</string>
     <string name="korean">Корейский</string>
+    <string name="persian">Персидский</string>
     <string name="show_all">Показать все</string>
     <string name="grid_view">Сетка</string>
     <string name="list_view">Список</string>
@@ -212,7 +214,7 @@
     <string name="blocking">Блокирует</string>
     <string name="crossfade">Кроссфейд</string>
     <string name="crossfade_subtitle">Плавно переходит от одного трека к другому</string>
-    <string name="automix">Автомикс [БЕТА]</string>
+    <string name="automix">Автомикс</string>
     <string name="automix_overview">Обзор автомикса</string>
     <string name="skip_silence">Пропускать тишину</string>
     <string name="skip_silence_subtitle">Обрезает паузы длиннее секунды</string>
@@ -244,6 +246,8 @@
     <string name="stop_music_on_close_subtitle">Останавливает воспроизведение при удалении приложения из недавних</string>
     <string name="hide_volume_bar">Скрыть полосу громкости</string>
     <string name="hide_volume_bar_subtitle">Убирает ползунок громкости с главного плеера</string>
+    <string name="hide_player_handle">Скрыть ручку плеера</string>
+    <string name="hide_player_handle_subtitle">Убирает полоску вверху главного плеера</string>
     <string name="hide_status_bar_in_player">Скрывать строку состояния в плеере</string>
     <string name="hide_status_bar_in_player_subtitle">Скрывает часы, батарею и значки уведомлений, пока открыт главный плеер</string>
     <string name="hide_song_status">Скрыть статус песни</string>
@@ -258,6 +262,7 @@
     <string name="light">Светлая</string>
     <string name="dark">Тёмная</string>
     <string name="full_screen_cover_art_subtitle">Растягивает обложку до краёв плеера вместо квадратного варианта</string>
+    <string name="portrait_cover_art">Обложка 4:3</string>
     <string name="full_screen_detail_cover">Обложка альбома/плейлиста на весь экран</string>
     <string name="full_screen_detail_cover_subtitle">Растягивает обложки альбомов и плейлистов до краёв страницы вместо рамки</string>
     <string name="animated_cover_art_subtitle">Воспроизводит зацикленное видео, которое есть у некоторых релизов вместо неподвижной обложки</string>
@@ -462,6 +467,17 @@
     <string name="playlist_reordered">Порядок плейлиста сохранён</string>
     <string name="save_order">Сохранить</string>
     <string name="reset_to_default">Сбросить по умолчанию</string>
+    <string name="resonance">Resonance</string>
+    <string name="resonance_login">Resonance</string>
+    <string name="resonance_login_description">Введите свой сервер Resonance, имя пользователя и API-ключ, чтобы включить скробблинг. Ничего не заполнено заранее — сначала создайте API-ключ на своём сервере, а затем введите всё.</string>
+    <string name="resonance_server">Сервер</string>
+    <string name="resonance_server_hint">https://resonance.env.pm</string>
+    <string name="resonance_api_key">API-ключ</string>
+    <string name="resonance_enter_details">Введите сервер и API-ключ</string>
+    <string name="resonance_invalid">Этот сервер, имя пользователя или API-ключ отклонены. Проверьте всё и попробуйте снова.</string>
+    <string name="resonance_https_required">Используйте адрес https://. Android блокирует незашифрованные подключения http://.</string>
+    <string name="resonance_threshold">Порог скробблинга</string>
+    <string name="resonance_threshold_subtitle">Скробблить, когда проиграна такая часть трека</string>
     <string name="rich_presence_footer">Показывать, что вы слушаете, в вашем профиле Discord.</string>
     <string name="save_name">Сохранить название</string>
     <string name="saved_to_downloads">Сохранено в Загрузки</string>
@@ -471,7 +487,7 @@
     <string name="scrobble_timing">Время скробблинга</string>
     <string name="scrobble_tracks">Скробблить треки</string>
     <string name="scrobble_tracks_subtitle">Записывать прослушивания в вашу ленту Last.fm</string>
-    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm и ListenBrainz.</string>
+    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm, ListenBrainz и Resonance.</string>
     <string name="scrobbling_paused_footer">Last.fm и ListenBrainz приостановлены для этого релиза и вернутся позже. Существующие подключения остаются сохранёнными.</string>
     <string name="search_this_folder">Искать в этой папке</string>
     <string name="search_this_list">Искать в этом списке</string>
@@ -681,14 +697,20 @@
     <string name="version_cut_aligned">выровнено</string>
     <string name="automix_enabled_subtitle">Рассчитывает время и смешивает каждый переход на основе самих треков. Отключите, если телефон нагревается или воспроизведение прерывается.</string>
     <string name="automix_disabled_subtitle">Автоматически рассчитывает время и смешивает переходы без ползунка. Производительность может отличаться на медленных устройствах.</string>
-    <string name="automix_models_downloading">Загрузка Automix (%1$d МБ)… %2$d%%. До завершения треки сменяются обычным кроссфейдом.</string>
-    <string name="automix_model">Модель Automix</string>
-    <string name="automix_model_missing">Не загружена. Automix скачает её при включении, или загрузите сейчас.</string>
+    <string name="automix_models_downloading">Загрузка моделей (%1$d МБ)… %2$d%%. Пока она идёт, треки сменяются обычным кроссфейдом.</string>
+    <string name="automix_model">Модели Automix и караоке</string>
+    <string name="automix_model_missing">Загружено не всё. Automix и караоке скачивают нужное при включении — или загрузите всё сейчас.</string>
     <string name="automix_model_download">Скачать (%1$d МБ)</string>
     <string name="automix_model_ready">Загружена, занимает %1$d МБ на этом устройстве.</string>
-    <string name="automix_models_failed">Не удалось скачать модель. Проверьте подключение и повторите попытку.</string>
-    <string name="automix_model_delete_title">Удалить модель Automix?</string>
-    <string name="automix_model_delete_warning">Будет освобождено %1$d МБ, а Automix выключится. При повторном включении модель скачается снова.</string>
+    <string name="automix_models_failed">Не удалось загрузить модели. Проверьте подключение и повторите попытку.</string>
+    <string name="automix_model_delete_title">Удалить модели Automix и караоке?</string>
+    <string name="automix_model_delete_warning">Будет освобождено %1$d МБ, а Automix и караоке выключатся. При повторном включении нужное загрузится снова.</string>
+    <string name="karaoke_setting">Караоке</string>
+    <string name="karaoke_setting_subtitle">Микрофон в тексте песни делает вокал, ударные, бас и инструменты громче или тише</string>
+    <string name="karaoke_setting_unsupported">Этот телефон недостаточно быстрый для караоке</string>
+    <string name="karaoke_enable_title">Включить караоке?</string>
+    <string name="karaoke_enable_warning">Пока караоке включено, Automix не работает. Караоке разделяет каждую песню прямо на телефоне во время воспроизведения, поэтому телефон может нагреваться, а на телефонах среднего и бюджетного класса караоке может не работать.</string>
+    <string name="karaoke_enable">Включить</string>
     <string name="advanced_automix">Расширенный автомикс</string>
     <string name="advanced_automix_subtitle">Сводит как диджей: держит биты синхронно, делает каждый переход в долю и режет между треками, которые не сочетаются. Без дополнительной обработки.</string>
     <string name="no_lyrics_sources_enabled">Ничего. Текст песен не будет загружаться.</string>
@@ -794,6 +816,10 @@
     <string name="listen_together_host_only_subtitle">Остальные слушают вместе и могут ставить паузу на своём устройстве</string>
     <string name="listen_together_host_only_notice">Только хозяин может управлять музыкой</string>
     <string name="listen_together_leave">Покинуть вечеринку</string>
+    <string name="auto_party_leave_confirm">Нажмите ещё раз, чтобы выйти</string>
+    <string name="auto_local_permission_title">Разрешите доступ к музыке на телефоне</string>
+    <string name="auto_local_permission_subtitle">Откройте BitChord на телефоне, чтобы разрешить</string>
+    <string name="auto_party_ended">Вечеринка закончилась</string>
     <string name="listen_together_leave_subtitle">Остальные продолжат слушать</string>
     <string name="listen_together_reconnecting">Переподключение…</string>
     <string name="listen_together_syncing_clock">Сверяем часы…</string>
@@ -822,6 +848,7 @@
     <string name="listen_together_top_bar_fallback">Резерв · %1$s</string>
 
     <string name="vietnamese">Вьетнамский</string>
+    <string name="swedish">Шведский</string>
 
     <string name="miscellaneous_footer">При включении закрытие приложения из недавних также останавливает воспроизведение музыки.</string>
 
@@ -862,6 +889,8 @@
     <string name="automix_performance">Производительность Automix</string>
 
     <string name="automix_performance_subtitle">Определяет нагрузку на процессор при фоновом анализе</string>
+    <string name="automix_same_album">Сводить треки альбома</string>
+    <string name="automix_same_album_subtitle">Сводить и идущие подряд песни одного альбома, а не воспроизводить их без пауз</string>
 
     <string name="automix_performance_warning">Высокая производительность быстрее анализирует треки, но сильнее садит батарею.</string>
 
@@ -1089,39 +1118,35 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
 
-    <string name="auto_recents">Recent</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_liked">Понравившиеся треки</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Войдите в YouTube на телефоне</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
+    <string name="auto_login_subtitle">Откройте BitChord на телефоне, чтобы войти</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_recents_title">Нет недавних треков</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_recents_subtitle">Здесь появятся треки, которые вы слушаете</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_playlists_title">Нет доступных плейлистов</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_playlists_subtitle">Проверьте подключение и повторите попытку</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_empty_liked_title">Нет понравившихся треков</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
+    <string name="auto_empty_liked_subtitle">Здесь появятся треки, которые вам понравились</string>
 
-    <string name="auto_empty_offline_title">No offline songs</string>
+    <string name="auto_empty_offline_title">Нет офлайн-треков</string>
 
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
+    <string name="auto_empty_offline_subtitle">Скачайте треки на телефоне, чтобы слушать их здесь</string>
 
-    <string name="auto_unavailable_title">Content unavailable</string>
+    <string name="auto_unavailable_title">Контент недоступен</string>
 
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Откройте папку снова и повторите попытку</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1133,6 +1158,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Быстрый набор</string>
+    <string name="speed_dial_subtitle">Показывать «Слушать снова» из YouTube сеткой вверху главной</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Настроить главную</string>
@@ -1724,4 +1751,37 @@
     <string name="source_proxy_test">Проверить прокси этого источника</string>
     <string name="auto_play_on_bluetooth_connection">Автовоспроизведение при подключении Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Возобновляет воспроизведение при подключении Bluetooth-наушников или колонки, если вы не ставили паузу сами</string>
+    <string name="disable_artist_video">Отключить зацикленное видео исполнителя</string>
+    <string name="disable_artist_video_subtitle">Показывает статичное фото вместо зацикленного видео на страницах исполнителей и в лучших подборках на главной</string>
+    <string name="keep_screen_on">Не выключать экран</string>
+    <string name="keep_screen_on_subtitle">Экран не гаснет, пока открыт экран воспроизведения; тайм-аут экрана устройства не меняется</string>
+    <string name="connect_track_not_portable">Этот трек нельзя воспроизвести на %1$s</string>
+    <string name="connect_now_playing_here">Играет здесь, с %1$s</string>
+    <string name="connect_pair_title">Выполнить сопряжение с %1$s?</string>
+    <string name="connect_pair_body">Убедитесь, что на %1$s показан такой же код. Сопряжённые устройства в вашей сети могут управлять воспроизведением и копировать дополнения.</string>
+    <string name="connect_pair_accept">Сопрячь</string>
+    <string name="connect_pair_decline">Не сейчас</string>
+    <string name="connect_playing_on">Играет на %1$s</string>
+    <string name="connect_to_pc">Подключиться к ПК</string>
+    <string name="connect_subtitle">Воспроизведение в BitChord на компьютере по Wi-Fi, через точку доступа или USB</string>
+    <string name="connect_off">Выкл.</string>
+    <string name="connect_connected_to">Подключено к %1$s</string>
+    <string name="connect_paired_count">Сопряжено: %1$d</string>
+    <string name="connect_visible">Виден вашему ПК</string>
+    <string name="connect_visible_subtitle">Позволяет BitChord на ПК в этой сети найти этот телефон. Управлять им могут только сопряжённые ПК.</string>
+    <string name="connect_this_phone">Имя</string>
+    <string name="connect_your_pcs">Ваши ПК</string>
+    <string name="connect_no_pcs">Пока нет сопряжённых ПК</string>
+    <string name="connect_how_to_pair">На ПК откройте BitChord → Devices → Pair a phone, затем примите код здесь.</string>
+    <string name="connect_peer_connected">Подключено</string>
+    <string name="connect_peer_playing">Играет %1$s</string>
+    <string name="connect_peer_away">Не в этой сети</string>
+    <string name="connect_forget">Забыть</string>
+    <string name="connect_addons_on">Дополнения на %1$s</string>
+    <string name="connect_addon_add">Добавить</string>
+    <string name="connect_addon_added_short">Добавлено</string>
+    <string name="connect_addon_added">Добавлено: %1$s</string>
+    <string name="connect_addon_already">%1$s уже есть</string>
+    <string name="connect_addon_failed">Не удалось добавить %1$s</string>
+    <string name="connect_footer">Работает в одной сети Wi-Fi или Ethernet, через точку доступа этого телефона и через USB-модем. Сопряжённый ПК переподключается сам, даже после перезагрузки или смены IP-адреса.</string>
 </resources>

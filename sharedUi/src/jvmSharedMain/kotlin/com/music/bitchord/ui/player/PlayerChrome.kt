@@ -45,7 +45,7 @@ internal fun chromeWhite(alpha: Float): Color =
  * Its grey sets the dodge's gain, 1 / (1 - grey): 0x99 is about 2.5x. At 0xB4 (3.4x) an
  * already bright or saturated patch of artwork clipped to a flat, loud colour.
  */
-internal val VibrantChromeInk = Color(0xFF999999).copy(alpha = 1f - CHROME_ALPHA_DROP)
+val VibrantChromeInk = Color(0xFF999999).copy(alpha = 1f - CHROME_ALPHA_DROP)
 
 /**
  * Dodge multiplies, and nothing times black is still black. Laid under the dodge
@@ -79,7 +79,7 @@ fun Modifier.additiveChrome(enabled: Boolean): Modifier =
  * the artwork's colour comes back brighter and more saturated rather than paler.
  * Where the platform has no dodge the ink is added instead, as [additiveChrome].
  */
-internal fun Modifier.vibrantChrome(enabled: Boolean): Modifier =
+fun Modifier.vibrantChrome(enabled: Boolean): Modifier =
     if (!enabled || !BlendMode.ColorDodge.isSupported()) {
         additiveChrome(enabled)
     } else {

@@ -1,4 +1,4 @@
-"""Collects every operator the two Automix models can need at runtime.
+"""Collects every operator BitChord's models (Automix's two, Karaoke's one) can need at runtime.
 
 For each model: its own graph, plus the graph ONNX Runtime 1.28.0 rewrites it
 into at EXTENDED and at ALL optimisation (the level the app uses). Fusions add
@@ -59,7 +59,7 @@ for path in models:
         collect(out, f"{name} ({lvl})")
 
 with open(os.path.join(out_dir, "required_operators.config"), "w", newline="\n") as f:
-    f.write("# Operators the Automix models need: see native/onnxruntime/README.md\n")
+    f.write("# Operators BitChord's models need: see native/onnxruntime/build.sh\n")
     for (domain, opset), names in sorted(ops.items()):
         f.write(f"{domain};{opset};{','.join(sorted(names))}\n")
 print(open(os.path.join(out_dir, "required_operators.config")).read())

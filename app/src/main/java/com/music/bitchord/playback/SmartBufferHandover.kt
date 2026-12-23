@@ -130,6 +130,11 @@ internal class HandoverEngine<T>(
 
         if (buffer != null && canServe(buffer, position)) {
             val openLength = localOpenLength(req, buffer, position)
+            event(
+                "open at $position+${req.length}: local " +
+                    "(prefix=${buffer.availablePrefix}, run=${buffer.availableFrom(position)}, " +
+                    "total=${buffer.totalBytes}, complete=${buffer.complete})",
+            )
             activateLocal(req, position, openLength)
             return openLength
         }
@@ -146,11 +151,22 @@ internal class HandoverEngine<T>(
                 .coerceAtLeast(1L)
                 .coerceAtMost(HANDOVER_CHECK_EVERY_BYTES)
             nextHandoverAt = bytesRead + checkEveryBytes
+            event(
+                "open at $position+${req.length}: upstream " +
+                    if (buffer == null) {
+                        "(no copy)"
+                    } else {
+                        "(local prefix=${buffer.availablePrefix}/${buffer.totalBytes}, " +
+                            "run=${buffer.availableFrom(position)})"
+                    },
+            )
             return upstream.open(req.payload, req.position, req.length)
         } catch (e: Throwable) {
+            event("open at $position+${req.length}: upstream failed (${e.message})")
             // A range fetch can complete between the check and the failed open.
             if (buffer != null && canServe(buffer, position)) {
                 val openLength = localOpenLength(req, buffer, position)
+                event("open at $position: falling back to local after the upstream failure")
                 activateLocal(req, position, openLength)
                 return openLength
             }
@@ -193,6 +209,7 @@ internal class HandoverEngine<T>(
                 // the same byte if the fetch is not instantly available.
                 requestMissingRange(bufferView, position, remaining, req.playbackUri)
                 if (canServe(bufferView, position)) continue
+                event("local gap at $position (prefix=${bufferView.availablePrefix}); opening upstream")
                 deactivateLocal(req.payload)
                 val upstream = try {
                     openUpstream(req, position)
@@ -201,6 +218,7 @@ internal class HandoverEngine<T>(
                         activateLocal(req, position, remaining)
                         continue
                     }
+                    event("upstream open at $position failed (${e.message}) with no local bytes")
                     throw IOException("no buffered bytes at $position and upstream open failed", e)
                 }
                 activeChannel = upstream
@@ -272,6 +290,7 @@ internal class HandoverEngine<T>(
             } catch (e: Throwable) {
                 if (e is IOException) {
                     if (localNow != null && canServe(localNow, position)) {
+                        event("upstream read failed at $position (${e.message}); handing over to local")
                         activeChannel = null
                         runCatching { upstream.close() }
                         activateLocal(req, position, bound - position)
@@ -421,6 +440,12 @@ internal class HandoverEngine<T>(
 
     private fun mediaIdFrom(playbackUri: String): String? =
         playbackUri.substringAfter("v=", "").substringBefore('&').takeIf { it.isNotEmpty() }
+
+    /** A diagnostic line for the track this engine is serving. */
+    private fun event(message: String) {
+        val uri = request?.playbackUri ?: return
+        onEvent(message, mediaIdFrom(uri))
+    }
 
     companion object {
         const val HANDOVER_CHECK_EVERY_BYTES = 256L * 1024

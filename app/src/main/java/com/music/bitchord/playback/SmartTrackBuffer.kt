@@ -142,6 +142,9 @@ object SmartTrackBuffer {
     private const val HEAD_BYTES = 64
     private const val TAG = "BitChord"
     private const val MAX_RESOLVED_STREAMS = 128
+    private const val RESOLVED_POLL_MS = 100L
+    private const val RESOLVED_WAIT_MS = 15_000L
+    private const val PROGRESS_LOG_BYTES = 1024L * 1024
     private const val MAX_PRIORITY_SEGMENTS = 4
     private const val MAX_PRIORITY_SEGMENT_BYTES = 8L * 1024 * 1024
     private const val MIN_ADAPTIVE_PRIORITY_FETCH_BYTES = 128L * 1024
@@ -261,6 +264,52 @@ object SmartTrackBuffer {
     /** The stream the resolver served for [playbackUri], if it has been seen. */
     fun resolvedStreamOf(playbackUri: String): Stream? =
         synchronized(lock) { resolvedStreams[playbackUri] }
+
+    /**
+     * The stream the player has really opened for [playbackUri], waiting up to
+     * [timeoutMs] for the resolver seam to record it.
+     *
+     * The copy job can start before the player has opened its source (it is
+     * started when a track becomes current, and the source ladder may still
+     * be resolving a substitution). Resolving a second time from there races
+     * that ladder: it can land on a different rendition, or spend a timeout
+     * failing while the real stream plays, and the copy then belongs to
+     * neither. Waiting for the seam is what keeps the copy on the stream
+     * actually being heard.
+     */
+    internal suspend fun awaitResolvedStream(
+        playbackUri: String,
+        timeoutMs: Long = RESOLVED_WAIT_MS,
+    ): Stream? {
+        val deadline = System.nanoTime() + timeoutMs.coerceAtLeast(0L) * 1_000_000L
+        while (true) {
+            resolvedStreamOf(playbackUri)?.let { return it }
+            if (System.nanoTime() >= deadline) return null
+            delay(RESOLVED_POLL_MS)
+        }
+    }
+
+    /**
+     * Whether a running copy belongs to something playback is no longer on:
+     * another track, or another rendition of the same track after a quality
+     * substitution, upgrade or revert.
+     *
+     * A rendition change keeps the media id and changes the playback URI (the
+     * upgrade marker, the source row's own query), and the copy of the old
+     * rendition is not the bytes being played. Comparing ids alone missed it,
+     * so the old copy stayed registered, its job kept running and the new
+     * rendition never got a copy at all.
+     */
+    internal fun bufferTargetChanged(
+        bufferedMediaId: String?,
+        bufferedUri: String?,
+        currentMediaId: String?,
+        currentUri: String?,
+    ): Boolean {
+        if (bufferedMediaId == null) return false
+        if (bufferedMediaId != currentMediaId) return true
+        return currentUri != null && bufferedUri != null && bufferedUri != currentUri
+    }
 
     private fun authoritativeStreamUrlLocked(playbackUri: String, mediaId: String): String? =
         resolvedStreams[playbackUri]?.url ?: StreamChoice.of(mediaId)?.url
@@ -481,8 +530,16 @@ object SmartTrackBuffer {
             }
 
             publishIfCurrent(run, Status(mediaId, State.BUFFERING, 0, hint ?: 0))
+            TrackLog.d(
+                TAG,
+                "buffering $mediaId from ${SmartBufferProtocol.describeUrl(stream.url)} " +
+                    "(format=${stream.format?.summary ?: "unknown"}, chunk=${profile.chunkBytes}, " +
+                    "seekAhead=${profile.seekAheadBytes}, total=${hint ?: "unknown"})",
+                about = mediaId,
+            )
             var lastWritten = 0L
             var lastProgressAt = startedAt
+            var lastLoggedAt = 0L
             var refusedCode: Int? = null
             fun onRefusal(code: Int) {
                 refusedCode = code
@@ -516,6 +573,10 @@ object SmartTrackBuffer {
                             if (written > lastWritten) lastProgressAt = System.nanoTime()
                             lastWritten = maxOf(lastWritten, written)
                             val total = declaredTotal.takeIf { it > 0 } ?: hint ?: 0
+                            if (written - lastLoggedAt >= PROGRESS_LOG_BYTES || (total > 0 && written >= total)) {
+                                lastLoggedAt = written
+                                TrackLog.d(TAG, "buffered $written/${total.coerceAtLeast(0)} for $mediaId", about = mediaId)
+                            }
                             val progressState = SmartBufferProtocol.stateOf(written, total).let {
                                 if (it == State.FULLY_BUFFERED) State.PARTIALLY_BUFFERED else it
                             }
@@ -890,12 +951,23 @@ object SmartTrackBuffer {
         start: Long,
         result: SmartBufferFetcher.RangeResult?,
     ) {
+        val range = result ?: run {
+            synchronized(lock) { record.inFlight.remove(start) }
+            return
+        }
+        var added = false
         synchronized(lock) {
             record.inFlight.remove(start)
-            if (result == null) return
             if (record.retired || record.failed || record.complete) return
             if (recordsByUri[record.playbackUri] !== record) return
-            addSegmentLocked(record, result.start, result.bytes, result.total)
+            added = addSegmentLocked(record, range.start, range.bytes, range.total)
+        }
+        if (added) {
+            TrackLog.d(
+                TAG,
+                "seek range ${range.start}+${range.bytes.size} verified for ${record.mediaId}",
+                about = record.mediaId,
+            )
         }
     }
 
@@ -904,16 +976,16 @@ object SmartTrackBuffer {
         start: Long,
         bytes: ByteArray,
         reportedTotal: Long,
-    ) {
-        if (start < 0 || bytes.isEmpty()) return
+    ): Boolean {
+        if (start < 0 || bytes.isEmpty()) return false
         if (record.totalBytes <= 0 && reportedTotal > 0) record.totalBytes = reportedTotal
         var data = bytes
         val total = record.totalBytes
         if (total > 0) {
-            if (start >= total) return
+            if (start >= total) return false
             if (start + data.size > total) data = data.copyOf((total - start).toInt())
         }
-        if (data.isEmpty()) return
+        if (data.isEmpty()) return false
         record.segments.remove(start)?.let { record.segmentBytes -= it.size }
         record.segments[start] = data
         record.segmentBytes += data.size
@@ -926,6 +998,7 @@ object SmartTrackBuffer {
             it.remove()
             record.segmentBytes -= first.value.size
         }
+        return true
     }
 
     private fun findSegmentLocked(record: TrackRecord, position: Long): Segment? {

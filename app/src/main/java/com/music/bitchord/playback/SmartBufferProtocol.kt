@@ -235,6 +235,23 @@ internal object SmartBufferProtocol {
         return null
     }
 
+    /**
+     * A URL with its query values dropped, for logs.
+     *
+     * Scheme, host, path and parameter *names* are what tell a Tidal track
+     * from an ancillary request or a googlevideo rendition apart; the values
+     * are where signatures and tokens live, and Copy Log is pasted into
+     * issues. TrackLog redacts what it recognises on top of this.
+     */
+    fun describeUrl(url: String): String {
+        val withoutFragment = url.substringBefore('#')
+        val base = withoutFragment.substringBefore('?')
+        val names = withoutFragment.substringAfter('?', "")
+            .split('&')
+            .mapNotNull { pair -> pair.substringBefore('=').takeIf { it.isNotEmpty() } }
+        return if (names.isEmpty()) base else "$base?${names.joinToString("&") { "$it=…" }}"
+    }
+
     private fun losslessBytesPerSecond(format: StreamFormat?): Double? {
         if (format == null) return null
         val codec = format.codec?.lowercase()

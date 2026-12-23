@@ -1409,6 +1409,11 @@ class PlaybackService : MediaLibraryService() {
                 mediaItem.mediaId == swappingMediaId
             ) {
                 swappingMediaId = null
+                // The track id is the same but the rendition under it is not:
+                // an upgrade, revert or fallback changed the playback URI and
+                // the stream. Restart the copy for the new one instead of
+                // leaving the old copy registered for a stream nothing reads.
+                maybeStartSmartBuffer()
                 return
             }
 
@@ -1500,6 +1505,7 @@ class PlaybackService : MediaLibraryService() {
                 smartBufferJob?.cancel()
                 smartBufferJob = null
                 smartBufferFor = null
+                smartBufferUri = null
                 SmartTrackBuffer.setHolding(false)
                 SmartTrackBuffer.forget(endedId)
                 // The queue ran dry, so no transition will ever close the last
@@ -2213,6 +2219,7 @@ class PlaybackService : MediaLibraryService() {
                     ?.takeIf { it.url == resolvedUrl }
                     ?: QualityUpgrade.forcedStream(dataSpec.uri)
                         ?.takeIf { it.url == resolvedUrl }
+                val previousResolved = SmartTrackBuffer.resolvedStreamOf(dataSpec.uri.toString())?.url
                 SmartTrackBuffer.recordResolvedStream(
                     playbackUri = dataSpec.uri.toString(),
                     url = resolvedUrl,
@@ -2220,6 +2227,15 @@ class PlaybackService : MediaLibraryService() {
                     format = described?.format,
                     durationSec = described?.durationSec,
                 )
+                if (previousResolved != resolvedUrl) {
+                    TrackLog.d(
+                        "BitChord",
+                        "smart buffer source: ${SmartBufferProtocol.describeUrl(dataSpec.uri.toString())} -> " +
+                            "${SmartBufferProtocol.describeUrl(resolvedUrl)} " +
+                            "(${described?.format?.summary ?: "format unknown"})",
+                        about = mediaId,
+                    )
+                }
                 mediaId?.let {
                     StreamContainer.served(it, resolvedUrl)
                     if (reopenManifests && DirectSourceGate.isActive() &&
@@ -5130,6 +5146,9 @@ class PlaybackService : MediaLibraryService() {
     /** Which track [smartBufferJob] is copying. */
     private var smartBufferFor: String? = null
 
+    /** Which playback URI [smartBufferJob] is copying; a rendition swap changes it under one track. */
+    private var smartBufferUri: String? = null
+
     /**
      * Tracks whose buffer could not be built this session.
      *
@@ -5149,19 +5168,27 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun maybeStartSmartBuffer() {
         val currentId = player?.currentMediaItem?.mediaId
-        if (smartBufferFor != null && smartBufferFor != currentId) {
-            // The previous track is gone. Cancel its job and retire its copy
-            // at once; a crossfade still reading the old file keeps its reader
-            // pin, so the file is deleted when that reader closes rather than
-            // under it.
+        val currentUri = player?.currentMediaItem?.localConfiguration?.uri?.toString()
+        if (SmartTrackBuffer.bufferTargetChanged(smartBufferFor, smartBufferUri, currentId, currentUri)) {
+            // The previous track or rendition is gone. Cancel its job and
+            // retire its copy at once; a crossfade or a reader still on the
+            // old file keeps its reader pin, so the file is deleted when that
+            // reader closes rather than under it.
             val previous = smartBufferFor
+            TrackLog.d(
+                "BitChord",
+                "smart buffer target changed ${smartBufferUri?.let(SmartBufferProtocol::describeUrl)}" +
+                    " -> ${currentUri?.let(SmartBufferProtocol::describeUrl)}",
+                about = previous,
+            )
             smartBufferJob?.cancel()
             smartBufferJob = null
             SmartTrackBuffer.setHolding(false)
             SmartTrackBuffer.forget(previous)
             smartBufferFor = null
-            // A new track is a new decision; last track's failures say nothing
-            // about this one.
+            smartBufferUri = null
+            // A new track or rendition is a new decision; the last one's
+            // failures say nothing about this one.
             smartBufferFailed.clear()
         }
         if (!AppSettings.smartTrackBuffering.value) return
@@ -5185,7 +5212,12 @@ class PlaybackService : MediaLibraryService() {
         if (AudioCache.isFullyCached(uri)) return
 
         smartBufferFor = mediaId
-        TrackLog.d("BitChord", "smart buffering $mediaId (${uri.scheme} stream)", about = mediaId)
+        smartBufferUri = uriText
+        TrackLog.d(
+            "BitChord",
+            "smart buffering $mediaId (${SmartBufferProtocol.describeUrl(uriText)})",
+            about = mediaId,
+        )
         smartBufferJob = scope.launch(TrackLog.about(mediaId)) {
             val stream = runCatching { withContext(Dispatchers.IO) { smartBufferStream(mediaId, uri) } }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
@@ -5195,6 +5227,11 @@ class PlaybackService : MediaLibraryService() {
                 smartBufferFailed += mediaId
                 return@launch
             }
+            TrackLog.d(
+                "BitChord",
+                "smart buffer stream for $mediaId: ${SmartBufferProtocol.describeUrl(stream.url)}",
+                about = mediaId,
+            )
             // A DASH/HLS manifest is an index, not audio: copying its bytes
             // produces a file no extractor can open. Those tracks keep
             // streaming, which is the honest outcome rather than a broken copy.
@@ -5220,7 +5257,21 @@ class PlaybackService : MediaLibraryService() {
         // for this playback URI, including forced/automatic upgrades and
         // source-backed rows. Copy that one rather than resolving a second
         // time and possibly landing on another rendition.
-        SmartTrackBuffer.resolvedStreamOf(uri.toString())?.let { return it }
+        //
+        // At track start this job can run before the player has opened its
+        // source at all, so wait briefly for the seam instead of racing it.
+        // The wait is bounded and the job is cancelled when the track moves on.
+        val playbackUri = uri.toString()
+        val playerOwned = uri.authority == "watch" || uri.authority == "source"
+        if (playerOwned) {
+            SmartTrackBuffer.awaitResolvedStream(playbackUri)?.let { return it }
+            TrackLog.d(
+                "BitChord",
+                "no resolved stream for ${SmartBufferProtocol.describeUrl(playbackUri)} after the wait; falling back",
+                about = mediaId,
+            )
+        }
+        SmartTrackBuffer.resolvedStreamOf(playbackUri)?.let { return it }
         // An upgrade or a revert carries its stream on the URI's marker, and
         // that is the one the player is reading.
         QualityUpgrade.forcedStream(uri)?.let {
@@ -5232,7 +5283,21 @@ class PlaybackService : MediaLibraryService() {
         StreamChoice.of(mediaId)?.let {
             return SmartTrackBuffer.Stream(it.url, it.headers, it.format, it.durationSec)
         }
-        return when (uri.authority) {
+        val fallback = try {
+            fallbackStream(mediaId, uri)
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            TrackLog.w("BitChord", "fallback stream for $mediaId failed: ${e.message}", about = mediaId)
+            null
+        }
+        // The player may have opened its real stream while the fallback above
+        // resolved (that resolve can take seconds). The seam's answer is the
+        // one being played, so it wins over anything resolved here.
+        return SmartTrackBuffer.resolvedStreamOf(playbackUri) ?: fallback
+    }
+
+    private suspend fun fallbackStream(mediaId: String, uri: Uri): SmartTrackBuffer.Stream? =
+        when (uri.authority) {
             "watch" -> {
                 val videoId = uri.getQueryParameter("v") ?: return null
                 val url = StreamResolver.resolve(videoId)
@@ -5255,7 +5320,6 @@ class PlaybackService : MediaLibraryService() {
                 else -> null
             }
         }
-    }
 
     /**
      * Tells the buffer whether playback is starving.
@@ -5283,6 +5347,7 @@ class PlaybackService : MediaLibraryService() {
         smartBufferJob?.cancel()
         smartBufferJob = null
         smartBufferFor = null
+        smartBufferUri = null
         SmartTrackBuffer.setHolding(false)
         // Retire the copy. If playback already handed over to it, the active
         // handover source holds a reader pin and the file is deleted when that
@@ -9594,6 +9659,7 @@ class PlaybackService : MediaLibraryService() {
         smartBufferJob?.cancel()
         smartBufferJob = null
         smartBufferFor = null
+        smartBufferUri = null
         trackAnalyzer.release()
         loudnessRetryJob?.cancel()
         // The YouTube Music history entry for whatever was playing, closed out

@@ -2,6 +2,7 @@ package com.music.bitchord.ui.player
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -21,6 +22,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.conflate
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -325,14 +330,23 @@ fun rememberArtworkMesh(
      * second copy of the same cover comes over the wire.
      */
     artPx: Int = CARD_ART_PX,
-): ArtworkMesh? = rememberArtworkMesh(imageUrl, canvasFrame, artPx, seed = null)
+): ArtworkMesh? {
+    val frame by rememberUpdatedState(canvasFrame)
+    return rememberArtworkMesh(imageUrl, { frame }, artPx, seed = null)
+}
 
+/**
+ * [canvasFrame] is asked for in a flow rather than handed over: a clip
+ * followed live sends one ten times a second, and each one reaching this
+ * through composition recomposed the backdrop for it.
+ */
 @Composable
 internal fun rememberArtworkMesh(
-    imageUrl: String?, canvasFrame: ImageBitmap?, artPx: Int, seed: ArtworkMesh?,
+    imageUrl: String?, canvasFrame: () -> ImageBitmap?, artPx: Int, seed: ArtworkMesh?,
     clipKey: Any? = imageUrl,
 ): ArtworkMesh? {
     val context = LocalPlatformContext.current
+    val currentFrame by rememberUpdatedState(canvasFrame)
     // Keep the old single displayed mesh, but scope clip-derived pixels to the
     // clip owner and let the backdrop fade to fallback when a still is missing.
     var mesh by remember(imageUrl, clipKey) {
@@ -362,17 +376,22 @@ internal fun rememberArtworkMesh(
         }
     }
 
-    LaunchedEffect(imageUrl, clipKey, canvasFrame) {
-        val frame = canvasFrame ?: return@LaunchedEffect
-        // Reject frames that are too dark or uniform — they are almost always
-        // the first read after a surface recreation, before ExoPlayer has
-        // decoded real content.  A frame whose mean luminance is below this
-        // threshold is discarded; the last valid mesh is kept instead.
-        val found = withContext(Dispatchers.Default) {
-            if (isLikelyBlackFrame(frame)) null else meshOf(frame, imageUrl?.hashCode() ?: 0)
-        } ?: return@LaunchedEffect
-        mesh = found
-        if (clipKey != null) lastClipMesh = ClipMesh(clipKey, found)
+    LaunchedEffect(imageUrl, clipKey) {
+        // One frame read at a time, always the newest: a frame landing while
+        // the last is still being read replaces any waiting behind it. Keyed
+        // on the frame instead, each new one cancelled the read in progress,
+        // and a phone slower than the clip's frames never finished any.
+        snapshotFlow { currentFrame() }.filterNotNull().conflate().collect { frame ->
+            // Reject frames that are too dark or uniform — they are almost always
+            // the first read after a surface recreation, before ExoPlayer has
+            // decoded real content.  A frame whose mean luminance is below this
+            // threshold is discarded; the last valid mesh is kept instead.
+            val found = withContext(Dispatchers.Default) {
+                if (isLikelyBlackFrame(frame)) null else meshOf(frame, imageUrl?.hashCode() ?: 0)
+            } ?: return@collect
+            mesh = found
+            if (clipKey != null) lastClipMesh = ClipMesh(clipKey, found)
+        }
     }
     return mesh
 }
@@ -421,8 +440,15 @@ internal fun ArtworkMeshBackdrop(
     mesh: ArtworkMesh?, modifier: Modifier, seam: () -> Dp, fallback: Color = FallbackBackdrop,
     mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean = false,
     directSelection: Pair<Long, QueueEntryIdentity>? = null, directStill: Boolean = false,
+    /**
+     * Whether [mesh] is following a playing clip, a new one every few frames:
+     * each change then takes a short, even fade of about the gap between
+     * them, so the backdrop keeps up with the clip rather than trailing it.
+     */
+    live: Boolean = false,
 ) {
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val following by rememberUpdatedState(live)
 
     // The mesh on screen, and the one fading in over it. Two states rather than
     // one animated value because what crossfades here is a pair of bitmaps, not
@@ -445,11 +471,17 @@ internal fun ArtworkMeshBackdrop(
             appliedDirect = directSelection
             return@LaunchedEffect
         }
-        // A change arriving mid-fade. Whatever was fading in has been on screen
-        // for a while and is what the new one should fade *from*; leaving it in
-        // [incoming] would restart the fade from the mesh before it, and a clip
-        // sending frames faster than the fade runs would never settle at all.
-        incoming?.let { shown = it }
+        // A change arriving mid-fade: fade from exactly what is on screen. The
+        // half-finished blend is baked into one mesh and the new one fades in
+        // over that. Promoting the half-faded mesh to whole instead — or
+        // restarting from the mesh before it — jumped the backdrop on every
+        // change, which a clip sending frames faster than the fade runs turned
+        // into a flicker on each of them.
+        val interrupted = incoming != null
+        incoming?.let { pending ->
+            val base = shown
+            shown = if (base != null && !fadingToFallback) blendedMesh(base, pending, fade.value) else pending
+        }
         incoming = null
         fadingToFallback = false
         val current = shown
@@ -464,7 +496,14 @@ internal fun ArtworkMeshBackdrop(
         incoming = next
         fadingToFallback = next == null
         fade.snapTo(0f)
-        fade.animateTo(1f, tween(MESH_FADE_MS, easing = FastOutSlowInEasing))
+        // Changes coming back to back are a clip being followed live: a short,
+        // even fade each, so the backdrop tracks the clip rather than easing
+        // in and out of every frame of it.
+        fade.animateTo(
+            1f,
+            if (interrupted || following) tween(MESH_LIVE_FADE_MS, easing = LinearEasing)
+            else tween(MESH_FADE_MS, easing = FastOutSlowInEasing),
+        )
         shown = next
         incoming = null
         fadingToFallback = false
@@ -514,6 +553,29 @@ internal fun ArtworkMeshBackdrop(
             ),
         )
     }
+}
+
+/** [from] with [to] laid over it at [amount], as the backdrop draws the two: one mesh of what is on screen. */
+private fun blendedMesh(from: ArtworkMesh, to: ArtworkMesh, amount: Float): ArtworkMesh {
+    val t = amount.coerceIn(0f, 1f)
+    if (t >= 1f) return to
+    if (t <= 0f) return from
+    val a = from.image
+    val b = to.image
+    if (a.width != b.width || a.height != b.height) return to
+    val left = a.argbPixels()
+    val right = b.argbPixels()
+    val out = IntArray(left.size) { i ->
+        val l = left[i]
+        val r = right[i]
+        fun channel(shift: Int): Int {
+            val x = l shr shift and 0xFF
+            val y = r shr shift and 0xFF
+            return (x + (y - x) * t).roundToInt().coerceIn(0, 255)
+        }
+        (channel(24) shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+    return ArtworkMesh(imageBitmapOf(out, a.width, a.height))
 }
 
 private data class DrawnMesh(
@@ -735,6 +797,9 @@ private const val MESH_BLUR_PASSES = 3
  * a frame actually put it.
  */
 private const val MESH_FADE_MS = 900
+
+/** Each step of a mesh following a clip live: about the gap between its reads. */
+private const val MESH_LIVE_FADE_MS = 100
 
 /**
  * The most rows and columns of [source] that are actually looked at.

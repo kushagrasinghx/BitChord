@@ -106,6 +106,13 @@ object MixPlanner {
     /** How near a track's start (or end) a level curve has to reach to say where its sound starts (or ends). */
     private const val LEVEL_EDGE_SEC = 0.25
 
+    /**
+     * No blend starts before this share of the outgoing song: a mix belongs in
+     * its last quarter. The analyzer's outro can fall mid-song, at any drop in
+     * energy, and anchored there the blend ran in the middle of the track.
+     */
+    const val LAST_PART_SHARE = 0.75
+
     /** A blend ends this far before the outgoing song's audible end. */
     private const val END_GUARD_SEC = 0.3
 
@@ -309,7 +316,9 @@ object MixPlanner {
                 ?: outDur,
         )
         val inStart = if (into.isUsable) max(0.0, soundStart(into) ?: into.audibleStartTime ?: 0.0) else 0.0
-        val earliest = max(0.0, input.earliestOutSec)
+        // The last quarter, but never past the sound itself on a song with a long silent tail.
+        val lastPart = min(LAST_PART_SHARE * outDur, max(0.0, audibleEnd - END_GUARD_SEC))
+        val earliest = max(max(0.0, input.earliestOutSec), lastPart)
         val fadeCap = min(FADE_CAP_SEC, FADE_CAP_SHARE * outDur)
         val runwaySec = max(0.0, audibleEnd - END_GUARD_SEC - earliest)
 
@@ -324,7 +333,7 @@ object MixPlanner {
         val barsAvailable = outGrid?.let { floor(min(runwaySec, fadeCap) / it.barSec).toInt() } ?: 0
 
         // The natural stretches an 8-bar blend would cover, for the facts below.
-        val probeOut = outGrid?.let { naturalExit(out, it, audibleEnd, 8 * it.barSec) } ?: max(0.0, audibleEnd - 10)
+        val probeOut = outGrid?.let { naturalExit(out, it, audibleEnd, 8 * it.barSec, lastPart) } ?: max(0.0, audibleEnd - 10)
         val probeOutEnd = outGrid?.let { probeOut + 8 * it.barSec } ?: audibleEnd
         val probeIn = inGrid?.let { naturalEntry(into, it, 8 * it.barSec) } ?: inStart
         val probeInEnd = probeIn + (inGrid?.let { 8 * it.barSec } ?: 10.0)
@@ -380,7 +389,7 @@ object MixPlanner {
             var blendIn = bars * outGrid.barSec
 
             // exits: the natural one first, then whole phrases around it that still fit
-            val anchor = naturalExit(out, outGrid, audibleEnd, blendIn)
+            val anchor = naturalExit(out, outGrid, audibleEnd, blendIn, lastPart)
             val latest = audibleEnd - END_GUARD_SEC - blendIn
             var exits = listOf(0, -1, 1, -2, 2)
                 .filter { abs(it) <= SEARCH_PHRASES }
@@ -473,9 +482,12 @@ object MixPlanner {
         )
     }
 
-    /** The outgoing song's natural exit: the phrase that ends a blend of [blendIn] seconds at its outro, inside its sound. */
-    private fun naturalExit(out: TrackAnalysis, g: MixGrid, audibleEnd: Double, blendIn: Double): Double {
-        val outro = min(out.outroStartTime.takeIf { it > 0 } ?: audibleEnd, audibleEnd)
+    /**
+     * The outgoing song's natural exit: the phrase that ends a blend of [blendIn] seconds at its outro, inside its sound.
+     * An outro found before [lastPart] is a mid-song dip, not the end: the blend then rides into the sound's end instead.
+     */
+    private fun naturalExit(out: TrackAnalysis, g: MixGrid, audibleEnd: Double, blendIn: Double, lastPart: Double): Double {
+        val outro = min(out.outroStartTime.takeIf { it >= lastPart } ?: audibleEnd, audibleEnd)
         return max(0.0, min(g.phraseAtOrBefore(outro - blendIn), g.phraseAtOrBefore(audibleEnd - blendIn - g.barSec)))
     }
 

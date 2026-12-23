@@ -251,4 +251,29 @@ class MixPlannerTest {
         val into = MixStyles.value(style, false, MixLane.GAIN, 0.5)
         close(1.0, out * out + into * into)
     }
+
+    @Test
+    fun aMidSongOutroDoesNotPullTheMixIntoTheMiddle() {
+        // the analyzer read an energy dip at 1:40 of a 4:00 song as its outro
+        val p = plan(analysis(outroStart = 100.0, tailBeats = beats(0.9)), analysis())
+        assertTrue(p.mixOutSec >= 0.75 * 240, "mixed at ${p.mixOutSec}")
+        assertTrue(p.mixOutSec + p.durationSec <= 240)
+        // ridden into the end instead, as with no outro at all
+        assertTrue(p.mixOutSec + p.durationSec >= 240 - 0.3 - 2 * 2.0 - 16 * 2.0, "ended at ${p.mixOutSec + p.durationSec}")
+    }
+
+    @Test
+    fun everyMixStartsInTheLastQuarter() {
+        for (duration in listOf(40.0, 90.0, 180.0, 240.0, 420.0)) {
+            for (outro in listOf(0.0, 0.3, 0.5, 0.7, 0.9).map { it * duration }) {
+                for (tail in listOf(null, beats(0.3), beats(0.9))) {
+                    val p = plan(analysis(duration = duration, outroStart = outro, tailBeats = tail), analysis())
+                    assertTrue(
+                        p.mixOutSec >= 0.75 * duration - 1e-6,
+                        "${p.style.id} on a ${duration}s song, outro $outro: mixed at ${p.mixOutSec}",
+                    )
+                }
+            }
+        }
+    }
 }

@@ -282,6 +282,7 @@ fun SettingsScreen(
     val showTotalDuration by AppSettings.showTotalDuration.collectAsStateWithLifecycle()
     val playerTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
+    val carLyricsRomanized by AppSettings.carLyricsRomanized.collectAsStateWithLifecycle()
     val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
@@ -1602,6 +1603,25 @@ fun SettingsScreen(
                         },
                         trailing = { Chevron() },
                         onClick = onTranslationLanguage,
+                    )
+                }
+                // The car's Lyrics button is pressed in the car, not here —
+                // see PlaybackService.carButtons. This is the one part of it
+                // worth setting in advance, because romanizing can reach the
+                // network and nobody should be choosing that while driving.
+                val carLyricsRomanizedTitle = stringResource(R.string.car_lyrics_romanized)
+                row(carLyricsRomanizedTitle, "lyrics", "car", "android auto", "romanize", "karaoke", "sing") {
+                    SettingsRow(
+                        icon = SfIcons.Font,
+                        title = carLyricsRomanizedTitle,
+                        subtitle = stringResource(R.string.car_lyrics_romanized_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = carLyricsRomanized,
+                                onCheckedChange = AppSettings::setCarLyricsRomanized,
+                            )
+                        },
+                        onClick = { AppSettings.setCarLyricsRomanized(!carLyricsRomanized) },
                     )
                 }
             }

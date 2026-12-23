@@ -115,6 +115,7 @@ import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueEntryIdentity
@@ -250,6 +251,12 @@ const val ACTION_START_STATION = "com.music.bitchord.action.START_STATION"
 /** The car's Listen Together controls: start a party here, or leave the one this phone is in. */
 const val ACTION_PARTY_START = "com.music.bitchord.action.PARTY_START"
 const val ACTION_PARTY_LEAVE = "com.music.bitchord.action.PARTY_LEAVE"
+
+/** The car's Lyrics button: put the words on the dashboard, or go back to the artist. */
+const val ACTION_TOGGLE_CAR_LYRICS = "com.music.bitchord.action.TOGGLE_CAR_LYRICS"
+
+/** The car's Romanize button, beside Lyrics: the words in Latin letters, or as written. */
+const val ACTION_TOGGLE_CAR_ROMANIZE = "com.music.bitchord.action.TOGGLE_CAR_ROMANIZE"
 const val ACTION_REVERT_TO_ORIGINAL = "com.music.bitchord.action.REVERT_TO_ORIGINAL"
 const val ACTION_SWAP_TO_VERSION = "com.music.bitchord.action.SWAP_TO_VERSION"
 
@@ -1103,6 +1110,8 @@ class PlaybackService : MediaLibraryService() {
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
+    private val carLyricsCommand = SessionCommand(ACTION_TOGGLE_CAR_LYRICS, Bundle.EMPTY)
+    private val carRomanizeCommand = SessionCommand(ACTION_TOGGLE_CAR_ROMANIZE, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     private val partyStartCommand = SessionCommand(ACTION_PARTY_START, Bundle.EMPTY)
     private val partyLeaveCommand = SessionCommand(ACTION_PARTY_LEAVE, Bundle.EMPTY)
@@ -1226,7 +1235,18 @@ class PlaybackService : MediaLibraryService() {
     private var serviceLyrics: List<LyricLine>? = null
     /** The song [serviceLyrics] belong to: the previous track's lines never time against the next one. */
     private var serviceLyricsFor: String? = null
+    /**
+     * The car's Latin reading of [serviceLyrics], the song it was made for, and
+     * the request in flight for it. Null lines for a song already recorded here
+     * mean romanization was asked for and had nothing to give: the original
+     * words stay up, and it is not asked again for that song.
+     */
+    private var serviceLyricsRomanized: List<LyricLine>? = null
+    private var serviceLyricsRomanizedFor: String? = null
+    private var serviceLyricsRomanizeJob: Job? = null
     private var lastPublishedSubtitle: String? = null
+    /** The line after [lastPublishedSubtitle]'s, for a car; see [sessionNextLine]. */
+    private var lastPublishedNextLine: String? = null
     private var lyricsTickerJob: Job? = null
 
     /**
@@ -2415,6 +2435,8 @@ class PlaybackService : MediaLibraryService() {
         cast = speakers,
         onShuffleRequest = ::toggleShuffleFromSession,
         onLockedRefusal = ::reportPartyLocked,
+        lineGoesInArtist = { inCar },
+        getNextLine = { lastPublishedNextLine },
     ) { lastPublishedSubtitle }
 
     /**
@@ -2717,16 +2739,46 @@ class PlaybackService : MediaLibraryService() {
      * repeat to a driver.
      */
     private fun carButtons(): List<CommandButton> {
+        // Lyrics on the dashboard, or the artist. Offered only while the lookup
+        // itself is on — with Synced lyrics off there are no words to show and
+        // the button would do nothing. Android Auto dims only disabled buttons,
+        // so "on" gains a dot rather than losing opacity, as Shuffle does above.
+        val lyrics = if (!AppSettings.syncedLyrics.value) null else {
+            val showing = AppSettings.carLyrics.value
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(if (showing) R.drawable.ic_auto_lyrics_on else R.drawable.ic_auto_lyrics_off)
+                .setSessionCommand(carLyricsCommand)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(if (showing) R.string.car_lyrics_hide else R.string.car_lyrics_show))
+                .build()
+        }
+        // Romanize, the globe the full lyrics view uses for it. Only once the
+        // words are up: with Lyrics off it governs nothing, and a row of
+        // buttons a driver has to read is the thing to keep short.
+        val romanize = if (!AppSettings.syncedLyrics.value || !AppSettings.carLyrics.value) null else {
+            val latin = AppSettings.carLyricsRomanized.value
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(if (latin) R.drawable.ic_auto_romanize_on else R.drawable.ic_auto_romanize_off)
+                .setSessionCommand(carRomanizeCommand)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setDisplayName(getString(if (latin) R.string.car_romanize_off else R.string.car_romanize_on))
+                .build()
+        }
         // In a party the queue is shared: Radio acts on this player alone,
-        // behind PartySync's back, so it's left out there.
+        // behind PartySync's back, so it's left out there. The lyric line is
+        // this phone's own display and stays.
         if (ListenTogether.state.value.inParty) {
             val armed = SystemClock.elapsedRealtime() < partyLeaveArmedUntil
-            return notificationButtons(forCar = true) + CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                .setCustomIconResId(if (armed) R.drawable.ic_auto_party_leave_confirm else R.drawable.ic_auto_party_leave)
-                .setSessionCommand(partyLeaveCommand)
-                .setSlots(CommandButton.SLOT_OVERFLOW)
-                .setDisplayName(getString(if (armed) R.string.auto_party_leave_confirm else R.string.listen_together_leave))
-                .build()
+            return notificationButtons(forCar = true) + listOfNotNull(
+                lyrics,
+                romanize,
+                CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                    .setCustomIconResId(if (armed) R.drawable.ic_auto_party_leave_confirm else R.drawable.ic_auto_party_leave)
+                    .setSessionCommand(partyLeaveCommand)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
+                    .setDisplayName(getString(if (armed) R.string.auto_party_leave_confirm else R.string.listen_together_leave))
+                    .build(),
+            )
         }
         val current = player?.currentMediaItem?.toSong()
         val station = current
@@ -2750,7 +2802,7 @@ class PlaybackService : MediaLibraryService() {
                 .setDisplayName(getString(if (creating) R.string.listen_together_creating else R.string.listen_together_create))
                 .build()
         }
-        return notificationButtons(forCar = true) + listOfNotNull(station, party)
+        return notificationButtons(forCar = true) + listOfNotNull(lyrics, romanize, station, party)
     }
 
     /**
@@ -2776,9 +2828,12 @@ class PlaybackService : MediaLibraryService() {
             withContext(Dispatchers.Main) {
                 if (connected == inCar) return@withContext
                 inCar = connected
-                // The car's buttons, and the plain artist line in place of lyrics; see updateLyricSubtitle.
+                // The car's buttons, and whether the lyric line shows there at all;
+                // see sessionSubtitle.
                 refreshCustomLayouts()
                 updateLyricSubtitle()
+                // A romanized reading is only ever fetched for a connected car.
+                romanizeCarLyrics()
             }
         }
     }
@@ -2822,6 +2877,54 @@ class PlaybackService : MediaLibraryService() {
     private var publishedButtons: List<CommandButton>? = null
     private var publishedButtonsSession: MediaSession? = null
     private var publishedButtonsController: MediaSession.ControllerInfo? = null
+
+    /** The car's Lyrics button: the words on the dashboard, or the artist. */
+    private fun toggleCarLyricsFromSession() {
+        AppSettings.setCarLyrics(!AppSettings.carLyrics.value)
+    }
+
+    /** The car's Romanize button: a Latin reading of the words, or them as written. */
+    private fun toggleCarRomanizeFromSession() {
+        AppSettings.setCarLyricsRomanized(!AppSettings.carLyricsRomanized.value)
+    }
+
+    /**
+     * Romanizes the lines the car is about to show, once per song.
+     *
+     * The same romanization the full lyrics view offers, and the same cache:
+     * [LyricsTranslation.romanize] answers from memory or disk after the first
+     * time, and returns
+     * [AlreadyRomanized][LyricsTranslation.RomanizationResult.AlreadyRomanized]
+     * for lyrics already in Latin script without a request at all, so a song
+     * that needs nothing costs nothing. Asked for only while a car is connected
+     * and showing lyrics, so a phone on its own never reaches the network for
+     * this. Anything short of a romanized set leaves the original words up, and
+     * the song is recorded either way so one refusal is not retried every tick.
+     */
+    private fun romanizeCarLyrics() {
+        if (!inCar || !AppSettings.carLyrics.value || !AppSettings.carLyricsRomanized.value) return
+        val videoId = serviceLyricsFor ?: return
+        if (serviceLyricsRomanizedFor == videoId) return
+        val lines = serviceLyrics?.takeIf { it.isNotEmpty() } ?: return
+        serviceLyricsRomanizeJob?.cancel()
+        serviceLyricsRomanizeJob = scope.launch(Dispatchers.IO) {
+            val romanized = runCatching {
+                LyricsTranslation.romanize(
+                    trackId = videoId,
+                    lines = lines,
+                    targetLanguageTag = AppSettings.translationLanguage.value,
+                )
+            }.getOrNull() as? LyricsTranslation.RomanizationResult.Romanized
+            withContext(Dispatchers.Main) {
+                // The song moved on while the answer was in flight: it belongs
+                // to a track that is no longer playing.
+                if (serviceLyricsFor != videoId) return@withContext
+                serviceLyricsRomanized = romanized?.lines
+                serviceLyricsRomanizedFor = videoId
+                if (romanized != null) updateLyricSubtitle()
+            }
+        }
+    }
 
     /**
      * Replaces everything around the current track with its YouTube Music
@@ -8720,7 +8823,24 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.prioritizeSyllableSync,
             ).collect {
                 loadLyricsForCurrentTrack()
+                // Synced lyrics off takes the car's Lyrics button away with it.
+                refreshCustomLayouts()
             }
+        }
+        scope.launch {
+            // The car's own two switches. Both can be flipped long after the
+            // car connected and the song's lyrics loaded, so each one asks for
+            // the button state, the line and the romanized reading again.
+            combine(
+                AppSettings.carLyrics,
+                AppSettings.carLyricsRomanized,
+            ) { showing, romanized -> showing to romanized }
+                .distinctUntilChanged()
+                .collect {
+                    refreshCustomLayouts()
+                    romanizeCarLyrics()
+                    updateLyricSubtitle()
+                }
         }
         scope.launch {
             AppSettings.spatialAudio.collect { applySpatialAudioEnabled() }
@@ -9490,6 +9610,11 @@ class PlaybackService : MediaLibraryService() {
         val trackDurationMs = (player?.duration ?: 0L).takeIf { it > 0 } ?: 0L
 
         serviceLyricsJob?.cancel()
+        // The romanized copy belongs to the lines being replaced, whether the
+        // track changed or a source setting did.
+        serviceLyricsRomanizeJob?.cancel()
+        serviceLyricsRomanized = null
+        serviceLyricsRomanizedFor = null
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
             val localUri = currentSong.localUri
             val embedded = localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
@@ -9514,6 +9639,7 @@ class PlaybackService : MediaLibraryService() {
                 serviceLyricsFor = currentSong.videoId
                 // Paused too: a track chosen while paused shows its own first line now, not on Play.
                 updateLyricSubtitle()
+                romanizeCarLyrics()
             }
         }
     }
@@ -9534,38 +9660,58 @@ class PlaybackService : MediaLibraryService() {
         updateLyricSubtitle()
     }
 
+    /**
+     * The lines the session should be showing for [videoId]: the car's
+     * romanized reading when one was asked for and arrived, else the words as
+     * the sources gave them.
+     */
+    private fun lyricsForSubtitle(videoId: String): List<LyricLine>? {
+        if (serviceLyricsFor != videoId) return null
+        val romanized = serviceLyricsRomanized?.takeIf { serviceLyricsRomanizedFor == videoId }
+        return if (romanized != null && inCar && AppSettings.carLyricsRomanized.value) {
+            romanized
+        } else {
+            serviceLyrics
+        }
+    }
+
     private fun updateLyricSubtitle() {
         val exoPlayer = player ?: return
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
-        val lines = serviceLyrics?.takeIf { serviceLyricsFor == currentSong.videoId }
+        val lines = lyricsForSubtitle(currentSong.videoId)
         val pos = crossfade?.loopPositionMs() ?: exoPlayer.currentPosition
-        // Not while a car is connected. Each line is a fresh now-playing update, every
-        // couple of seconds, and Android Auto redraws Now Playing and its queue on each
-        // one: a driver scrolling the queue was thrown back to the top. Lyrics streaming
-        // on a car screen is the distraction its guidelines ask apps to avoid anyway.
-        // The lock screen and notification read the same session, so they show the artist
-        // too while a car is connected, and the lyric line again once it's gone.
-        val subtitleText = if (!inCar && lines != null && lines.isNotEmpty() && AppSettings.syncedLyrics.value) {
-            val idx = lines.indexOfLast { it.timeMs <= pos }
-            val currentLine = lines.getOrNull(idx)
-            if (currentLine != null && !currentLine.isGap && currentLine.text.isNotBlank()) {
-                "♪ ${currentLine.text}"
-            } else {
-                currentSong.artist
-            }
-        } else {
-            currentSong.artist
-        }
+        val subtitleText = sessionSubtitle(
+            artist = currentSong.artist,
+            lines = lines,
+            positionMs = pos,
+            syncedLyrics = AppSettings.syncedLyrics.value,
+            inCar = inCar,
+            carLyrics = AppSettings.carLyrics.value,
+        )
+        val nextLineText = sessionNextLine(
+            lines = lines,
+            positionMs = pos,
+            syncedLyrics = AppSettings.syncedLyrics.value,
+            inCar = inCar,
+            carLyrics = AppSettings.carLyrics.value,
+        )
 
         val wanted = MediaMetadata.Builder()
             .setTitle(currentSong.playbackSource)
             .setSubtitle(subtitleText)
+            // Carried here only so a change to it republishes, the same way
+            // the subtitle does; what a car reads is set in getMediaMetadata.
+            .setDescription(nextLineText)
             .build()
         // Also when the deck holds something else: each ExoPlayer deck keeps its own playlist
         // metadata, so a crossfade, a Revert or an output rebuild hands the session a stale
         // queue title even when the subtitle (in a car, the artist) hasn't moved.
-        if (subtitleText != lastPublishedSubtitle || exoPlayer.playlistMetadata != wanted) {
+        if (subtitleText != lastPublishedSubtitle ||
+            nextLineText != lastPublishedNextLine ||
+            exoPlayer.playlistMetadata != wanted
+        ) {
             lastPublishedSubtitle = subtitleText
+            lastPublishedNextLine = nextLineText
             // The playlist metadata is only the trigger here: changing it makes the
             // session re-read SessionPlayer.getMediaMetadata, which carries the line.
             // It is also the queue's title in Android Auto, so it holds the queue's
@@ -9630,6 +9776,10 @@ class PlaybackService : MediaLibraryService() {
         private val onShuffleRequest: () -> Unit,
         /** A locked listener's action was refused here; tell them why. */
         private val onLockedRefusal: () -> Unit,
+        /** Whether the caption has to be written to the artist too; see [getMediaMetadata]. */
+        private val lineGoesInArtist: () -> Boolean,
+        /** The line after the caption's, for a car; see [sessionNextLine]. */
+        private val getNextLine: () -> String?,
         private val getSubtitle: () -> String?,
     ) : ForwardingPlayer(player), CastSink {
 
@@ -10182,11 +10332,30 @@ class PlaybackService : MediaLibraryService() {
             val base = wrappedPlayer.mediaMetadata
             // Nothing queued, nothing to caption: the last track's line stays with it.
             val subtitle = getSubtitle()?.takeIf { wrappedPlayer.currentMediaItem != null }
-            return if (!subtitle.isNullOrBlank()) {
-                base.buildUpon().setSubtitle(subtitle).build()
-            } else {
-                base
-            }
+            if (subtitle.isNullOrBlank()) return base
+            val built = base.buildUpon().setSubtitle(subtitle)
+            // MediaMetadataCompat.getDescription(), which is what a car and the
+            // lock screen read, uses DISPLAY_TITLE/DISPLAY_SUBTITLE only when
+            // DISPLAY_TITLE is set; with it unset it falls back to TITLE/ARTIST
+            // and never looks at the subtitle at all. So the title has to be
+            // stated as the display title for the line under it to be read.
+            if (base.displayTitle == null) built.setDisplayTitle(base.title)
+            // Android Auto's Now Playing draws the artist under the title and
+            // ignores the subtitle; the lock screen and notification read the
+            // subtitle. So in a car the line has to go in both, or pressing
+            // Lyrics there changes a field nothing on that screen is reading.
+            // Out of a car this is left alone, and the artist stays the artist.
+            //
+            // Not a special case for the lyric line: with Lyrics off, or on a
+            // track with no words to show, [sessionSubtitle] has already made
+            // this the artist, so writing it back changes nothing.
+            if (lineGoesInArtist()) built.setArtist(subtitle)
+            // The line coming up, in a field of its own. A car that draws a
+            // third row shows it; one that does not leaves the sung line the
+            // whole of its row, which a second line inside the subtitle took
+            // away in a narrow split view.
+            getNextLine()?.let(built::setDescription)
+            return built.build()
         }
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
@@ -10305,6 +10474,8 @@ class PlaybackService : MediaLibraryService() {
                 .add(clearBoundedContextCommand)
                 .add(autoplayCommand)
                 .add(shuffleCommand)
+                .add(carLyricsCommand)
+                .add(carRomanizeCommand)
                 .add(startStationCommand)
                 .add(partyStartCommand)
                 .add(partyLeaveCommand)
@@ -10379,6 +10550,8 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_CLEAR_BOUNDED_CONTEXT -> clearBoundedContext()
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
+                ACTION_TOGGLE_CAR_LYRICS -> toggleCarLyricsFromSession()
+                ACTION_TOGGLE_CAR_ROMANIZE -> toggleCarRomanizeFromSession()
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_PARTY_START -> startPartyFromCar()
                 ACTION_PARTY_LEAVE -> leavePartyFromCar()
@@ -12344,6 +12517,60 @@ internal fun lyricsSettingChanges(
 ): Flow<List<Any>> = combine(synced, sources, order, prioritizeSyllableSync) { s, src, o, p ->
     listOf(s, src, o, p)
 }.distinctUntilChanged()
+
+/**
+ * What the media session shows under the title: the line being sung, or the
+ * artist.
+ *
+ * A connected car is the one surface that has to ask. Each line is a fresh
+ * now-playing update, every couple of seconds, and Android Auto redraws Now
+ * Playing and its queue on each one, so a driver who had scrolled the queue is
+ * thrown back to the top; streaming text on a car screen is also the
+ * distraction its guidelines ask apps to avoid. So the car shows the artist
+ * until the listener presses Lyrics there — [AppSettings.carLyrics] — and the
+ * lock screen and notification, which read the same session, follow it.
+ */
+internal fun sessionSubtitle(
+    artist: String,
+    lines: List<LyricLine>?,
+    positionMs: Long,
+    syncedLyrics: Boolean,
+    inCar: Boolean,
+    carLyrics: Boolean,
+): String {
+    if (!syncedLyrics) return artist
+    if (inCar && !carLyrics) return artist
+    if (lines.isNullOrEmpty()) return artist
+    val index = lines.indexOfLast { it.timeMs <= positionMs }
+    val line = lines.getOrNull(index) ?: return artist
+    if (line.isGap || line.text.isBlank()) return artist
+    return "♪ ${line.text}"
+}
+
+/**
+ * The line coming up, for the car to put under the one being sung.
+ *
+ * Its own metadata field rather than a second line inside the subtitle. A
+ * narrow split view gives the subtitle one row and flattens a newline into it,
+ * so appending there spent the room on a line that isn't being sung yet and cut
+ * the one that is. A field of its own is the car's to draw or drop: the wide
+ * view can show it, the narrow one can leave it out, and either way the sung
+ * line keeps the whole row. Android Auto never says which view is up, so this
+ * is the only way the two can differ.
+ */
+internal fun sessionNextLine(
+    lines: List<LyricLine>?,
+    positionMs: Long,
+    syncedLyrics: Boolean,
+    inCar: Boolean,
+    carLyrics: Boolean,
+): String? {
+    if (!syncedLyrics || !inCar || !carLyrics) return null
+    if (lines.isNullOrEmpty()) return null
+    val index = lines.indexOfLast { it.timeMs <= positionMs }
+    if (index < 0) return null
+    return lines.drop(index + 1).firstOrNull { !it.isGap && it.text.isNotBlank() }?.text
+}
 
 /** The session wrapper when present, because it routes pause to the active speaker. */
 internal fun sleepPauseTarget(sessionPlayer: Player?, localPlayer: Player?): Player? = sessionPlayer ?: localPlayer

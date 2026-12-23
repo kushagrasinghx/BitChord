@@ -976,6 +976,13 @@
     <string name="advanced_automix">Advanced Automix</string>
     <string name="advanced_automix_subtitle">Mixes like a DJ: keeps the beats locked, makes each move on the beat, and cuts between songs that won\'t blend. No extra processing.</string>
     <string name="no_lyrics_sources_enabled">None. Lyrics will not be fetched.</string>
+    <!-- The car's Lyrics button, named for what pressing it does. -->
+    <string name="car_lyrics_show">Show lyrics</string>
+    <string name="car_lyrics_hide">Hide lyrics</string>
+    <string name="car_lyrics_romanized">Romanize car lyrics</string>
+    <string name="car_lyrics_romanized_subtitle">Words in another script are shown in Latin letters on the car screen</string>
+    <string name="car_romanize_on">Romanize lyrics</string>
+    <string name="car_romanize_off">Show original script</string>
     <string name="song_cache_large_subtitle">Keeps up to %1$s of downloaded audio on disk. This can take a noticeable share of your free space.</string>
     <string name="song_cache_limit_subtitle">Keeps downloaded audio on disk for instant seeking and replays</string>
     <string name="replay_genres_enabled_subtitle">Asks MusicBrainz for an artist’s genres. Only the artist name is sent.</string>

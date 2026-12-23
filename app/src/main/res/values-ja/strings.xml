@@ -670,6 +670,12 @@
     <string name="advanced_automix">高度なオートミックス</string>
     <string name="advanced_automix_subtitle">DJ のようにミックスします。ビートを揃え、切り替えを拍に合わせ、合わない曲同士はカットでつなぎます。追加の処理は不要です。</string>
     <string name="no_lyrics_sources_enabled">なし。歌詞は取得されません。</string>
+    <string name="car_lyrics_show">歌詞を表示</string>
+    <string name="car_lyrics_hide">歌詞を非表示</string>
+    <string name="car_lyrics_romanized">車内の歌詞をローマ字に</string>
+    <string name="car_lyrics_romanized_subtitle">他の文字体系の歌詞を車の画面にラテン文字で表示します</string>
+    <string name="car_romanize_on">歌詞をローマ字に</string>
+    <string name="car_romanize_off">元の文字で表示</string>
     <string name="song_cache_large_subtitle">ダウンロードした音声を最大%1$sまでディスクに保持します。空き容量をかなり使用することがあります。</string>
     <string name="song_cache_limit_subtitle">即座にシークや再生ができるよう、ダウンロードした音声をディスクに保持します</string>
     <string name="replay_genres_enabled_subtitle">MusicBrainzにアーティストのジャンルを問い合わせます。送信されるのはアーティスト名のみです。</string>

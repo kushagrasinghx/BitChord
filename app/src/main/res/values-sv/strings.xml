@@ -871,6 +871,12 @@
     <string name="advanced_automix">Avancerad Automix</string>
     <string name="advanced_automix_subtitle">Mixar som en DJ: håller takten låst, gör varje byte på takten och klipper mellan låtar som inte blandas. Ingen extra bearbetning.</string>
     <string name="no_lyrics_sources_enabled">Inga. Text kommer inte att hämtas.</string>
+    <string name="car_lyrics_show">Visa låttext</string>
+    <string name="car_lyrics_hide">Dölj låttext</string>
+    <string name="car_lyrics_romanized">Romanisera låttext i bilen</string>
+    <string name="car_lyrics_romanized_subtitle">Låttexter med andra skriftsystem visas med latinska bokstäver på bilskärmen</string>
+    <string name="car_romanize_on">Romanisera låttext</string>
+    <string name="car_romanize_off">Visa originalskrift</string>
     <string name="song_cache_large_subtitle">Behåller upp till %1$s nedladdat ljud på disken. Det kan ta en märkbar del av ditt lediga utrymme.</string>
     <string name="song_cache_limit_subtitle">Behåller nedladdat ljud på disken för omedelbar sökning och omspelning</string>
     <string name="replay_genres_enabled_subtitle">Frågar Last.fm efter en artists genrer. Endast artistnamnet skickas.</string>

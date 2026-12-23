@@ -32,3 +32,30 @@ internal fun List<LyricLine>.withInstrumentalGaps(): List<LyricLine> {
     }
     return out
 }
+
+/** The music notes a source writes in place of words over an instrumental stretch. */
+private val INSTRUMENTAL_MARKS = setOf(0x266A, 0x266B, 0x266C, 0x2669, 0x1F3B5, 0x1F3B6)
+
+/**
+ * True for a line that is only music notes, like YouTube Music's "♪": the
+ * source's own way of saying "no singing here". Read as a break, it gets the
+ * dots and the instrumental one-liner instead of a lone note sung as a word.
+ */
+internal fun isInstrumentalMark(text: String): Boolean {
+    var any = false
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        when {
+            cp in INSTRUMENTAL_MARKS -> any = true
+            // The emoji forms can carry a variation selector.
+            !Character.isWhitespace(cp) && cp != 0xFE0F && cp != 0xFE0E -> return false
+        }
+        i += Character.charCount(cp)
+    }
+    return any
+}
+
+/** Drops a break that follows another one, which would only repeat it. */
+internal fun List<LyricLine>.withoutDoubledGaps(): List<LyricLine> =
+    filterIndexed { index, line -> !line.isGap || getOrNull(index - 1)?.isGap != true }

@@ -214,11 +214,11 @@ class StableSessionControllerTest {
     }
 
     @Test
-    fun inACarALoopMixWrapIsNotAnnounced() {
+    fun inACarAnInternalJumpIsNotAnnounced() {
         // Android Auto redraws its queue from the top on every playback state.
         inCar = true
         val jumps = jumpsHeardAfter(30_000L, Player.DISCONTINUITY_REASON_INTERNAL)
-        assertTrue("a loop-mix wrap reached controllers in a car: $jumps", jumps.none { it in 29_000L..31_000L })
+        assertTrue("an internal jump reached controllers in a car: $jumps", jumps.none { it in 29_000L..31_000L })
     }
 
     @Test

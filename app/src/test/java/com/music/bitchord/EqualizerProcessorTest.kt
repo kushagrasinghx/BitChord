@@ -111,7 +111,7 @@ class EqualizerProcessorTest {
         val broadCurve = toneCurve(0, steps, focused = false)
         val focusedCurve = toneCurve(0, steps, focused = true)
 
-        // An octave below the 1 kHz centre, where the two skirts are furthest
+        // An reference below the 1 kHz centre, where the two skirts are furthest
         // apart: the wide bell is still lifting and the narrow one has let go.
         val broadSkirt = measure(broad, 500.0) - broadCurve.preampDb
         val focusedSkirt = measure(focused, 500.0) - focusedCurve.preampDb

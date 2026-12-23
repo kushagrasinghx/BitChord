@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Automix · questo brano: %1$s · successivo: %2$s</string>
     <string name="automix_not_supported_video">Automix non supportato sui video musicali</string>
     <string name="automix_stopped_in_party">Automix: interrotto in “Ascoltare insieme”</string>
+    <string name="automix_stopped_karaoke">Automix: in pausa finché il karaoke è attivo</string>
+    <string name="automix_waiting_cool">Automix: in attesa che il telefono si raffreddi</string>
     <string name="autoplay">AutoPlay</string>
     <string name="autoplay_empty_description">Continuerà con musica simile</string>
     <string name="autoplay_off">AutoPlay disattivo</string>
@@ -123,10 +125,13 @@
     <string name="karaoke_start">Canta: abbassa la voce</string>
     <string name="karaoke_stop">Smetti di cantare</string>
     <string name="karaoke_preparing">Preparazione della voce</string>
-    <string name="karaoke_vocal_level">Livello della voce</string>
     <string name="karaoke_not_on_output">Il karaoke non può modificare l’audio su questa uscita</string>
     <string name="karaoke_failed">Il karaoke non è riuscito a leggere questo brano</string>
-    <string name="karaoke_mix_paused">Automix e la dissolvenza incrociata sono in pausa mentre canti</string>
+    <string name="karaoke_stem_vocals">Voce</string>
+    <string name="karaoke_stem_drums">Batteria</string>
+    <string name="karaoke_stem_bass">Basso</string>
+    <string name="karaoke_stem_other">Strumenti</string>
+    <string name="karaoke_device_too_slow">Il karaoke richiede un telefono ad alte prestazioni. Questo non è abbastanza veloce per farlo funzionare in modo fluido.</string>
     <string name="translating_lyrics_to">Traduzione in %1$s…</string>
     <string name="up_next">In arrivo</string>
     <string name="upgrading_quality">Aggiornamento qualità</string>
@@ -178,6 +183,7 @@
     <string name="shelf_from_your_library">Dalla tua raccolta</string>
     <string name="shelf_hits_today">Hit di oggi</string>
     <string name="shelf_listen_again">Ascolta di nuovo</string>
+    <string name="speed_dial">Selezione rapida</string>
     <string name="shelf_mixed_for_you">Mix per te</string>
     <string name="shelf_new_releases">Nuove uscite</string>
     <string name="shelf_quick_picks">Scelte rapide</string>

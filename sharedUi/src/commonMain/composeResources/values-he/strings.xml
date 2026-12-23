@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Automix · השיר הזה: %1$s · הבא: %2$s</string>
     <string name="automix_not_supported_video">Automix אינו נתמך בקטעי וידאו</string>
     <string name="automix_stopped_in_party">Automix: הופסק בהאזנה ביחד</string>
+    <string name="automix_stopped_karaoke">Automix: מושהה כל עוד הקריוקי פועל</string>
+    <string name="automix_waiting_cool">Automix: ממתין שהטלפון יתקרר</string>
     <string name="autoplay">הפעלה אוטומטית</string>
     <string name="autoplay_empty_description">מוזיקה דומה תמשיך להתנגן</string>
     <string name="autoplay_off">הפעלה אוטומטית כבויה</string>
@@ -123,10 +125,13 @@
     <string name="karaoke_start">לשיר יחד: הנמכת השירה</string>
     <string name="karaoke_stop">הפסקת השירה</string>
     <string name="karaoke_preparing">מכין את השירה</string>
-    <string name="karaoke_vocal_level">עוצמת השירה</string>
     <string name="karaoke_not_on_output">קריוקי לא יכול לשנות את השמע ביציאה הזו</string>
     <string name="karaoke_failed">קריוקי לא הצליח לקרוא את השיר הזה</string>
-    <string name="karaoke_mix_paused">Automix ו-Crossfade מושהים בזמן שאתם שרים</string>
+    <string name="karaoke_stem_vocals">שירה</string>
+    <string name="karaoke_stem_drums">תופים</string>
+    <string name="karaoke_stem_bass">בס</string>
+    <string name="karaoke_stem_other">כלים</string>
+    <string name="karaoke_device_too_slow">קריוקי דורש טלפון בעל ביצועים גבוהים. הטלפון הזה לא מהיר מספיק כדי להפעיל אותו בצורה חלקה.</string>
     <string name="translating_lyrics_to">מתרגם ל%1$s…</string>
     <string name="up_next">הבא בתור</string>
     <string name="upgrading_quality">משדרג איכות</string>
@@ -178,6 +183,7 @@
     <string name="shelf_from_your_library">מהספרייה שלך</string>
     <string name="shelf_hits_today">הלהיטים של היום</string>
     <string name="shelf_listen_again">האזן שוב</string>
+    <string name="speed_dial">חיוג מהיר</string>
     <string name="shelf_mixed_for_you">מיקסים עבורך</string>
     <string name="shelf_new_releases">יציאות חדשות</string>
     <string name="shelf_quick_picks">בחירות מהירות</string>

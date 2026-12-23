@@ -109,7 +109,7 @@ class DacFormatConverterTest {
     }
 
     @Test
-    fun audibleTopOctaveSurvives() {
+    fun audibleTopReferenceSurvives() {
         val out = convert(sine(19_000.0, 96_000, 0.5), 96_000, 48_000).middle()
         assertEquals(0.5 * 0.891, levelAt(out, 19_000.0, 48_000), 0.005)
     }

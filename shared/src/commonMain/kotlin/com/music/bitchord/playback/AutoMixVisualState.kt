@@ -21,7 +21,7 @@ object AutoMixArtworkTuning {
     const val NOISE_LOW = 0.18f
     const val NOISE_HIGH = 0.82f
     const val NOISE_SEED_SPAN = 32f
-    const val NOISE_OCTAVES = 3
+    const val NOISE_REFERENCES = 3
     const val CANVAS_PREPARE_TIMEOUT_MS = 4_000L
     // The audio clock is sampled every 20-30ms, a quarter of a 120Hz display's frames.
     // The UI extrapolates between samples, at most this far, so a stalled controller

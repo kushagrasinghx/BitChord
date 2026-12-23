@@ -8,6 +8,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -105,6 +107,21 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
+import com.music.bitchord.ui.components.CAP_BRIM_X
+import com.music.bitchord.ui.components.CAP_BRIM_Y
+import com.music.bitchord.ui.components.CAP_BRIM_WIDTH
+import com.music.bitchord.ui.components.CAP_UNITS_H
+import com.music.bitchord.ui.components.CAP_UNITS_W
+import com.music.bitchord.ui.components.SantaCap
+import com.music.bitchord.ui.components.Snowfall
+import com.music.bitchord.ui.components.isHolidaySeason
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 
 /** How far the Listen now heading and feed sit above the shared top inset. */
 private val HOME_TITLE_LIFT = 28.dp
@@ -112,7 +129,7 @@ private val HOME_TITLE_LIFT = 28.dp
 private const val RECENTS_TITLE = "Recents"
 private const val RECENT_TRACKS_PER_COLUMN = 4
 
-private fun List<ShelfItem>.playingItemMatcher(song: Song?): (ShelfItem) -> Boolean {
+internal fun List<ShelfItem>.playingItemMatcher(song: Song?): (ShelfItem) -> Boolean {
     song ?: return { false }
     // The card that was played, when the shelf holds it, and only that one —
     // see [com.music.bitchord.data.model.playingRowMatcher], which rows use.
@@ -187,7 +204,26 @@ fun HomeScreen(
      * feed, which is YouTube's category page rather than the listener's Home.
      */
     homeLayout: HomeLayout = HomeLayout.Default,
+    /**
+     * Over the holidays the wordmark wears a Santa cap, and tapping it calls
+     * this (the caller plays something festive) while snow falls over Home.
+     * Null for no cap, whatever the date.
+     */
+    onSantaCapTap: (() -> Unit)? = null,
 ) {
+    // Read once: the season does not turn over while Home is on screen.
+    val holiday = remember { isHolidaySeason() }
+    // Each tap of the cap starts a fresh flurry.
+    var snowBurst by remember { mutableIntStateOf(0) }
+    val capTap: (() -> Unit)? = onSantaCapTap?.takeIf { holiday }?.let { tap ->
+        {
+            snowBurst++
+            tap()
+        }
+    }
+    // YouTube's Listen again drawn as Speed dial, a grid at the head of Home
+    // (see [SpeedDialShelf]); off leaves the shelf as the feed's other rows are.
+    val speedDialOn by SpeedDialSetting.enabled.collectAsState()
     val chipFeed = selectedChip != null
     // Find Your Mood's order: shuffled anew on each launch and each pull to
     // refresh, held still while the page is scrolled or left and come back to.
@@ -203,11 +239,12 @@ fun HomeScreen(
     // LocalArtworkScrolling for why that is asked rather than provided.
     PausedWhileScrolling(listState) {
 
+    Box(modifier) {
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
         state = pullState,
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
             state = listState,
@@ -224,7 +261,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear) }
+                item { HomeTitle(title, replayYear, onSantaCapTap = capTap) }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -241,6 +278,11 @@ fun HomeScreen(
                 item(key = "home-chips") {
                     HomeChipRow(chips, selectedChip, onChipSelect)
                 }
+            }
+            // Speed dial leads Home once the feed lands (see
+            // [withSpeedDialLeading]), so its grid holds that place meanwhile.
+            if (state is UiState.Loading && speedDialOn && !chipFeed) {
+                speedDialSkeleton()
             }
             // Top Picks can paint before the feed lands. Once it has, every
             // row — Top Picks, moods and shelves alike — is drawn in the
@@ -295,11 +337,16 @@ fun HomeScreen(
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
                         isPlaying = isPlaying,
+                        // A chip's feed is YouTube's page, not the listener's Home.
+                        speedDialGrid = speedDialOn && !chipFeed,
                     )
                     if (loadingMore) feedMoreSkeleton()
                 }
             }
         }
+    }
+    // Over the feed; draws only, so taps and scrolls pass through it.
+    Snowfall(snowBurst)
     }
 
     }
@@ -409,7 +456,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    speedDialGrid: Boolean,
 ) {
+    val speedDialKey = if (speedDialGrid) {
+        shelves.firstOrNull { isSpeedDialSource(it.title) && it.items.isNotEmpty() }
+            ?.let { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
+    } else {
+        null
+    }
     val natural = buildList {
         if (onTopPickClick != null) {
             add(HomeSectionPref(HomeLayout.TOP_PICKS, "Top Picks"))
@@ -429,7 +483,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     // reach the lazy list: two items with one key would crash on scroll.
     val shelfByKey = shelves.distinctBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
         .associateBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
-    layout.arrange(natural).forEach { section ->
+    layout.arrange(natural).withSpeedDialLeading(speedDialKey, layout).forEach { section ->
         when (section.key) {
             HomeLayout.TOP_PICKS -> when {
                 !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
@@ -448,9 +502,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
             else -> shelfByKey[section.key]?.let { shelf ->
                 item(key = section.key) {
                     val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
+                    if (section.key == speedDialKey) {
+                        val title = stringResource(Res.string.speed_dial)
+                        SpeedDialShelf(
+                            shelf = shelf,
+                            title = title,
+                            onItemClick = { item -> onItemClick(item, title) },
+                            onItemLongPress = onItemLongPress,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                        )
                     // Listen again and Quick picks are lists on the web player,
                     // as Recents is here: one pager for all three.
-                    if (shelf.layout == ShelfLayout.LIST ||
+                    } else if (shelf.layout == ShelfLayout.LIST ||
                         shelf.title.equals(RECENTS_TITLE, ignoreCase = true)
                     ) {
                         RecentShelf(
@@ -474,6 +538,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
             }
         }
     }
+}
+
+/**
+ * Speed dial at the head of Home, unless the listener has placed its shelf.
+ *
+ * Switched on, it is the row meant to be at hand, so it leads. A listener who
+ * has moved that shelf in the Home editor has said where they want it, and
+ * that place stands.
+ */
+private fun List<HomeSectionPref>.withSpeedDialLeading(key: String?, layout: HomeLayout): List<HomeSectionPref> {
+    if (key == null || layout.sections.any { it.key == key }) return this
+    val at = indexOfFirst { it.key == key }
+    if (at <= 0) return this
+    return toMutableList().also { it.add(0, it.removeAt(at)) }
 }
 
 /** The same four-rows-per-page treatment used by an artist's Top songs. */
@@ -631,11 +709,20 @@ fun CompactTrackRow(
 private fun HomeTitle(
     title: String,
     replayYear: ReplayYearBadge? = null,
+    /** The Santa cap is worn, and this is its tap. Null for no cap. */
+    onSantaCapTap: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = MaterialTheme.typography.displayLarge
     val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
-    Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
+    // The cap's brim rests along the wordmark's whole top stroke; the rest of
+    // it rises above the mark, so the heading makes room for it.
+    val capWidth = logoHeight * LOGO_ASPECT * (CAP_BRIM_TO_LOGO / CAP_BRIM_WIDTH)
+    val capHeight = capWidth * (CAP_UNITS_H / CAP_UNITS_W)
+    val capX = logoHeight * LOGO_ASPECT * CAP_ANCHOR_X - capWidth * CAP_BRIM_X
+    val capY = logoHeight * CAP_ANCHOR_Y - capHeight * CAP_BRIM_Y
+    val topPadding = if (onSantaCapTap != null) maxOf(8.dp, -capY + 4.dp) else 8.dp
+    Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = topPadding, bottom = 8.dp)) {
         // The wordmark, and the year story's button right after it when there
         // is a year to tell. Sized off the wordmark so the two keep their
         // proportion under the system font scale.
@@ -643,14 +730,65 @@ private fun HomeTitle(
             modifier = Modifier.padding(bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
+            val scope = rememberCoroutineScope()
+            val haptics = LocalHapticFeedback.current
+            // A springy wobble on the cap's layer when it is tapped: only the
+            // layer's rotation changes, nothing is recomposed or redrawn.
+            val wobble = remember { Animatable(0f) }
+            val capTap: (() -> Unit)? = onSantaCapTap?.let { tap ->
+                {
+                    if (HapticsSettings.enabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    tap()
+                    scope.launch {
+                        wobble.snapTo(0f)
+                        wobble.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 260f), initialVelocity = 420f)
+                    }
+                }
+            }
+            // Sized by the wordmark alone, so the cap, which is taller than
+            // the mark, overflows it without moving anything in the row.
+            Box(
                 modifier = Modifier
                     .height(logoHeight)
-                    .aspectRatio(LOGO_ASPECT),
-            )
+                    .aspectRatio(LOGO_ASPECT)
+                    .then(
+                        if (capTap != null) {
+                            Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = capTap,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (capTap != null) {
+                    val label = stringResource(Res.string.santa_cap_play)
+                    SantaCap(
+                        Modifier
+                            .wrapContentSize(Alignment.TopStart, unbounded = true)
+                            .offset(capX, capY)
+                            .size(capWidth, capHeight)
+                            .graphicsLayer {
+                                rotationZ = CAP_TILT + wobble.value
+                                transformOrigin = TransformOrigin(CAP_BRIM_X, CAP_BRIM_Y)
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClickLabel = label,
+                                onClick = capTap,
+                            ),
+                    )
+                }
+            }
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))
                 ReplayYearButton(replayYear, height = logoHeight * 0.68f)
@@ -670,6 +808,19 @@ private const val LOGO_TO_FONT = 0.9f
 
 /** ic_logo's viewport, 730 x 484. */
 private const val LOGO_ASPECT = 730f / 484f
+
+/** The Santa cap's brim against the wordmark's width: about as long as its top stroke. */
+private const val CAP_BRIM_TO_LOGO = 0.66f
+/**
+ * Where the brim's middle sits, as fractions of the mark: tipped as it is, its
+ * low left corner overhangs the top stroke's left end, clear of the stroke
+ * below, and its raised right end comes down onto the top stroke rather than
+ * leaving a hollow under it.
+ */
+private const val CAP_ANCHOR_X = 0.52f
+private const val CAP_ANCHOR_Y = 0.21f
+/** Worn at a jaunty angle, tipped to the left. */
+private const val CAP_TILT = -18f
 
 /** Home's section headings, big and bold as on Apple Music's Home. */
 @Composable

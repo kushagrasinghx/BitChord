@@ -198,6 +198,7 @@
     <string name="turkish">Türkçe</string>
     <string name="thai">Tayca</string>
     <string name="korean">Korece</string>
+    <string name="persian">Farsça</string>
     <string name="show_all">Tümünü göster</string>
     <string name="grid_view">Izgara</string>
     <string name="list_view">Liste</string>
@@ -216,10 +217,12 @@
     <string name="blocking">Engelliyor</string>
     <string name="crossfade">Çapraz geçiş</string>
     <string name="crossfade_subtitle">Bir parçayı diğerine karıştırır</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">Automix genel bakışı</string>
     <string name="automix_performance">Automix performansı</string>
     <string name="automix_performance_subtitle">Arka plan analizinin ne kadar CPU kullanabileceğini ayarlar</string>
+    <string name="automix_same_album">Albüm parçalarını miksle</string>
+    <string name="automix_same_album_subtitle">Aynı albümden art arda gelen şarkıları da boşluksuz çalmak yerine miksle</string>
     <string name="automix_performance_warning">Daha yüksek performans, parçaları daha hızlı analiz eder ancak daha fazla pil kullanabilir ve telefonu ısıtabilir.</string>
     <string name="automix_mode_efficient">Verimli</string>
     <string name="automix_mode_efficient_subtitle">1 iş parçacığı · en düşük ısı ve pil kullanımı · analiz daha uzun sürebilir</string>
@@ -260,6 +263,8 @@
     <string name="stop_music_on_close_subtitle">Uygulama son kullanılanlardan kaydırılarak kapatıldığında çalmayı durdurur</string>
     <string name="hide_volume_bar">Ses çubuğunu gizle</string>
     <string name="hide_volume_bar_subtitle">Ses kaydırıcısını ana oynatıcıdan kaldırır</string>
+    <string name="hide_player_handle">Oynatıcı tutamacını gizle</string>
+    <string name="hide_player_handle_subtitle">Ana oynatıcının üstündeki çizgiyi kaldırır</string>
     <string name="hide_status_bar_in_player">Oynatıcıda durum çubuğunu gizle</string>
     <string name="hide_status_bar_in_player_subtitle">Ana oynatıcı açıkken saat, pil ve bildirim simgelerini gizler</string>
     <string name="hide_song_status">Şarkı durumunu gizle</string>
@@ -274,6 +279,7 @@
     <string name="light">Açık</string>
     <string name="dark">Koyu</string>
     <string name="full_screen_cover_art_subtitle">Kapağı kare bir kılıf yerine oynatıcının kenarlarına kadar uzatır</string>
+    <string name="portrait_cover_art">4:3 kapak resmi</string>
     <string name="full_screen_detail_cover">Tam ekran albüm/çalma listesi kapağı</string>
     <string name="full_screen_detail_cover_subtitle">Albüm ve çalma listesi kapaklarını çerçeve yerine sayfanın kenarlarına kadar uzatır</string>
     <string name="animated_cover_art_subtitle">Bazı sürümlerin geldiği döngülü videoyu sabit bir kılıf yerine oynatır</string>
@@ -698,14 +704,20 @@
     <string name="version_cut_aligned">hizalandı</string>
     <string name="automix_enabled_subtitle">Her geçişin zamanlamasını ve karışımını parçaların kendisinden yapar. Telefon ısınırsa veya çalma takılırsa kapat.</string>
     <string name="automix_disabled_subtitle">Geçişlerin zamanlamasını ve karışımını kaydırıcı olmadan otomatik olarak yapar. Performans daha yavaş cihazlarda değişebilir.</string>
-    <string name="automix_models_downloading">Automix indiriliyor (%1$d MB)… %2$d%%. Bitene kadar şarkılar normal geçişle değişir.</string>
-    <string name="automix_model">Automix modeli</string>
-    <string name="automix_model_missing">İndirilmedi. Automix açıldığında indirir ya da şimdi indirin.</string>
+    <string name="automix_models_downloading">Modeller indiriliyor (%1$d MB)… %%%2$d. Bitene kadar şarkılar normal şekilde geçiş yapar.</string>
+    <string name="automix_model">Automix ve Karaoke modelleri</string>
+    <string name="automix_model_missing">Hepsi indirilmedi. Automix ve Karaoke açıldıklarında ihtiyaç duyduklarını indirir ya da şimdi hepsini indirin.</string>
     <string name="automix_model_download">İndir (%1$d MB)</string>
     <string name="automix_model_ready">İndirildi, bu cihazda %1$d MB kullanıyor.</string>
-    <string name="automix_models_failed">Model indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.</string>
-    <string name="automix_model_delete_title">Automix modeli silinsin mi?</string>
-    <string name="automix_model_delete_warning">Bu işlem %1$d MB yer açar ve Automix\'i kapatır. Automix yeniden açıldığında model tekrar indirilir.</string>
+    <string name="automix_models_failed">Modeller indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="automix_model_delete_title">Automix ve Karaoke modelleri silinsin mi?</string>
+    <string name="automix_model_delete_warning">Bu, %1$d MB yer açar ve Automix ile Karaoke\'yi kapatır. Tekrar açıldıklarında gerekenler yeniden indirilir.</string>
+    <string name="karaoke_setting">Karaoke</string>
+    <string name="karaoke_setting_subtitle">Şarkı sözlerindeki mikrofon vokali, davulu, bası ve enstrümanları açar veya kısar</string>
+    <string name="karaoke_setting_unsupported">Bu telefon Karaoke için yeterince hızlı değil</string>
+    <string name="karaoke_enable_title">Karaoke açılsın mı?</string>
+    <string name="karaoke_enable_warning">Karaoke açıkken Automix durur. Karaoke her şarkıyı çalarken telefonunuzda ayırır; bu yüzden telefon ısınabilir ve orta seviye ya da giriş seviyesi telefonlarda çalışmayabilir.</string>
+    <string name="karaoke_enable">Aç</string>
     <string name="advanced_automix">Gelişmiş Automix</string>
     <string name="advanced_automix_subtitle">Bir DJ gibi miksler: ritimleri senkron tutar, her geçişi vuruşta yapar ve uyuşmayan şarkılar arasında keser. Ek işlem yok.</string>
     <string name="no_lyrics_sources_enabled">Yok. Sözler alınmayacak.</string>
@@ -859,6 +871,7 @@
     <string name="listen_together_top_bar_fallback">Yedek · %1$s</string>
 
     <string name="vietnamese">Vietnamca</string>
+    <string name="swedish">İsveççe</string>
 
     <string name="miscellaneous_footer">Etkinleştirildiğinde, uygulamayı son kullanılanlar ekranından kapatmak müzik çalmayı da durdurur.</string>
 
@@ -1072,6 +1085,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">Hızlı arama</string>
+    <string name="speed_dial_subtitle">YouTube\'un Tekrar dinle bölümünü Ana sayfanın en üstünde ızgara olarak göster</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">Ana sayfayı özelleştir</string>
@@ -1649,4 +1664,37 @@
     <string name="source_proxy_test">Bu kaynağın proxy\'sini test et</string>
     <string name="auto_play_on_bluetooth_connection">Bluetooth bağlanınca otomatik oynat</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth kulaklık veya hoparlör bağlandığında çalmayı sürdürür; kendin duraklattıysan sürdürmez</string>
+    <string name="disable_artist_video">Sanatçının döngü videosunu kapat</string>
+    <string name="disable_artist_video_subtitle">Sanatçı sayfalarında ve Ana sayfadaki en iyi seçimlerde döngü videosu yerine sabit fotoğraf gösterir</string>
+    <string name="keep_screen_on">Ekranı açık tut</string>
+    <string name="keep_screen_on_subtitle">Şimdi Çalıyor açıkken ekranı açık tutar; cihazınızın ekran zaman aşımı değişmez</string>
+    <string name="connect_track_not_portable">Bu parça %1$s cihazında çalınamıyor</string>
+    <string name="connect_now_playing_here">%1$s cihazından burada çalınıyor</string>
+    <string name="connect_pair_title">%1$s ile eşleştirilsin mi?</string>
+    <string name="connect_pair_body">%1$s cihazının da bu kodu gösterdiğini kontrol edin. Ağınızdaki eşleştirilmiş cihazlar oynatmayı denetleyebilir ve eklentileri kopyalayabilir.</string>
+    <string name="connect_pair_accept">Eşleştir</string>
+    <string name="connect_pair_decline">Şimdi değil</string>
+    <string name="connect_playing_on">%1$s cihazında çalınıyor</string>
+    <string name="connect_to_pc">Bilgisayara bağlan</string>
+    <string name="connect_subtitle">Wi-Fi, erişim noktası veya USB üzerinden masaüstü BitChord’da çalın</string>
+    <string name="connect_off">Kapalı</string>
+    <string name="connect_connected_to">%1$s cihazına bağlı</string>
+    <string name="connect_paired_count">%1$d eşleştirildi</string>
+    <string name="connect_visible">Bilgisayarınıza görünür</string>
+    <string name="connect_visible_subtitle">Bu ağdaki bir bilgisayarda çalışan BitChord’un bu telefonu bulmasını sağlar. Yalnızca eşleştirdiğiniz bilgisayarlar telefonu denetleyebilir.</string>
+    <string name="connect_this_phone">Ad</string>
+    <string name="connect_your_pcs">Bilgisayarlarınız</string>
+    <string name="connect_no_pcs">Henüz eşleştirilmiş bilgisayar yok</string>
+    <string name="connect_how_to_pair">Bilgisayarınızda BitChord → Devices → Pair a phone bölümünü açın, ardından kodu burada onaylayın.</string>
+    <string name="connect_peer_connected">Bağlı</string>
+    <string name="connect_peer_playing">%1$s çalıyor</string>
+    <string name="connect_peer_away">Bu ağda değil</string>
+    <string name="connect_forget">Unut</string>
+    <string name="connect_addons_on">%1$s cihazındaki eklentiler</string>
+    <string name="connect_addon_add">Ekle</string>
+    <string name="connect_addon_added_short">Eklendi</string>
+    <string name="connect_addon_added">%1$s eklendi</string>
+    <string name="connect_addon_already">%1$s zaten burada</string>
+    <string name="connect_addon_failed">%1$s eklenemedi</string>
+    <string name="connect_footer">Aynı Wi-Fi veya Ethernet ağında, bu telefonun erişim noktasında ve USB üzerinden internet paylaşımında çalışır. Eşleştirilen bilgisayar, yeniden başlatma veya IP adresi değişikliğinden sonra bile kendiliğinden yeniden bağlanır.</string>
 </resources>

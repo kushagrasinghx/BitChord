@@ -192,6 +192,7 @@
     <string name="turkish">ตุรกี</string>
     <string name="thai">ไทย</string>
     <string name="korean">เกาหลี</string>
+    <string name="persian">เปอร์เซีย</string>
     <string name="show_all">แสดงทั้งหมด</string>
     <string name="grid_view">กริด</string>
     <string name="list_view">รายการ</string>
@@ -210,10 +211,12 @@
     <string name="blocking">กำลังบล็อก</string>
     <string name="crossfade">ครอสเฟด</string>
     <string name="crossfade_subtitle">ผสานเพลงหนึ่งเข้ากับเพลงถัดไป</string>
-    <string name="automix">Automix [เบต้า]</string>
+    <string name="automix">Automix</string>
     <string name="automix_overview">ภาพรวม Automix</string>
     <string name="automix_performance">ประสิทธิภาพ Automix</string>
     <string name="automix_performance_subtitle">กำหนดปริมาณ CPU ที่ใช้วิเคราะห์ในพื้นหลัง</string>
+    <string name="automix_same_album">มิกซ์เพลงในอัลบั้ม</string>
+    <string name="automix_same_album_subtitle">มิกซ์เพลงที่ต่อกันจากอัลบั้มเดียวกันด้วย แทนการเล่นแบบไม่มีช่องว่าง</string>
     <string name="automix_performance_warning">ประสิทธิภาพที่สูงขึ้นจะวิเคราะห์แทร็กได้เร็วขึ้น แต่อาจใช้แบตเตอรี่มากขึ้นและทำให้เครื่องร้อนขึ้น</string>
     <string name="automix_mode_efficient">ประหยัด</string>
     <string name="automix_mode_efficient_subtitle">1 เธรด · ใช้ความร้อนและแบตเตอรี่น้อยที่สุด · การวิเคราะห์อาจใช้เวลานานขึ้น</string>
@@ -254,6 +257,8 @@
     <string name="stop_music_on_close_subtitle">หยุดการเล่นเมื่อปัดแอปออกจากหน้าแอปล่าสุด</string>
     <string name="hide_volume_bar">ซ่อนแถบระดับเสียง</string>
     <string name="hide_volume_bar_subtitle">เอาแถบเลื่อนระดับเสียงออกจากเครื่องเล่นหลัก</string>
+    <string name="hide_player_handle">ซ่อนแถบจับของเครื่องเล่น</string>
+    <string name="hide_player_handle_subtitle">เอาขีดด้านบนของเครื่องเล่นหลักออก</string>
     <string name="hide_status_bar_in_player">ซ่อนแถบสถานะในเครื่องเล่น</string>
     <string name="hide_status_bar_in_player_subtitle">ซ่อนนาฬิกา แบตเตอรี่ และไอคอนการแจ้งเตือนขณะเปิดเครื่องเล่นหลัก</string>
     <string name="hide_song_status">ซ่อนสถานะเพลง</string>
@@ -268,6 +273,7 @@
     <string name="light">สว่าง</string>
     <string name="dark">มืด</string>
     <string name="full_screen_cover_art_subtitle">ขยายปกอัลบั้มเต็มขอบเครื่องเล่นแทนปกสี่เหลี่ยมจัตุรัส</string>
+    <string name="portrait_cover_art">ปกอัลบั้ม 4:3</string>
     <string name="full_screen_detail_cover">ปกอัลบั้ม/เพลย์ลิสต์เต็มจอ</string>
     <string name="full_screen_detail_cover_subtitle">ขยายปกอัลบั้มและเพลย์ลิสต์เต็มขอบหน้าแทนการแสดงในกรอบ</string>
     <string name="animated_cover_art_subtitle">เล่นวิดีโอวนซ้ำที่บางผลงานมีให้แทนปกนิ่ง</string>
@@ -678,14 +684,20 @@
     <string name="version_cut_aligned">จัดตำแหน่งแล้ว</string>
     <string name="automix_enabled_subtitle">กำหนดจังหวะและผสานทุกช่วงเปลี่ยนเพลงจากตัวแทร็กเอง ปิดหากเครื่องร้อนหรือการเล่นกระตุก</string>
     <string name="automix_disabled_subtitle">กำหนดจังหวะและผสานช่วงเปลี่ยนเพลงโดยอัตโนมัติ โดยไม่มีแถบเลื่อน ประสิทธิภาพอาจแตกต่างกันในอุปกรณ์ที่ช้ากว่า</string>
-    <string name="automix_models_downloading">กำลังดาวน์โหลด Automix (%1$d MB)… %2$d%% ระหว่างนี้เพลงจะเฟดข้ามแบบปกติ</string>
-    <string name="automix_model">โมเดล Automix</string>
-    <string name="automix_model_missing">ยังไม่ได้ดาวน์โหลด Automix จะดาวน์โหลดเมื่อเปิดใช้ หรือดาวน์โหลดตอนนี้</string>
+    <string name="automix_models_downloading">กำลังดาวน์โหลดโมเดล (%1$d MB)… %2$d%% ระหว่างนี้เพลงจะครอสเฟดตามปกติ</string>
+    <string name="automix_model">โมเดล Automix และคาราโอเกะ</string>
+    <string name="automix_model_missing">ยังดาวน์โหลดไม่ครบ Automix และคาราโอเกะจะดึงสิ่งที่ต้องใช้เมื่อเปิดใช้งาน หรือดาวน์โหลดทั้งหมดตอนนี้</string>
     <string name="automix_model_download">ดาวน์โหลด (%1$d MB)</string>
     <string name="automix_model_ready">ดาวน์โหลดแล้ว ใช้พื้นที่ %1$d MB บนอุปกรณ์นี้</string>
     <string name="automix_models_failed">ดาวน์โหลดโมเดลไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
-    <string name="automix_model_delete_title">ลบโมเดล Automix ไหม</string>
-    <string name="automix_model_delete_warning">จะคืนพื้นที่ %1$d MB และปิด Automix เมื่อเปิด Automix อีกครั้งจะดาวน์โหลดโมเดลใหม่</string>
+    <string name="automix_model_delete_title">ลบโมเดล Automix และคาราโอเกะไหม</string>
+    <string name="automix_model_delete_warning">จะคืนพื้นที่ %1$d MB และปิด Automix กับคาราโอเกะ เมื่อเปิดอีกครั้งจะดาวน์โหลดสิ่งที่ต้องใช้ใหม่</string>
+    <string name="karaoke_setting">คาราโอเกะ</string>
+    <string name="karaoke_setting_subtitle">ไมค์ในหน้าเนื้อเพลงใช้เพิ่มหรือลดเสียงร้อง กลอง เบส และเครื่องดนตรี</string>
+    <string name="karaoke_setting_unsupported">โทรศัพท์เครื่องนี้เร็วไม่พอสำหรับคาราโอเกะ</string>
+    <string name="karaoke_enable_title">เปิดคาราโอเกะไหม</string>
+    <string name="karaoke_enable_warning">Automix จะหยุดทำงานขณะเปิดคาราโอเกะ คาราโอเกะจะแยกเสียงแต่ละเพลงบนโทรศัพท์ของคุณขณะเล่น โทรศัพท์จึงอาจร้อน และอาจใช้งานไม่ได้บนโทรศัพท์ระดับกลางหรือระดับเริ่มต้น</string>
+    <string name="karaoke_enable">เปิด</string>
     <string name="advanced_automix">Automix ขั้นสูง</string>
     <string name="advanced_automix_subtitle">มิกซ์แบบดีเจ: รักษาจังหวะให้ตรงกัน เปลี่ยนเพลงตรงจังหวะ และตัดข้ามเพลงที่เข้ากันไม่ได้ ไม่มีการประมวลผลเพิ่ม</string>
     <string name="no_lyrics_sources_enabled">ไม่มี จะไม่มีการดึงเนื้อเพลง</string>
@@ -901,6 +913,8 @@
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
+    <string name="speed_dial">สปีดไดอัล</string>
+    <string name="speed_dial_subtitle">แสดง ฟังอีกครั้ง ของ YouTube เป็นตารางที่ด้านบนของหน้าแรก</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">ปรับแต่งหน้าแรก</string>
@@ -1116,6 +1130,7 @@
 
 
     <string name="vietnamese">Vietnamese</string>
+    <string name="swedish">สวีเดน</string>
 
 
     <string name="miscellaneous_footer">When enabled, closing the app from the recent apps screen will also stop music playback.</string>
@@ -1669,4 +1684,37 @@
     <string name="source_proxy_test">ทดสอบพร็อกซีของแหล่งนี้</string>
     <string name="auto_play_on_bluetooth_connection">เล่นอัตโนมัติเมื่อเชื่อมต่อบลูทูธ</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">เล่นต่อเมื่อหูฟังหรือลำโพงบลูทูธเชื่อมต่อ เว้นแต่คุณหยุดชั่วคราวเอง</string>
+    <string name="disable_artist_video">ปิดวิดีโอวนซ้ำของศิลปิน</string>
+    <string name="disable_artist_video_subtitle">แสดงภาพนิ่งแทนวิดีโอวนซ้ำในหน้าศิลปินและรายการแนะนำยอดนิยมในหน้าแรก</string>
+    <string name="keep_screen_on">เปิดหน้าจอค้างไว้</string>
+    <string name="keep_screen_on_subtitle">เปิดหน้าจอค้างไว้ขณะที่หน้ากำลังเล่นเปิดอยู่ ระยะหมดเวลาหน้าจอของอุปกรณ์ไม่เปลี่ยนแปลง</string>
+    <string name="connect_track_not_portable">เล่นเพลงนี้บน %1$s ไม่ได้</string>
+    <string name="connect_now_playing_here">กำลังเล่นที่นี่ จาก %1$s</string>
+    <string name="connect_pair_title">จับคู่กับ %1$s ไหม</string>
+    <string name="connect_pair_body">ตรวจสอบว่า %1$s แสดงรหัสเดียวกันนี้ อุปกรณ์ที่จับคู่ในเครือข่ายของคุณควบคุมการเล่นและคัดลอกส่วนเสริมได้</string>
+    <string name="connect_pair_accept">จับคู่</string>
+    <string name="connect_pair_decline">ไว้ก่อน</string>
+    <string name="connect_playing_on">กำลังเล่นบน %1$s</string>
+    <string name="connect_to_pc">เชื่อมต่อกับ PC</string>
+    <string name="connect_subtitle">เล่นบน BitChord บนเดสก์ท็อปผ่าน Wi-Fi ฮอตสปอต หรือ USB</string>
+    <string name="connect_off">ปิด</string>
+    <string name="connect_connected_to">เชื่อมต่อกับ %1$s แล้ว</string>
+    <string name="connect_paired_count">จับคู่แล้ว %1$d เครื่อง</string>
+    <string name="connect_visible">ให้ PC มองเห็น</string>
+    <string name="connect_visible_subtitle">ให้ BitChord บน PC ในเครือข่ายนี้ค้นหาโทรศัพท์เครื่องนี้ได้ เฉพาะ PC ที่คุณจับคู่เท่านั้นที่ควบคุมได้</string>
+    <string name="connect_this_phone">ชื่อ</string>
+    <string name="connect_your_pcs">PC ของคุณ</string>
+    <string name="connect_no_pcs">ยังไม่มี PC ที่จับคู่</string>
+    <string name="connect_how_to_pair">บน PC ให้เปิด BitChord → Devices → Pair a phone แล้วยอมรับรหัสที่นี่</string>
+    <string name="connect_peer_connected">เชื่อมต่อแล้ว</string>
+    <string name="connect_peer_playing">กำลังเล่น %1$s</string>
+    <string name="connect_peer_away">ไม่ได้อยู่ในเครือข่ายนี้</string>
+    <string name="connect_forget">ลืม</string>
+    <string name="connect_addons_on">ส่วนเสริมบน %1$s</string>
+    <string name="connect_addon_add">เพิ่ม</string>
+    <string name="connect_addon_added_short">เพิ่มแล้ว</string>
+    <string name="connect_addon_added">เพิ่ม %1$s แล้ว</string>
+    <string name="connect_addon_already">มี %1$s อยู่แล้ว</string>
+    <string name="connect_addon_failed">เพิ่ม %1$s ไม่ได้</string>
+    <string name="connect_footer">ใช้งานได้บนเครือข่าย Wi-Fi หรือ Ethernet เดียวกัน บนฮอตสปอตของโทรศัพท์เครื่องนี้ และผ่านการแชร์อินเทอร์เน็ตทาง USB PC ที่จับคู่แล้วจะเชื่อมต่อใหม่เอง แม้หลังรีสตาร์ตหรือเปลี่ยนที่อยู่ IP</string>
 </resources>

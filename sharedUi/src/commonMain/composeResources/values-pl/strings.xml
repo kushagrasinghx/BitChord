@@ -9,6 +9,8 @@
     <string name="automix_analysis_status">Automix · ten utwór: %1$s · następny: %2$s</string>
     <string name="automix_not_supported_video">Automix nie jest obsługiwany dla utworów wideo</string>
     <string name="automix_stopped_in_party">Automix: zatrzymany podczas wspólnego słuchania</string>
+    <string name="automix_stopped_karaoke">Automix: wstrzymany, gdy karaoke jest włączone</string>
+    <string name="automix_waiting_cool">Automix: czeka, aż telefon ostygnie</string>
     <string name="autoplay">Autoodtwarzanie</string>
     <string name="autoplay_empty_description">Podobna muzyka będzie nadal odtwarzana</string>
     <string name="autoplay_off">Autoodtwarzanie wyłączone</string>
@@ -123,10 +125,13 @@
     <string name="karaoke_start">Śpiewaj: przycisz wokal</string>
     <string name="karaoke_stop">Przestań śpiewać</string>
     <string name="karaoke_preparing">Przygotowywanie wokalu</string>
-    <string name="karaoke_vocal_level">Poziom wokalu</string>
     <string name="karaoke_not_on_output">Karaoke nie może zmienić dźwięku na tym wyjściu</string>
     <string name="karaoke_failed">Karaoke nie mogło odczytać tego utworu</string>
-    <string name="karaoke_mix_paused">Automix i crossfade są wstrzymane, gdy śpiewasz</string>
+    <string name="karaoke_stem_vocals">Wokal</string>
+    <string name="karaoke_stem_drums">Perkusja</string>
+    <string name="karaoke_stem_bass">Bas</string>
+    <string name="karaoke_stem_other">Instrumenty</string>
+    <string name="karaoke_device_too_slow">Karaoke wymaga wydajnego telefonu. Ten nie jest wystarczająco szybki, aby działało płynnie.</string>
     <string name="translating_lyrics_to">Tłumaczenie na %1$s…</string>
     <string name="up_next">Następne</string>
     <string name="upgrading_quality">Uaktualnianie jakości</string>
@@ -178,6 +183,7 @@
     <string name="shelf_from_your_library">Z Twojej biblioteki</string>
     <string name="shelf_hits_today">Dzisiejsze hity</string>
     <string name="shelf_listen_again">Posłuchaj ponownie</string>
+    <string name="speed_dial">Szybkie wybieranie</string>
     <string name="shelf_mixed_for_you">Mixy dla Ciebie</string>
     <string name="shelf_new_releases">Nowości</string>
     <string name="shelf_quick_picks">Szybki wybór</string>

@@ -260,6 +260,8 @@
     <string name="automix">Automix [BETA]</string>
     <string name="automix_performance">Automix-prestanda</string>
     <string name="automix_performance_subtitle">Ställer in hur mycket CPU bakgrundsanalys får använda</string>
+    <string name="automix_same_album">Mixa albumspår</string>
+    <string name="automix_same_album_subtitle">Mixa även låtar i följd från samma album i stället för att spela dem utan uppehåll</string>
     <string name="automix_performance_warning">Högre prestanda analyserar spår snabbare, men kan använda mer batteri och göra telefonen varmare.</string>
     <string name="automix_mode_efficient">Effektiv</string>
     <string name="automix_mode_efficient_subtitle">1 tråd · lägst värme och batteriförbrukning · analysen kan ta längre tid</string>

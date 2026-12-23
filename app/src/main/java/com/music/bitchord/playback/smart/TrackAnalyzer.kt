@@ -55,11 +55,11 @@ import java.util.Locale
 
 /**
  * Produces [TrackAnalysis] for tracks that are about to be mixed, and hands it
- * to [TransitionPlanner].
+ * to [MixPlanner].
  *
  * [analysisFor] is called from the crossfade watcher every tick, so it never
  * blocks or computes: it returns what is already known, and an unanalysed
- * track simply reads as no evidence, which the policy ladder answers with a
+ * track simply reads as no evidence, which the planner answers with a
  * plain fade.
  */
 @UnstableApi
@@ -243,7 +243,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     /**
      * What is known about [trackId] right now: never a computation, never a
      * block. Returns an empty analysis for anything not yet finished, which
-     * [assessTransitionTier] reads as no evidence rather than as a failure.
+     * [MixPlanner] reads as no evidence rather than as a failure.
      */
     fun analysisFor(trackId: String): TrackAnalysis = results[trackId] ?: TrackAnalysis(trackId = trackId)
 
@@ -733,6 +733,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             mixInTime = entry?.mixInTime ?: 0.0,
             mixInCandidates = entry?.mixInCandidates.orEmpty(),
             headBeats = grid?.let { BeatSide(it.beats, it.downbeats, it.bpm, it.beatConfidence) },
+            levelWindows = listOfNotNull(head.levelWindow),
         )
     }
 
@@ -1086,8 +1087,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // the opening and the ending only. A transition only ever reads the tail of the outgoing
         // track and the head of the incoming one, and a track is both of those at different
         // moments, so the middle is never decoded for this. Both models read the same decoded
-        // window, so its stereo buffer is paid for once. The spans match the loop mix's searches:
-        // its incoming loop is looked for in the first 45 s, its outgoing one in the last 60.
+        // window, so its stereo buffer is paid for once.
         val span = modelWindowSeconds()
         // Spans that the windows tile exactly, overlaps included: one window more
         // here is a whole extra pass of both models.
@@ -1182,9 +1182,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         val features: TrackFeatures.Features? = null,
         /** Where the decode really began (the extractor seeks to a sync sample at or before the ask). */
         val start: Double = 0.0,
-        /** The vocal model's raw output over this window, for the loop mix's vocal check. */
+        /** The vocal model's raw output over this window, for Automix's vocal check. */
         val vocalWindow: CurveWindow? = null,
-        /** RMS level over this window, for the loop mix's loudness check. */
+        /** RMS level over this window, for the energy and loudness checks. */
         val levelWindow: CurveWindow? = null,
     )
 
@@ -1337,7 +1337,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             features = inputs.derived,
             start = actualStart,
             vocalWindow = vocalValues?.let { CurveWindow(actualStart, VocalSpectrogram.frameRate, it) },
-            levelWindow = if (features != null) levelCurve(stereo, actualStart) else null,
+            // Every region, the head pass's included: it is what says where a song's sound
+            // really starts (see MixPlanner.soundStart), and it costs one pass over the samples.
+            levelWindow = levelCurve(stereo, actualStart),
         )
     }
 
@@ -1471,49 +1473,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         trackId = trackId,
         duration = durationSeconds,
     )
-
-    /**
-     * Stereo audio of [fromSeconds]..[toSeconds] of [trackId] at [sampleRate],
-     * for a loop mix deck, read off the copy analysis measured (so the deck's
-     * loop is cut from the same audio its downbeats were found in). Null for a
-     * source-backed track: its analysis reads a matched YouTube recording, not
-     * what the player plays, and a deck spliced in from another master would
-     * land off the song it takes over from. Blocking — call it off the main
-     * thread.
-     */
-    fun loopRegion(
-        trackId: String,
-        uri: Uri,
-        durationSeconds: Double,
-        fromSeconds: Double,
-        toSeconds: Double,
-        sampleRate: Int,
-    ): com.music.bitchord.playback.loopmix.LoopRegion? {
-        if (uri.getQueryParameter("v") == null && uri.authority == "source") return null
-        val began = SystemClock.elapsedRealtime()
-        val copy = runCatching { copyToRead(trackId, uri, durationSeconds) }.getOrNull() ?: return null
-        val (stereo, start) = copy.open()?.use { source ->
-            AudioDecoder.decodeRegionStereo(source, max(0.0, fromSeconds), toSeconds) { stopped }
-        } ?: return null
-        if (stereo.left.isEmpty()) return null
-        val rate = sampleRate.toDouble()
-        val left: FloatArray
-        val right: FloatArray
-        if (abs(stereo.sampleRate - rate) > 0.5) {
-            left = MelSpectrogram.resample(stereo.left, stereo.sampleRate, rate) ?: return null
-            right = MelSpectrogram.resample(stereo.right, stereo.sampleRate, rate) ?: return null
-        } else {
-            left = stereo.left
-            right = stereo.right
-        }
-        Log.d(
-            TAG,
-            "Loop region $trackId from ${copy.key}: asked ${"%.2f".format(Locale.ROOT, fromSeconds)}s, " +
-                "got ${"%.3f".format(Locale.ROOT, start)}s + ${"%.2f".format(Locale.ROOT, left.size / rate)}s " +
-                "at ${stereo.sampleRate.toInt()}->$sampleRate Hz in ${SystemClock.elapsedRealtime() - began}ms",
-        )
-        return com.music.bitchord.playback.loopmix.LoopRegion(left, right, start)
-    }
 
     /**
      * A three-band waveform of [fromSeconds]..[toSeconds] of [trackId], for the

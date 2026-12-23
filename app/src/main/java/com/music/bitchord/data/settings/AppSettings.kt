@@ -322,7 +322,7 @@ object AppSettings {
      * still being analysed. Off by default: analysis costs a background
      * decode per track.
      *
-     * See [com.music.bitchord.playback.smart.TransitionPlanner].
+     * See [com.music.bitchord.playback.smart.MixPlanner].
      */
     val smartFadeEnabled = MutableStateFlow(false)
 
@@ -338,6 +338,12 @@ object AppSettings {
 
     /** The CPU budget used by Beat This! and vocal analysis for Automix. */
     val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)
+
+    /**
+     * Automix blends two songs in a row from the same album too. Off by
+     * default: an album runs gapless, the way it was mastered.
+     */
+    val automixSameAlbum = MutableStateFlow(false)
     val skipSilence = MutableStateFlow(false)
 
     /** Requested PCM representation at the Android AudioTrack boundary. */
@@ -1033,8 +1039,8 @@ object AppSettings {
 
     /**
      * Automix's detailed line for stats for nerds: each song's analysis while
-     * it waits, then the planned mix (a loop mix's loops and tempo ramp, a
-     * blend's length and stretch, or why the pair isn't beatmatched). Published
+     * it waits, then the planned mix (its style, its length and stretch, and
+     * why the planner chose it). Published
      * by the crossfade controller; null while Automix is off.
      */
     val automixDetail = MutableStateFlow<String?>(null)
@@ -1222,6 +1228,7 @@ object AppSettings {
             miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
         )
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
+        automixSameAlbum.value = prefs.getBoolean(KEY_AUTOMIX_SAME_ALBUM, false)
         automixPerformanceMode.value = runCatching {
             AutomixPerformanceMode.valueOf(
                 prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
@@ -1622,6 +1629,11 @@ object AppSettings {
     fun setSleepTimerFadeOut(value: Boolean) {
         sleepTimerFadeOut.value = value
         prefs.edit().putBoolean(KEY_SLEEP_TIMER_FADE_OUT, value).apply()
+    }
+
+    fun setAutomixSameAlbum(value: Boolean) {
+        automixSameAlbum.value = value
+        prefs.edit().putBoolean(KEY_AUTOMIX_SAME_ALBUM, value).apply()
     }
 
     fun setAutomixPerformanceMode(value: AutomixPerformanceMode) {
@@ -2725,6 +2737,7 @@ object AppSettings {
     private const val KEY_AUTOMIX_ART_TRANSITION = "automix_art_transition"
     private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
     private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
+    private const val KEY_AUTOMIX_SAME_ALBUM = "automix_same_album"
     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
     private const val KEY_SKIP_SILENCE = "skip_silence"
     private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"

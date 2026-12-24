@@ -2939,6 +2939,7 @@ fun NowPlayingScreen(
                                     playhead = lyricsPlayhead,
                                     looking = !lyricsUnavailable,
                                     isPlaying = isPlaying && position.advancing,
+                                    active = lyricsOpen,
                                     onSeekToLine = seekToLyric,
                                     controlsOpen = true,
                                     onRevealControls = {},

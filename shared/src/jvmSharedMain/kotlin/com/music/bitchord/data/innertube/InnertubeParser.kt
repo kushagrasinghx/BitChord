@@ -655,6 +655,109 @@ object InnertubeParser {
         return PlaylistShelfPage(songs, suggested, token)
     }
 
+    /** Exact occurrence IDs, only when the opening playlist shelf is complete on its own. */
+    internal suspend fun completeSinglePagePlaylistEntries(
+        response: JsonElement,
+        browseId: String,
+        onCountMismatch: () -> Unit = {},
+        readContinuation: suspend (String) -> JsonElement? = { null },
+    ): Map<String, String>? {
+        val root = response as? JsonObject ?: return null
+        if (listOf("continuationContents", "onResponseReceivedActions", "onResponseReceivedEndpoints").any { it in root }) return null
+        val layout = root.o("contents").o("twoColumnBrowseResultsRenderer") ?: return null
+        val column = layout.o("secondaryContents") ?: return null
+        val section = column.o("sectionListRenderer") ?: return null
+        val item = section.a("contents")?.singleOrNull() as? JsonObject ?: return null
+        val shelf = item.o("musicPlaylistShelfRenderer") ?: return null
+        val expected = browseId.removePrefix("VL")
+        if (item.size != 1 || expected.isBlank() || shelf.s("playlistId")?.removePrefix("VL") != expected) return null
+        if (listOf(section, shelf).any { "targetId" in it && it.s("targetId")?.removePrefix("VL") != expected }) return null
+        if (listOf(root, layout, column).any {
+                "continuations" in it && it.a("continuations")?.isEmpty() != true
+            } || collectRenderers(column, "continuationItemRenderer").isNotEmpty()
+        ) return null
+        val cursors = listOf(section, shelf).flatMap { owner ->
+            if ("continuations" !in owner) emptyList() else owner.a("continuations") ?: return null
+        }
+        if (collectRenderers(column, "nextContinuationData").size != cursors.size) return null
+        val rows = shelf.a("contents") ?: return null
+        val entries = mutableMapOf<String, String>()
+        for (row in rows) {
+            val data = row.o("musicResponsiveListItemRenderer").o("playlistItemData")
+            val occurrence = data.s("playlistSetVideoId")?.takeIf { it.isNotBlank() } ?: return null
+            val video = data.s("videoId")?.takeIf { it.isNotBlank() } ?: return null
+            if (entries.put(occurrence, video) != null) return null
+        }
+        // The owned-playlist header can declare a larger count than the shelf holds.
+        // A missing cursor does not make a known prefix complete.
+        val count = Regex("([0-9][0-9,]*) tracks?")
+        val tabs = layout.a("tabs").orEmpty()
+        val tabSections = tabs.mapNotNull {
+            it.o("tabRenderer").o("content").o("sectionListRenderer")
+        }
+        val headerSections = tabSections.filter { it.s("targetId") == "VL${expected}_header" }.ifEmpty {
+            // An owned playlist can put the count inside its editable header, in the
+            // only tab, without a targetId. The track shelf above has already matched the playlist ID.
+            tabSections.filter { section ->
+                tabs.size == 1 && "targetId" !in section && section.a("contents").orEmpty().any {
+                    it.o("musicEditablePlaylistDetailHeaderRenderer") != null
+                }
+            }
+        }
+        if (headerSections.size > 1) return null
+        val header = headerSections.singleOrNull()?.let { section ->
+            section.a("contents").orEmpty().flatMap { item ->
+                listOfNotNull(
+                    item.o("musicResponsiveHeaderRenderer"),
+                    item.o("musicEditablePlaylistDetailHeaderRenderer").o("header").o("musicResponsiveHeaderRenderer"),
+                )
+            }.singleOrNull()
+                ?: return null
+        }
+        val counts = header.o("secondSubtitle").a("runs").orEmpty().mapNotNull {
+            count.matchEntire(it.s("text").orEmpty())?.groupValues?.get(1)?.replace(",", "")
+        }
+        if (counts.any { it.toIntOrNull() != entries.size }) {
+            // A single removal can briefly leave the track total and shelf on
+            // opposite sides of the edit. Report that mismatch without trusting either.
+            val declared = counts.singleOrNull()?.toLongOrNull()
+            if (declared == entries.size.toLong() + 1 || declared == entries.size.toLong() - 1) onCountMismatch()
+            return null
+        }
+        // Even a short owned playlist can page into Suggestions. Accept that boundary
+        // only when every declared occurrence is accounted for and the cursor proves it.
+        if (cursors.isNotEmpty()) {
+            if (counts.size != 1) return null
+            val cursor = cursors.singleOrNull() as? JsonObject ?: return null
+            if (cursor.size != 1) return null
+            val token = cursor.o("nextContinuationData").s("continuation")
+                ?.takeIf { it.isNotBlank() } ?: return null
+            val next = readContinuation(token) as? JsonObject ?: return null
+            if (!isSuggestionsOnly(next)) return null
+        }
+        return entries
+    }
+
+    private fun isSuggestionsOnly(response: JsonObject): Boolean {
+        if (listOf("contents", "onResponseReceivedActions", "onResponseReceivedEndpoints").any { it in response }) return false
+        val continuation = response.o("continuationContents") ?: return false
+        if (continuation.size != 1) return false
+        val section = continuation.o("sectionListContinuation") ?: return false
+        // A verified, counted playlist can end at a Suggestions section that
+        // itself has another page. Validate that cursor's shape, but don't follow it.
+        val cursors = if ("continuations" in section) section.a("continuations") ?: return false else emptyList()
+        if (cursors.isNotEmpty()) {
+            val cursor = cursors.singleOrNull() as? JsonObject ?: return false
+            if (cursor.size != 1 || cursor.o("nextContinuationData").s("continuation").isNullOrBlank()) return false
+        }
+        if (collectRenderers(section, "nextContinuationData").size != cursors.size) return false
+        val item = section.a("contents")?.singleOrNull() as? JsonObject ?: return false
+        val shelf = item.o("musicShelfRenderer") ?: return false
+        return item.size == 1 && shelf.o("title").runs() == "Suggestions" && shelf.a("contents") != null &&
+            collectRenderers(section, "playlistItemData").none { "playlistSetVideoId" in it } &&
+            collectRenderers(section, "continuationItemRenderer").isEmpty()
+    }
+
     /** One page of saved library cards, plus the token for the next page. */
     data class LibraryItemPage(val items: List<ShelfItem>, val continuation: String?)
 

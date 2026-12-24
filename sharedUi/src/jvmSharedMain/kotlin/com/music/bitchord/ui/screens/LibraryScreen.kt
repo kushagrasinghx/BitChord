@@ -93,6 +93,7 @@ fun LibraryScreen(
      * fit.
      */
     onShowAll: (HomeShelf) -> Unit,
+    onShowAllDevice: (HomeShelf) -> Unit,
     /**
      * The way in to Replay at the head of the page — the row of Replay cards,
      * their placeholders while the history is read, or nothing at all.
@@ -163,7 +164,7 @@ fun LibraryScreen(
                         shelf = onDeviceShelf,
                         onItemClick = onShelfItemClick,
                         onItemLongPress = onShelfItemLongPress,
-                        onShowAll = { onShowAll(onDeviceShelf) },
+                        onShowAll = { onShowAllDevice(onDeviceShelf) },
                     )
                 }
             }

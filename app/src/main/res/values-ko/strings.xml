@@ -510,7 +510,7 @@
     <string name="shuffle_off">셔플 끔</string>
     <string name="audio_pipeline">오디오 파이프라인</string>
     <string name="cast_dialog_title">캐스트</string>
-    <string name="cast_dialog_subtitle">Chromecast나 Google Cast 스피커에서 재생</string>
+    <string name="cast_dialog_subtitle">Google Cast · Sonos · DLNA</string>
     <string name="cast_searching">기기 찾는 중…</string>
     <string name="cast_searching_hint">휴대전화와 수신기가 같은 Wi-Fi 네트워크에 있어야 합니다.</string>
     <string name="cast_device_connecting">연결 중…</string>

@@ -503,7 +503,7 @@
     <string name="shuffle_off">Blanda av</string>
     <string name="audio_pipeline">Ljudpipeline</string>
     <string name="cast_dialog_title">Cast</string>
-    <string name="cast_dialog_subtitle">Spela på en Chromecast eller Google Cast-högtalare</string>
+    <string name="cast_dialog_subtitle">Google Cast · Sonos · DLNA</string>
     <string name="cast_searching">Letar efter enheter…</string>
     <string name="cast_searching_hint">Din telefon och mottagaren måste vara på samma Wi-Fi-nätverk.</string>
     <string name="cast_device_connecting">Ansluter…</string>

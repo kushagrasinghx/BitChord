@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.audiofx.AudioEffect
 import android.net.Uri
+import com.music.bitchord.playback.dlna.DlnaOutput
 import android.widget.Toast
 import android.os.Bundle
 import android.os.Handler
@@ -1095,8 +1096,16 @@ class PlaybackService : MediaLibraryService() {
         com.music.bitchord.connect.LanConnect.createSpeaker(localPlayer = { player }, onChanged = { publishWidgetState() })
     }
 
+    private val dlnaSpeaker by lazy {
+        DlnaOutput.createSpeaker(
+            scope = scope, localPlayer = { player }, resolve = ::resolveForCast,
+            say = { message -> Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show() },
+            onChanged = { publishWidgetState() },
+        )
+    }
+
     /** Every remote speaker, as the one the session player reports. */
-    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker, pcSpeaker)) }
+    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker, pcSpeaker, dlnaSpeaker)) }
 
     /**
      * Binds playback to a Listen Together party, when there is one.
@@ -1268,6 +1277,13 @@ class PlaybackService : MediaLibraryService() {
             // to say nothing about whether sound arrived quickly, because
             // the legs that were measured were the ones running in the
             // background for tracks nobody was waiting on.
+            if (isPlaying && !speakers.active) {
+                val idAtStart = exoPlayer.currentMediaItem?.mediaId
+                DlnaOutput.firstPlayback(this@PlaybackService.scope) {
+                    player === exoPlayer && !speakers.active && exoPlayer.isPlaying &&
+                        exoPlayer.currentMediaItem?.mediaId == idAtStart
+                }
+            }
             if (isPlaying) {
                 trackSelectedAt?.let {
                     TrackLog.d(
@@ -1748,6 +1764,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        DlnaOutput.init(applicationContext)
 
         if (com.music.bitchord.data.innertube.Innertube.cookie == null) {
             com.music.bitchord.data.innertube.Innertube.cookie = com.music.bitchord.auth.AuthStore(this).cookie
@@ -9691,6 +9708,7 @@ class PlaybackService : MediaLibraryService() {
         queueUndoRestoreBatch = null
         queueUndoMutationSettled = null
         WearBridge.attachStreams(null)
+        DlnaOutput.releaseSpeaker()
         WearBridge.releaseSpeaker()
         com.music.bitchord.connect.LanConnect.releaseSpeaker()
         // Let go of the receiver's player but leave its session alone: a

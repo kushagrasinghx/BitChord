@@ -243,6 +243,7 @@ object LanConnect {
         // One speaker at a time: a receiver lets go first, and the desktop
         // picks the queue up from where the phone's player is.
         if (CastController.state.value.casting) CastController.disconnect(resumeHere = false)
+        com.music.bitchord.playback.dlna.DlnaOutput.leave(resumeHere = true)
         if (WearBridge.watchOutput.value.active) WearBridge.leaveWatchOutput()
         val s = speaker
         if (s == null) {
@@ -742,6 +743,7 @@ object LanConnect {
     private fun receiveLoad(from: String, load: Load) {
         if (speaker?.active == true) speaker?.stop(resumeHere = false)
         if (CastController.state.value.casting) CastController.disconnect(resumeHere = false)
+        com.music.bitchord.playback.dlna.DlnaOutput.leave(resumeHere = true)
         if (WearBridge.watchOutput.value.active) WearBridge.leaveWatchOutput()
         val songs = load.tracks.map { it.toSong() }
         if (songs.isEmpty()) return

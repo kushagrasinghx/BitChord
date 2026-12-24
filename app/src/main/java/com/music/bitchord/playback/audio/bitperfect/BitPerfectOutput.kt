@@ -298,6 +298,7 @@ internal object BitPerfectOutput {
                     convert = convert,
                     allowFixedVolume = AppSettings.usbAllowFixedVolume.value,
                     rememberedDb = UsbDirectDevices.rememberedVolume(device),
+                    attenuateStartupVolume = AppSettings.usbAttenuateStartupVolume.value,
                 )
             }
         }

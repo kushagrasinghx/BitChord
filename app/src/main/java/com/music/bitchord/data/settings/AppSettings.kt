@@ -1457,6 +1457,7 @@ object AppSettings {
             webdavPassword.value,
         )
         pinnedPlaylists.value = readPinnedPlaylists()
+        dropDiscordLoginFromAndroidIdentity()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -2689,6 +2690,32 @@ object AppSettings {
     private fun readPinnedPlaylists(): List<String> {
         val stored = prefs.getString(KEY_PINNED_PLAYLISTS, null) ?: return emptyList()
         return stored.split(",").filter { it.isNotBlank() }
+    }
+
+    /**
+     * Signs out, once, a Discord login saved before the app identified as
+     * Discord's web client.
+     *
+     * Those builds presented the web login's token as Discord's Android app,
+     * and Discord revoked it at the first gateway connection. The saved token
+     * is therefore dead, but the screens still showed the account as
+     * connected, with no presence and nothing to say why. Dropping it shows
+     * the sign-in instead. The WebView's Discord login goes too, so signing in
+     * again starts clean rather than reading the revoked token back out of it.
+     */
+    private fun dropDiscordLoginFromAndroidIdentity() {
+        if (authStore.discordToken.isNullOrEmpty() || authStore.discordTokenHasWebIdentity) return
+        authStore.discordToken = null
+        prefs.edit()
+            .remove(KEY_DISCORD_USERNAME)
+            .remove(KEY_DISCORD_NAME)
+            .remove(KEY_DISCORD_AVATAR)
+            .apply()
+        // Posted: CookieManager loads the WebView provider, which is not
+        // worth holding up launch for.
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { com.music.bitchord.auth.clearDiscordWebSession() }
+        }
     }
 
     /** Forgets the account: token and cached profile. */

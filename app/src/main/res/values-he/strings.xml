@@ -151,7 +151,10 @@
     <string name="download_wifi_only">הורדה ב-Wi-Fi בלבד</string>
     <string name="spatial_audio">אודיו מרחבי</string>
     <string name="spatial_audio_subtitle">מרחיב רצועות סטריאו לתחושה סוחפת יותר</string>
-    <string name="spatial_audio_atmos_subtitle">מושהה עבור הרצועה הזו — Dolby Atmos כבר מרחבי</string>
+    <string name="spatial_audio_8d_subtitle">מסובב את הצליל סביב הראש. הכי טוב עם אוזניות</string>
+    <string name="spatial_audio_atmos_subtitle">מושהה עבור הרצועה הזו. Dolby Atmos כבר מרחבי</string>
+    <string name="eight_d_rotation_speed">מהירות סיבוב 8D</string>
+    <string name="eight_d_intensity">עוצמת 8D</string>
     <string name="animated_cover_cellular">הפעלת עטיפה מונפשת ברשת הסלולרית</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">השירים, האמנים, האלבומים והז\'אנרים המובילים שלך</string>

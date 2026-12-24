@@ -202,7 +202,10 @@
     <string name="dolby_atmos_unavailable">Den här enheten kan inte spela Atmos, så dessa låtar spelas i sin vanliga version</string>
     <string name="spatial_audio">Spatialt ljud</string>
     <string name="spatial_audio_subtitle">Breddar stereospår för en mer immersiv känsla</string>
-    <string name="spatial_audio_atmos_subtitle">Pausad för det här spåret — Dolby Atmos är redan spatialt</string>
+    <string name="spatial_audio_8d_subtitle">Roterar ljudet runt huvudet. Bäst med hörlurar</string>
+    <string name="spatial_audio_atmos_subtitle">Pausad för det här spåret. Dolby Atmos är redan spatialt</string>
+    <string name="eight_d_rotation_speed">8D-rotationshastighet</string>
+    <string name="eight_d_intensity">8D-intensitet</string>
     <string name="animated_cover_cellular">Spela animerat omslag över mobilnät</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Dina topplåtar, artister, album och genrer</string>

@@ -198,7 +198,10 @@
     <string name="dolby_atmos_unavailable">이 기기에서는 Atmos를 재생할 수 없으므로, 해당 곡들은 일반 버전으로 재생됩니다</string>
     <string name="spatial_audio">공간 음향</string>
     <string name="spatial_audio_subtitle">더 입체적인 느낌을 내기 위해 스테레오 음원의 공간감을 넓힙니다</string>
-    <string name="spatial_audio_atmos_subtitle">이 곡에서는 중지됨 — 이미 Dolby Atmos 입체 음향 제공</string>
+    <string name="spatial_audio_8d_subtitle">소리가 머리 주위를 돕니다. 헤드폰 권장</string>
+    <string name="spatial_audio_atmos_subtitle">이 곡에서는 중지됨. 이미 Dolby Atmos 입체 음향 제공</string>
+    <string name="eight_d_rotation_speed">8D 회전 속도</string>
+    <string name="eight_d_intensity">8D 강도</string>
     <string name="animated_cover_cellular">모바일 데이터에서도 움직이는 커버 재생</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">내가 즐겨 듣는 음악, 아티스트, 앨범, 장르</string>

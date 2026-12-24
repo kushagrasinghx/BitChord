@@ -159,7 +159,10 @@
     <string name="download_wifi_only">Загружать только по Wi-Fi</string>
     <string name="spatial_audio">Пространственный звук</string>
     <string name="spatial_audio_subtitle">Расширяет стереодорожки для более глубокого погружения</string>
-    <string name="spatial_audio_atmos_subtitle">Приостановлено для этого трека — Dolby Atmos уже пространственный</string>
+    <string name="spatial_audio_8d_subtitle">Вращает звук вокруг головы. лучше всего в наушниках</string>
+    <string name="spatial_audio_atmos_subtitle">Приостановлено для этого трека. Dolby Atmos уже пространственный</string>
+    <string name="eight_d_rotation_speed">Скорость вращения 8D</string>
+    <string name="eight_d_intensity">Интенсивность 8D</string>
     <string name="animated_cover_cellular">Воспроизводить анимированную обложку через мобильные данные</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Ваши любимые песни, исполнители, альбомы и жанры</string>

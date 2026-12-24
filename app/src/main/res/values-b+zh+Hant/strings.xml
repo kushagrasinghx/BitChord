@@ -144,7 +144,10 @@
     <string name="download_wifi_only">僅透過 Wi-Fi 下載</string>
     <string name="spatial_audio">空間音訊</string>
     <string name="spatial_audio_subtitle">拓寬立體聲音軌，帶來更沉浸的體驗</string>
-    <string name="spatial_audio_atmos_subtitle">此曲目已暫停 — Dolby Atmos 本身就是空間音訊</string>
+    <string name="spatial_audio_8d_subtitle">讓聲音環繞你的頭部旋轉. 建議佩戴耳機</string>
+    <string name="spatial_audio_atmos_subtitle">此曲目已暫停. Dolby Atmos 本身就是空間音訊</string>
+    <string name="eight_d_rotation_speed">8D 旋轉速度</string>
+    <string name="eight_d_intensity">8D 強度</string>
     <string name="animated_cover_cellular">在移動資料下播放動態封面</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">你的熱門歌曲、藝人、專輯和流派</string>

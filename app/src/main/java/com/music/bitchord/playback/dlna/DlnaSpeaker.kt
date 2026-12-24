@@ -1,5 +1,8 @@
 package com.music.bitchord.playback.dlna
 
+import com.music.bitchord.playback.SmartBufferFetcher
+import com.music.bitchord.playback.SmartTrackBuffer
+import com.music.bitchord.data.Http
 import com.music.bitchord.download.Downloader
 import com.music.bitchord.data.innertube.StreamResolver
 import android.os.SystemClock
@@ -335,7 +338,7 @@ internal class DlnaSpeaker(
         if (active && volumeReady) setVolume((volume + direction).coerceIn(0, 100) / 100f)
     }
 
-    private suspend fun tryFlac(server: SonosRelay, target: DlnaDevice, item: MediaItem): CastStream? {
+    private suspend fun tryFlac(server: SonosRelay, target: DlnaDevice, item: MediaItem, ahead: Boolean): CastStream? {
         val uri = item.localConfiguration?.uri ?: return null
         val local = uri.scheme == "file" || uri.scheme == "content"
         val context = DlnaOutput.context ?: return null
@@ -343,7 +346,64 @@ internal class DlnaSpeaker(
             item.localConfiguration?.mimeType?.contains("flac", true) == true ||
             context.contentResolver.getType(uri)?.contains("flac", true) == true)
         if (!localFlac && (local || (target.isSonosRoom() && !DlnaOutput.option("flac")))) return null
-        val remote = if (local) null else resolve(item)?.takeIf { it.mimeType.contains("flac", true) } ?: return null
+        val started = SystemClock.elapsedRealtime()
+        if (!local) {
+            val remote = resolve(item) ?: return null
+            Log.i(TAG, "DLNA resolved in ${SystemClock.elapsedRealtime() - started} ms")
+            if (!remote.mimeType.contains("flac", true)) return null
+            val smart = SmartTrackBuffer.isEnabled()
+            val ready = kotlinx.coroutines.CompletableDeferred<CastStream>()
+            val owner = if (ahead) CoroutineScope(kotlinx.coroutines.currentCoroutineContext()) else scope
+            val job = owner.launch(Dispatchers.IO) {
+                var temp: java.io.File? = null
+                try {
+                    val file = java.io.File.createTempFile("bc-sonos-", ".flac", context.cacheDir)
+                    temp = file
+                    val limit = 160L * 1024 * 1024
+                    fun progress(written: Long, total: Long) {
+                        require(written <= limit && total <= limit)
+                        // The relay needs a stable length for HEAD and byte-range requests.
+                        if (ready.isCompleted || total <= 0L || written < 22L) return
+                        if (written < total && (ahead || written < 512L * 1024)) return
+                        val result = publishFlac(server, target, file, total)
+                        Log.i(TAG, "DLNA FLAC ready smart=$smart ahead=$ahead bytes=$written/$total ms=${SystemClock.elapsedRealtime() - started}")
+                        ready.complete(result)
+                    }
+                    val bytes = if (smart) {
+                        SmartBufferFetcher(Http.client).fetch(
+                            remote.url, emptyMap(), file, null, onProgress = ::progress,
+                        )
+                    } else {
+                        file.outputStream().use { output ->
+                            val capped = object : java.io.OutputStream() {
+                                var count = 0L
+                                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+                                override fun write(b: ByteArray, off: Int, len: Int) {
+                                    count += len
+                                    require(count <= limit)
+                                    output.write(b, off, len)
+                                }
+                            }
+                            Downloader.fetchDirect(remote.url, emptyMap(), capped, ::progress)
+                        }
+                    }
+                    check(bytes == file.length() && bytes >= 22L)
+                    progress(bytes, bytes)
+                    Log.i(TAG, "DLNA FLAC complete ms=${SystemClock.elapsedRealtime() - started}")
+                } catch (e: Throwable) {
+                    temp?.delete()
+                    if (!ready.completeExceptionally(e) && e !is CancellationException)
+                        Log.w(TAG, "FLAC transfer interrupted: " + e.javaClass.simpleName)
+                    if (e is CancellationException) throw e
+                }
+            }
+            if (!ahead) transfer = job
+            job.invokeOnCompletion { if (!ready.isCompleted) ready.cancel() }
+            return try { ready.await() } catch (e: CancellationException) {
+                job.cancel()
+                throw e
+            }
+        }
         val tmp = java.io.File.createTempFile("bc-sonos-", ".flac", context.cacheDir)
         var keep = false
         try {
@@ -357,36 +417,36 @@ internal class DlnaSpeaker(
                         output.write(b, off, len)
                     }
                 }
-                if (remote != null) {
-                    Downloader.fetchDirect(remote.url, emptyMap(), limited) { _, _ -> }
-                } else {
-                    requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
-                        val buffer = ByteArray(65536)
-                        while (true) {
-                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            limited.write(buffer, 0, n)
-                        }
+                requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        limited.write(buffer, 0, n)
                     }
                 }
             }
-            java.io.DataInputStream(tmp.inputStream()).use { input ->
-                check(input.readInt() == 0x664c6143)
-                input.skipBytes(14)
-                val header = input.readInt()
-                val hz = header ushr 12
-                val channels = ((header ushr 9) and 7) + 1
-                val bits = ((header ushr 4) and 31) + 1
-                require(hz in 8000..48000 && channels <= 2 && bits in 16..24)
-                Log.i(TAG, "DLNA FLAC $hz Hz $bits bit")
-            }
-            val url = server.publish(target.avTransportUrl, tmp, tmp.length())
+            val stream = publishFlac(server, target, tmp, tmp.length())
             keep = true
-            return CastStream(url, "audio/flac")
+            return stream
         } finally {
             if (!keep) tmp.delete()
         }
+    }
+
+    private fun publishFlac(server: SonosRelay, target: DlnaDevice, tmp: java.io.File, total: Long): CastStream {
+        java.io.DataInputStream(tmp.inputStream()).use { input ->
+            check(input.readInt() == 0x664c6143)
+            input.skipBytes(14)
+            val header = input.readInt()
+            val hz = header ushr 12
+            val channels = ((header ushr 9) and 7) + 1
+            val bits = ((header ushr 4) and 31) + 1
+            require(hz in 8000..48000 && channels <= 2 && bits in 16..24)
+            Log.i(TAG, "DLNA FLAC $hz Hz $bits bit")
+        }
+        return CastStream(server.publish(target.avTransportUrl, tmp, total), "audio/flac")
     }
 
     private suspend fun forSpeaker(target: DlnaDevice, item: MediaItem, ahead: Boolean = false): CastStream? {
@@ -408,7 +468,7 @@ internal class DlnaSpeaker(
         val id = (if (uri?.scheme == "bitchord" && uri.isHierarchical) uri.getQueryParameter("v") else null)
             ?: item.mediaId
         val original = try {
-            withContext(Dispatchers.IO) { tryFlac(server, target, item) }
+            withContext(Dispatchers.IO) { tryFlac(server, target, item, ahead) }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { Log.w(TAG, "FLAC unavailable: " + e.javaClass.simpleName); null }
         if (original != null) return original

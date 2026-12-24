@@ -152,12 +152,20 @@ internal object OfflineDash {
         // then AAC-LC, then FLAC. Each representation carries its own template,
         // including its own final SegmentTimeline entry.
         val templateRegex = Regex("<SegmentTemplate([^>]*)>", RegexOption.IGNORE_CASE)
+        // One representation this reader cannot follow (a `$Time$` template,
+        // a missing duration) must not take the others with it: a download
+        // only ever needs the best one, and it used to succeed whenever that
+        // one was readable.
+        var firstFailure: Throwable? = null
         val parsed = renditions(manifest).mapNotNull { rendition ->
             val template = templateRegex.find(rendition.body)?.groupValues?.get(1)
                 ?: return@mapNotNull null
-            buildPlan(manifest, rendition.body, template, rendition)
+            runCatching { buildPlan(manifest, rendition.body, template, rendition) }
+                .onFailure { if (firstFailure == null) firstFailure = it }
+                .getOrNull()
         }
         if (parsed.isNotEmpty()) return parsed
+        firstFailure?.let { throw it }
 
         // A minimal manifest with no Representation at all may put the template
         // directly under AdaptationSet/Period; keep supporting that fallback.

@@ -152,15 +152,16 @@ internal class HandoverEngine<T>(
                 .coerceAtLeast(1L)
                 .coerceAtMost(HANDOVER_CHECK_EVERY_BYTES)
             nextHandoverAt = bytesRead + checkEveryBytes
-            event(
-                "open at $position+${req.length}: upstream " +
-                    if (buffer == null) {
-                        "(no copy)"
-                    } else {
+            // An open with no copy at all is ordinary streaming: logging each
+            // one would fill Copy Log with a line per chunk and push out the
+            // history that matters.
+            if (buffer != null) {
+                event(
+                    "open at $position+${req.length}: upstream " +
                         "(local prefix=${buffer.availablePrefix}/${buffer.totalBytes}, " +
-                            "run=${buffer.availableFrom(position)})"
-                    },
-            )
+                        "run=${buffer.availableFrom(position)})",
+                )
+            }
             return upstream.open(req.payload, req.position, req.length)
         } catch (e: Throwable) {
             event("open at $position+${req.length}: upstream failed (${e.message})")

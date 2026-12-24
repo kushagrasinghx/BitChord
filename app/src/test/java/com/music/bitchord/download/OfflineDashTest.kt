@@ -1,6 +1,7 @@
 package com.music.bitchord.download
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /** Which rendition of a multi-rendition manifest a download keeps. */
@@ -47,5 +48,23 @@ class OfflineDashTest {
         assertEquals(listOf(29960 / 44100.0, 26950 / 44100.0, 24902 / 44100.0), plans.map { it.seconds.last() })
         assertEquals("https://cdn/HEAACV1/0.mp4?a=1&b=2", plans.first().initialization)
         assertEquals("https://cdn/FLAC,44100,16/4.mp4?a=1&b=2", plans.last().media.last())
+    }
+
+    @Test
+    fun `one unreadable representation does not fail the others`() {
+        // HE-AAC on a `$Time$` template this reader does not follow: the FLAC
+        // rendition beside it is still the one a download keeps.
+        val mixed = tidal.replace(
+            "media=\"https://cdn/HEAACV1/${'$'}Number${'$'}.mp4",
+            "media=\"https://cdn/HEAACV1/${'$'}Time${'$'}.mp4",
+        )
+        assertEquals(listOf("AACLC", "FLAC,44100,16"), OfflineDash.plans(mixed).map { it.id })
+        assertEquals("https://cdn/FLAC,44100,16/0.mp4?a=1&b=2", OfflineDash.parse(mixed).initialization)
+    }
+
+    @Test
+    fun `a manifest with no readable representation still fails`() {
+        val unreadable = tidal.replace("${'$'}Number${'$'}", "${'$'}Time${'$'}")
+        assertThrows(IllegalStateException::class.java) { OfflineDash.parse(unreadable) }
     }
 }

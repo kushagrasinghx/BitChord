@@ -260,6 +260,7 @@ internal open class SmartBufferFetcher(
                                 position = position,
                                 body = bodyOf(response),
                                 maxBytes = span,
+                                onWritten = { written -> onProgress(written, total) },
                             )
                             if (appended == 0L) throw IOException("empty range at $position")
                             onProgress(destination.length(), total)
@@ -590,11 +591,13 @@ internal open class SmartBufferFetcher(
                                 "($describedUrl): Content-Range=${contentRange ?: "none"}, " +
                                 "Content-Length=${declared ?: "none"}, expected=$span",
                         )
+                        val total = range.total
                         val appended = appendRangeBody(
                             destination = destination,
                             position = position,
                             body = bodyOf(response),
                             maxBytes = span,
+                            onWritten = { written -> onProgress(written, total) },
                         )
                         if (appended != span) {
                             throw IOException(
@@ -609,6 +612,15 @@ internal open class SmartBufferFetcher(
                         onProgress(totalWritten, range.total)
                     }
                 }
+            }
+            // Every byte the 206s declared is on disk. Asking again only to be
+            // told 416 costs a round trip, and a server that answers a range
+            // past the end with 200 would fail a copy that is already whole.
+            val stated = declaredTotal
+            if (stated != null && position == stated && totalWritten == stated &&
+                destination.length() == stated
+            ) {
+                return totalWritten
             }
         }
     }
@@ -697,19 +709,29 @@ internal open class SmartBufferFetcher(
             ?: throw IOException("invalid Content-Length: $header")
     }
 
-    /** Appends at most [maxBytes] of [body] at [position], refusing holes. */
+    /**
+     * Appends at most [maxBytes] of [body] at [position], refusing holes.
+     *
+     * [onWritten] is told the file's new length before the first byte and
+     * every [PROGRESS_STEP_BYTES] after it. [maxBytes] comes from the server's
+     * own `Content-Range`, so the caller's ceilings (track size, free space),
+     * which throw from that callback, are what stop a body that would not end.
+     */
     private suspend fun appendRangeBody(
         destination: File,
         position: Long,
         body: InputStream,
         maxBytes: Long,
+        onWritten: (Long) -> Unit = {},
     ): Long {
         if (destination.length() != position) {
             throw IOException("file moved from $position to ${destination.length()} during a response")
         }
         var appended = 0L
+        var reported = 0L
         body.use { stream ->
             FileOutputStream(destination, true).use { sink ->
+                onWritten(position)
                 val buffer = ByteArray(BUFFER_BYTES)
                 while (appended < maxBytes) {
                     coroutineContext.ensureActive()
@@ -719,6 +741,10 @@ internal open class SmartBufferFetcher(
                     if (read <= 0) continue
                     sink.write(buffer, 0, read)
                     appended += read
+                    if (appended - reported >= PROGRESS_STEP_BYTES) {
+                        reported = appended
+                        onWritten(position + appended)
+                    }
                 }
                 sink.flush()
             }
@@ -749,17 +775,21 @@ internal open class SmartBufferFetcher(
     private fun request(url: String, headers: Map<String, String>, range: String?): Request =
         Request.Builder()
             .url(url)
+            // Playback's headers first, so neither of the two below can be
+            // overridden by one of them: a stray `Range` would have the server
+            // send bytes from somewhere other than the offset being appended.
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
             // A range is an offset into the encoded body. Transparent gzip would
             // leave the bytes on disk and the bytes on the server disagreeing
             // about where a range begins.
             .header("Accept-Encoding", "identity")
             .apply { range?.let { header("Range", it) } }
-            .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
 
     private companion object {
         const val TAG = "BitChord"
         const val BUFFER_BYTES = 64 * 1024
+        const val PROGRESS_STEP_BYTES = 256L * 1024
         const val DEFAULT_CHUNK_BYTES = 2L * 1024 * 1024
         const val MAX_EMPTY_PASSES = 3
         const val HOLD_POLL_MS = 250L

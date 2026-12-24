@@ -304,12 +304,16 @@ internal object SmartBufferProtocol {
      */
     fun describeUrl(url: String): String {
         val withoutFragment = url.substringBefore('#')
-        val base = withoutFragment.substringBefore('?')
+        // `https://user:password@host/…` — a WebDAV row can carry its login in
+        // the URL, and that must not reach Copy Log either.
+        val base = withoutFragment.substringBefore('?').replace(USERINFO, "$1")
         val names = withoutFragment.substringAfter('?', "")
             .split('&')
             .mapNotNull { pair -> pair.substringBefore('=').takeIf { it.isNotEmpty() } }
         return if (names.isEmpty()) base else "$base?${names.joinToString("&") { "$it=…" }}"
     }
+
+    private val USERINFO = Regex("""^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@]*@""")
 
     private fun losslessBytesPerSecond(format: StreamFormat?): Double? {
         if (format == null) return null

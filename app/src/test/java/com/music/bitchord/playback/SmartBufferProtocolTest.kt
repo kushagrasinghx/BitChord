@@ -202,6 +202,10 @@ class SmartBufferProtocolTest {
         )
         assertEquals("https://host.example/a", SmartBufferProtocol.describeUrl("https://host.example/a"))
         assertEquals("bitchord://watch?v=…", SmartBufferProtocol.describeUrl("bitchord://watch?v=abc"))
+        assertEquals(
+            "https://dav.example/music/a.flac",
+            SmartBufferProtocol.describeUrl("https://alice:hunter2@dav.example/music/a.flac"),
+        )
     }
 
     @Test

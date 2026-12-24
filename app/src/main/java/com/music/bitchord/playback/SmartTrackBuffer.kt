@@ -319,10 +319,27 @@ object SmartTrackBuffer {
      */
     internal fun isManifestTracked(mediaId: String): Boolean = mediaId in manifestTracked
 
-    /** Whether an opened HTTP(S) URL should be treated as a manifest segment. */
-    internal fun shouldCacheSegment(mediaId: String, renditionKey: String?): Boolean {
+    /**
+     * Whether an opened HTTP(S) URL should be treated as a manifest segment.
+     *
+     * [mediaId] is the track being buffered, not necessarily the track whose
+     * source is opening (a crossfade's incoming player or a read-ahead opens
+     * through the same factory). Once this track's DASH manifest is parsed,
+     * only a URL it actually lists is one of its segments; anything else
+     * streams as usual instead of being downloaded under the wrong track.
+     */
+    internal fun shouldCacheSegment(mediaId: String, renditionKey: String?, url: String? = null): Boolean {
         if (mediaId.isEmpty()) return false
         synchronized(lock) {
+            val manifest = manifestsByMediaId[mediaId]
+            if (url != null && manifest != null && manifest.dash && manifest.plans.isNotEmpty()) {
+                val plan = manifest.activePlan
+                return if (plan != null) {
+                    url in manifest.descriptors
+                } else {
+                    manifest.plans.any { url == it.initialization || url in it.media }
+                }
+            }
             if (mediaId in manifestTracked) return true
             if (manifestsByMediaId.containsKey(mediaId)) return true
             if (activeSegmentRenditions.containsKey(mediaId)) return true
@@ -2231,10 +2248,20 @@ object SmartTrackBuffer {
         private val upstream: DataSource.Factory,
         private val mediaIdProvider: () -> String? = { null },
         private val renditionKeyProvider: () -> String? = { null },
+        /**
+         * Whether Smart Track Buffering is on. While it is off, an open with
+         * no copy on file goes straight to [upstream], so streaming is exactly
+         * what it was before this feature existed.
+         */
+        private val enabled: () -> Boolean = { true },
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource =
-            HandoverDataSource(upstream, mediaIdProvider, renditionKeyProvider)
+            HandoverDataSource(upstream, mediaIdProvider, renditionKeyProvider, enabled)
     }
+
+    /** Whether any copy (whole track or segment) is filed under [playbackUri]. */
+    private fun hasRecordFor(playbackUri: String): Boolean =
+        playbackUri.isNotEmpty() && synchronized(lock) { recordsByUri.containsKey(playbackUri) }
 
     @OptIn(UnstableApi::class)
     private class MediaChannel(
@@ -2261,12 +2288,16 @@ object SmartTrackBuffer {
 
     @OptIn(UnstableApi::class)
     private class HandoverDataSource(
-        upstreamFactory: DataSource.Factory,
+        private val upstreamFactory: DataSource.Factory,
         private val mediaIdProvider: () -> String?,
         private val renditionKeyProvider: () -> String?,
+        private val enabled: () -> Boolean,
     ) : DataSource {
         private val listeners = java.util.concurrent.CopyOnWriteArrayList<TransferListener>()
         private var openedSpec: DataSpec? = null
+
+        /** The plain upstream source used while buffering is off and nothing is on file. */
+        private var direct: DataSource? = null
         private val engine = HandoverEngine<DataSpec>(
             createUpstream = { payload ->
                 MediaChannel(
@@ -2314,15 +2345,28 @@ object SmartTrackBuffer {
 
         override fun addTransferListener(transferListener: TransferListener) {
             listeners += transferListener
+            direct?.addTransferListener(transferListener)
             (engine.activeChannel as? MediaChannel)?.source?.addTransferListener(transferListener)
         }
 
         override fun open(dataSpec: DataSpec): Long {
+            closeDirect()
             val scheme = dataSpec.uri.scheme
             val playbackUri = if (scheme == "file" || scheme == "content") "" else dataSpec.uri.toString()
+            openedSpec = dataSpec
+
+            // Off, and nothing on file for this URI (a copy handed over before
+            // the switch was turned off still has to be read to its end): the
+            // engine has nothing to add, so it is not on the streaming path.
+            if (!enabled() && !hasRecordFor(playbackUri)) {
+                val source = upstreamFactory.createDataSource()
+                listeners.forEach { runCatching { source.addTransferListener(it) } }
+                direct = source
+                return source.open(dataSpec)
+            }
+
             val mediaId = mediaIdProvider() ?: ""
             val renditionKey = renditionKeyProvider() ?: mediaId
-            openedSpec = dataSpec
 
             // For HTTPS manifest media segment URLs (DASH/HLS), register the
             // segment on the buffer's persistent scope so it is downloaded and
@@ -2331,7 +2375,7 @@ object SmartTrackBuffer {
             // it for the next chunk, so close() below must never cancel this.
             if ((scheme == "https" || scheme == "http") &&
                 isMediaSegmentUrl(playbackUri) &&
-                shouldCacheSegment(mediaId, renditionKey)
+                shouldCacheSegment(mediaId, renditionKey, playbackUri)
             ) {
                 SmartTrackBuffer.onSegmentOpened(
                     mediaId = mediaId,
@@ -2364,22 +2408,35 @@ object SmartTrackBuffer {
             }
         }
 
+        private fun closeDirect() {
+            val source = direct ?: return
+            direct = null
+            source.close()
+        }
+
         override fun close() {
             // Deliberately does not cancel any segment download or prefetch job:
             // Media3 closes this DataSource between chunks. Only engine.close()
             // ends the currently open upstream/local handle.
-            engine.close()
+            try {
+                closeDirect()
+            } finally {
+                engine.close()
+            }
         }
 
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-            engine.read(buffer, offset, length)
+            direct?.read(buffer, offset, length) ?: engine.read(buffer, offset, length)
 
         override fun getUri(): android.net.Uri? =
-            (engine.activeChannel as? MediaChannel)?.source?.uri
+            direct?.uri
+                ?: (engine.activeChannel as? MediaChannel)?.source?.uri
                 ?: engine.activeChannel?.let { openedSpec?.uri }
                 ?: openedSpec?.uri
 
         override fun getResponseHeaders(): Map<String, List<String>> =
-            (engine.activeChannel as? MediaChannel)?.source?.responseHeaders ?: emptyMap()
+            direct?.responseHeaders
+                ?: (engine.activeChannel as? MediaChannel)?.source?.responseHeaders
+                ?: emptyMap()
     }
 }

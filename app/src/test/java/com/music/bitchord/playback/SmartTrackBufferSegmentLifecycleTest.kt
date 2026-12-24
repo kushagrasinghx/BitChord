@@ -15,6 +15,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -164,6 +165,15 @@ class SmartTrackBufferSegmentLifecycleTest {
         heaacMediaPaths.forEach { path ->
             assertNull(SmartTrackBuffer.segmentIdentityFor(segmentUrl(path)))
         }
+        // Once the plan is known, a URL it does not list (another track's
+        // read-ahead through the same factory) is not filed under this track.
+        assertTrue(SmartTrackBuffer.shouldCacheSegment(mediaId, renditionKey, mediaUrls.first()))
+        assertFalse(
+            SmartTrackBuffer.shouldCacheSegment(mediaId, renditionKey, "https://elsewhere.example/next/1.mp4"),
+        )
+        assertFalse(
+            SmartTrackBuffer.shouldCacheSegment(mediaId, renditionKey, segmentUrl(heaacMediaPaths.first())),
+        )
 
         // Network is now completely unavailable: neither the segment fetcher
         // nor the upstream DataSource can reach anything.

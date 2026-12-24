@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-BitChord ships often, so only the latest release gets security fixes. If you're on an older build, update from the [Releases](https://github.com/kushagrasinghx/BitChord/releases) page before reporting.
+BitChord ships often, so only the latest release gets security fixes. If you're on an older build, update from the [Releases](https://github.com/TeamBitChord/BitChord/releases) page before reporting.
 
 | Version | Supported |
 |---|---|

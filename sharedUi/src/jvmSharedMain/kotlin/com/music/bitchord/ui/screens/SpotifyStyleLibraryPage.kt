@@ -2,6 +2,7 @@ package com.music.bitchord.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -52,7 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -81,6 +86,9 @@ import com.music.bitchord.sharedui.resources.library_sort_alphabetical_desc
 import com.music.bitchord.sharedui.resources.library_sort_recents
 import com.music.bitchord.sharedui.resources.library_view_grid
 import com.music.bitchord.sharedui.resources.library_view_list
+import com.music.bitchord.sharedui.resources.import_spotify
+import com.music.bitchord.sharedui.resources.import_spotify_subtitle
+import com.music.bitchord.sharedui.resources.hidden_from_library_preview
 import com.music.bitchord.sharedui.resources.new_playlist
 import com.music.bitchord.sharedui.resources.pinned
 import com.music.bitchord.sharedui.resources.playlists
@@ -115,7 +123,7 @@ internal fun ShelfItem.matchesLibraryQuery(query: String): Boolean {
 }
 
 @Composable
-internal fun SpotifyStyleLibraryPage(
+fun SpotifyStyleLibraryPage(
     shelf: HomeShelf,
     gridState: LazyGridState,
     pinnedPlaylists: List<String>,
@@ -126,12 +134,44 @@ internal fun SpotifyStyleLibraryPage(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     onNewPlaylist: (() -> Unit)? = null,
+    playlistLayout: LibraryPlaylistLayout? = null,
+    playlistSession: LibraryPlaylistReorderSession? = null,
+    onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onPlaylistActionLongPress: ((LibraryPlaylistAction) -> Unit)? = null,
+    customOrderActive: Boolean = false,
+    customOrderLabel: String? = null,
+    onActivateCustomOrder: (() -> Unit)? = null,
 ) {
     var query by rememberSaveable(shelf.title) { mutableStateOf("") }
     var gridView by rememberSaveable { mutableStateOf(false) }
     val filtered = remember(shelf, query) { shelf.items.filter { it.matchesLibraryQuery(query) } }
     val shelfName = localizeShelfTitle(shelf.title)
     val isAlbums = shelf.title.trim().equals("Albums", ignoreCase = true)
+
+    if (playlistLayout != null) {
+        SpotifyStylePlaylistPage(
+            layout = playlistLayout,
+            session = playlistSession,
+            query = query,
+            onQueryChange = { query = it },
+            gridView = gridView,
+            onToggleView = { gridView = !gridView },
+            gridState = gridState,
+            sort = sort,
+            onSortChange = onSortChange,
+            customOrderActive = customOrderActive,
+            customOrderLabel = customOrderLabel,
+            onActivateCustomOrder = onActivateCustomOrder,
+            onItemClick = onItemClick,
+            onItemLongPress = onItemLongPress,
+            onNewPlaylist = onNewPlaylist,
+            onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+            onActionLongPress = onPlaylistActionLongPress,
+            contentPadding = contentPadding,
+            modifier = modifier,
+        )
+        return
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val columns = if (gridView) libraryGrid(maxWidth - PAGE_GUTTER * 2).columns else 1
@@ -215,6 +255,209 @@ internal fun SpotifyStyleLibraryPage(
     }
 }
 
+@Composable
+private fun SpotifyStylePlaylistPage(
+    layout: LibraryPlaylistLayout,
+    session: LibraryPlaylistReorderSession?,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    gridView: Boolean,
+    onToggleView: () -> Unit,
+    gridState: LazyGridState,
+    sort: LibrarySort,
+    onSortChange: ((LibrarySort) -> Unit)?,
+    customOrderActive: Boolean,
+    customOrderLabel: String?,
+    onActivateCustomOrder: (() -> Unit)?,
+    onItemClick: (ShelfItem) -> Unit,
+    onItemLongPress: (ShelfItem) -> Unit,
+    onNewPlaylist: (() -> Unit)?,
+    onImportSpotifyPlaylist: (() -> Unit)?,
+    onActionLongPress: ((LibraryPlaylistAction) -> Unit)?,
+    contentPadding: PaddingValues,
+    modifier: Modifier,
+) {
+    val allEntries = layout.displayed(LibraryPlaylistSurface.GRID)
+    val source = session?.keys?.mapNotNull(layout::entry) ?: allEntries
+    // A live reorder owns the complete collection, so a prior search cannot make
+    // draft keys disappear while the drag viewport is measuring its targets.
+    val effectiveQuery = if (session == null) query else ""
+    val entries = remember(source, effectiveQuery) {
+        source.filter { entry ->
+            when (entry) {
+                is LibraryPlaylistEntry.Playlist -> entry.item.matchesLibraryQuery(effectiveQuery)
+                is LibraryPlaylistEntry.Action -> effectiveQuery.isBlank()
+            }
+        }
+    }
+    // Search and sort are fixed lazy items ahead of the draft entries.
+    val headerCount = 2
+    val viewport = remember(gridState) {
+        PlaylistDragViewport(
+            horizontal = false,
+            rtl = false,
+            measure = {
+                val info = gridState.layoutInfo
+                PlaylistDragFrame(info.viewportSize, info.visibleItemsInfo.mapNotNull { item ->
+                    val key = item.key as? String ?: return@mapNotNull null
+                    if (item.index < headerCount) return@mapNotNull null
+                    val x = item.offset.x.toFloat()
+                    val y = (item.offset.y - info.viewportStartOffset).toFloat()
+                    PlaylistDragCell(key, item.index - headerCount, Rect(x, y, x + item.size.width, y + item.size.height))
+                })
+            },
+            keepScrollAnchor = { moved ->
+                val first = gridState.firstVisibleItemIndex
+                if (first - headerCount in moved) gridState.requestScrollToItem(first, gridState.firstVisibleItemScrollOffset)
+            },
+            scroll = { gridState.scrollBy(it) },
+        )
+    }
+    val gridPadding = if (gridView) PAGE_GUTTER else 0.dp
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val columns = if (gridView) libraryGrid(maxWidth - PAGE_GUTTER * 2).columns else 1
+        PlaylistDragHost(
+            session = session,
+            viewport = viewport,
+            modifier = Modifier.fillMaxSize().padding(horizontal = gridPadding),
+            drawCard = { key, cardModifier ->
+                layout.entry(key)?.let { entry ->
+                    SpotifyManagedPlaylistEntry(
+                        entry = entry,
+                        layout = layout,
+                        gridView = gridView,
+                        interactive = false,
+                        modifier = cardModifier,
+                    )
+                }
+            },
+        ) { lifted, locked, animate ->
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = gridState,
+                contentPadding = contentPadding,
+                horizontalArrangement = Arrangement.spacedBy(if (gridView) LIBRARY_GRID_SPACING else 0.dp),
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = !locked,
+            ) {
+                val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+                item(key = "search", span = full) {
+                    LibrarySearchField(
+                        query = effectiveQuery,
+                        onQueryChange = onQueryChange,
+                        enabled = session == null,
+                        placeholder = stringResource(Res.string.library_search_in, stringResource(Res.string.playlists)),
+                        modifier = Modifier.padding(horizontal = if (gridView) 0.dp else PAGE_GUTTER, vertical = 8.dp),
+                    )
+                }
+                item(key = "controls", span = full) {
+                    LibrarySortViewRow(
+                        sort = sort,
+                        onSortChange = onSortChange.takeIf { session == null },
+                        count = entries.count { it is LibraryPlaylistEntry.Playlist },
+                        gridView = gridView,
+                        onToggleView = onToggleView.takeIf { session == null },
+                        modifier = Modifier.padding(horizontal = if (gridView) 0.dp else PAGE_GUTTER),
+                        customOrderActive = customOrderActive,
+                        customOrderLabel = customOrderLabel,
+                        onActivateCustomOrder = onActivateCustomOrder.takeIf { session == null },
+                    )
+                }
+                if (entries.isEmpty() && effectiveQuery.isNotBlank()) {
+                    item(key = "empty", span = full) { LibraryNoMatches(effectiveQuery) }
+                }
+                items(entries, key = { it.key }) { entry ->
+                    val hidden = entry.key in layout.hidden
+                    val cardModifier = Modifier.fillMaxWidth().let {
+                        when {
+                            entry.key == lifted -> it.graphicsLayer { alpha = 0f }
+                            animate -> it.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                            else -> it
+                        }
+                    }
+                    SpotifyManagedPlaylistEntry(
+                        entry = entry,
+                        layout = layout,
+                        gridView = gridView,
+                        interactive = session == null,
+                        modifier = cardModifier,
+                        onItemClick = onItemClick,
+                        onItemLongPress = onItemLongPress,
+                        onNewPlaylist = onNewPlaylist,
+                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                        onActionLongPress = onActionLongPress.takeIf {
+                            LibraryPlaylistSurface.GRID.offersVisibilityAction(hidden)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotifyManagedPlaylistEntry(
+    entry: LibraryPlaylistEntry,
+    layout: LibraryPlaylistLayout,
+    gridView: Boolean,
+    interactive: Boolean,
+    modifier: Modifier,
+    onItemClick: (ShelfItem) -> Unit = {},
+    onItemLongPress: (ShelfItem) -> Unit = {},
+    onNewPlaylist: (() -> Unit)? = null,
+    onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onActionLongPress: ((LibraryPlaylistAction) -> Unit)? = null,
+) {
+    val hidden = entry.key in layout.hidden
+    if (gridView) {
+        LibraryPlaylistCard(
+            entry = entry,
+            modifier = modifier.fillMaxWidth().padding(top = GRID_ROW_GAP),
+            interactive = interactive,
+            onClick = onItemClick,
+            onLongPress = onItemLongPress,
+            onNew = onNewPlaylist ?: {},
+            onImport = onImportSpotifyPlaylist,
+            onActionLongPress = onActionLongPress,
+            hiddenFromLibraryPreview = hidden,
+        )
+        return
+    }
+    when (entry) {
+        is LibraryPlaylistEntry.Playlist -> SpotifyLibraryRow(
+            item = entry.item,
+            kindLabel = stringResource(Res.string.library_kind_playlist),
+            isPinned = false,
+            onClick = { onItemClick(entry.item) },
+            onLongPress = { onItemLongPress(entry.item) },
+            hiddenFromPreview = hidden,
+            interactive = interactive,
+            modifier = modifier,
+        )
+        is LibraryPlaylistEntry.Action -> {
+            val longPress = onActionLongPress?.let { callback -> { callback(entry.action) } }
+            val label = stringResource(
+                if (entry.action == LibraryPlaylistAction.NEW) Res.string.new_playlist else Res.string.import_spotify,
+            )
+            val subtitle = stringResource(
+                if (entry.action == LibraryPlaylistAction.NEW) Res.string.saved_to_youtube_music
+                else Res.string.import_spotify_subtitle,
+            )
+            val click = if (entry.action == LibraryPlaylistAction.NEW) onNewPlaylist else onImportSpotifyPlaylist
+            SpotifyPlaylistActionRow(
+                label = label,
+                subtitle = subtitle,
+                icon = if (entry.action == LibraryPlaylistAction.NEW) Icons.Rounded.Add else BitChordIcons.Download,
+                onClick = { click?.invoke() },
+                onLongPress = longPress,
+                hiddenFromPreview = hidden,
+                interactive = interactive,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
 /** A pill-shaped search field, as at the top of Spotify's library. */
 @Composable
 internal fun LibrarySearchField(
@@ -222,6 +465,7 @@ internal fun LibrarySearchField(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val focus = LocalFocusManager.current
     Row(
@@ -253,6 +497,7 @@ internal fun LibrarySearchField(
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
+                enabled = enabled,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -280,8 +525,11 @@ private fun LibrarySortViewRow(
     onSortChange: ((LibrarySort) -> Unit)?,
     count: Int,
     gridView: Boolean,
-    onToggleView: () -> Unit,
+    onToggleView: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    customOrderActive: Boolean = false,
+    customOrderLabel: String? = null,
+    onActivateCustomOrder: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -304,7 +552,7 @@ private fun LibrarySortViewRow(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = sort.spotifyLabel(),
+                    text = if (customOrderActive) customOrderLabel ?: sort.spotifyLabel() else sort.spotifyLabel(),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -316,11 +564,25 @@ private fun LibrarySortViewRow(
                         text = {
                             Text(
                                 option.spotifyLabel(),
-                                color = if (option == sort) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                color = if (!customOrderActive && option == sort) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             )
                         },
                         onClick = {
                             onSortChange?.invoke(option)
+                            menuOpen = false
+                        },
+                    )
+                }
+                if (onActivateCustomOrder != null && customOrderLabel != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                customOrderLabel,
+                                color = if (customOrderActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                        },
+                        onClick = {
+                            onActivateCustomOrder()
                             menuOpen = false
                         },
                     )
@@ -341,7 +603,7 @@ private fun LibrarySortViewRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
-                .clickable(role = Role.Button, onClick = onToggleView)
+                .clickable(enabled = onToggleView != null, role = Role.Button) { onToggleView?.invoke() }
                 .padding(vertical = 6.dp, horizontal = 2.dp),
         ) {
             Icon(
@@ -376,17 +638,19 @@ private fun SpotifyLibraryRow(
     isPinned: Boolean,
     onClick: () -> Unit,
     onLongPress: () -> Unit,
+    hiddenFromPreview: Boolean = false,
+    interactive: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .longPressMenuClickable(
+            .then(if (interactive) Modifier.longPressMenuClickable(
                 onClick = onClick,
                 onLongClick = onLongPress,
                 liftPadding = PaddingValues(horizontal = PAGE_GUTTER),
-            )
-            .contextClick(onLongPress)
+            ).contextClick(onLongPress) else Modifier)
             .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
     ) {
         Box(
@@ -405,14 +669,7 @@ private fun SpotifyLibraryRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            SpotifyPlaylistRowTitle(item.title, hiddenFromPreview)
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isPinned) {
@@ -445,12 +702,60 @@ private fun SpotifyLibraryRow(
 private const val ROW_ART_PX_LIB = 226
 
 @Composable
-private fun SpotifyNewPlaylistRow(onClick: () -> Unit) {
+private fun SpotifyNewPlaylistRow(onClick: () -> Unit) = SpotifyPlaylistActionRow(
+    label = stringResource(Res.string.new_playlist),
+    subtitle = stringResource(Res.string.saved_to_youtube_music),
+    icon = Icons.Rounded.Add,
+    onClick = onClick,
+)
+
+@Composable
+private fun SpotifyPlaylistRowTitle(title: String, hidden: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (hidden) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Rounded.VisibilityOff,
+                contentDescription = stringResource(Res.string.hidden_from_library_preview),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpotifyPlaylistActionRow(
+    label: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+    hiddenFromPreview: Boolean = false,
+    interactive: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(when {
+                !interactive -> Modifier
+                onLongPress == null -> Modifier.clickable(onClick = onClick)
+                else -> Modifier.longPressMenuClickable(
+                    onClick = onClick, onLongClick = onLongPress,
+                    liftPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                ).contextClick(onLongPress)
+            })
             .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
     ) {
         Box(
@@ -461,7 +766,7 @@ private fun SpotifyNewPlaylistRow(onClick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Icon(
-                Icons.Rounded.Add,
+                icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(30.dp),
@@ -469,14 +774,9 @@ private fun SpotifyNewPlaylistRow(onClick: () -> Unit) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
+            SpotifyPlaylistRowTitle(label, hiddenFromPreview)
             Text(
-                text = stringResource(Res.string.new_playlist),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = stringResource(Res.string.saved_to_youtube_music),
+                text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

@@ -10,7 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,7 +33,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,11 +40,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +67,7 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.librarySkeleton
+import kotlin.math.abs
 
 /**
  * The signed-in library: the saved collections, as shelves of cards.
@@ -88,9 +95,7 @@ fun LibraryScreen(
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
     /**
-     * A shelf's "Show all" — every shelf's row here stops at five cards (see
-     * [LibraryGridShelf]), so this is the only way to reach whatever didn't
-     * fit.
+     * A shelf's "Show all" — the only way to reach what did not fit in its row.
      */
     onShowAll: (HomeShelf) -> Unit,
     /**
@@ -118,19 +123,55 @@ fun LibraryScreen(
     deviceItems: List<ShelfItem>,
     /** The big "Library" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
+    onPlaylistLongPress: (ShelfItem) -> Unit = onShelfItemLongPress,
+    onPlaylistActionLongPress: ((LibraryPlaylistAction) -> Unit)? = null,
+    playlistLayout: LibraryPlaylistLayout,
+    playlistReorder: LibraryPlaylistReorderSession? = null,
+    playlistPositioning: LibraryPlaylistReorderSession? = null,
+    onPlaylistPositioned: (LibraryPlaylistReorderSession, Boolean) -> Unit = { _, _ -> },
+    playlistEditControls: (@Composable () -> Unit)? = null,
 ) {
-    val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
+    val finishPositioning by rememberUpdatedState(onPlaylistPositioned)
+    val centeringTolerance = with(LocalDensity.current) { 4.dp.toPx() }
+    LaunchedEffect(playlistPositioning, listState) {
+        val request = playlistPositioning ?: return@LaunchedEffect
+        var positioned = false
+        try {
+            withFrameNanos { }
+            positioned = listState.centerPlaylistSection(centeringTolerance)
+        } finally {
+            finishPositioning(request, positioned)
+        }
+    }
+    LaunchedEffect(playlistReorder) {
+        if (playlistReorder != null) listState.stopScroll(MutatePriority.PreventUserInput)
+    }
+    val playlists: @Composable () -> Unit = {
+        LibraryPlaylistShelf(
+            layout = playlistLayout,
+            session = playlistReorder,
+            onItemClick = onShelfItemClick,
+            onItemLongPress = onPlaylistLongPress,
+            onNewPlaylist = onNewPlaylist,
+            onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+            onActionLongPress = onPlaylistActionLongPress,
+            onShowAll = { onShowAll(playlistLayout.shelf) },
+            editControls = playlistEditControls,
+        )
+    }
     PullToRefresh(
         refreshing = refreshing,
         onRefresh = onRefresh,
         state = pullState,
         modifier = modifier,
+        enabled = playlistReorder == null,
     ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
+            userScrollEnabled = playlistReorder == null,
         ) {
             if (showTitle) {
                 item {
@@ -146,9 +187,7 @@ fun LibraryScreen(
                 item(key = "chips") {
                     LibraryFilterChips(
                         shelves = state.data.shelves,
-                        onOpen = { shelf ->
-                            onShowAll(if (shelf.title == PLAYLISTS) shelf.pinnedFirst(pinnedPlaylists) else shelf)
-                        },
+                        onOpen = onShowAll,
                     )
                 }
             }
@@ -168,17 +207,7 @@ fun LibraryScreen(
                 }
             }
             if (!signedIn) {
-                item(key = "shelf:$PLAYLISTS") {
-                    val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
-                    PlaylistShelf(
-                        shelf = emptyPlaylists,
-                        onItemClick = onShelfItemClick,
-                        onItemLongPress = onShelfItemLongPress,
-                        onNewPlaylist = onNewPlaylist,
-                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                        onShowAll = { onShowAll(emptyPlaylists) },
-                    )
-                }
+                item(key = "shelf:$PLAYLISTS") { playlists() }
                 item {
                     MessageState(
                         message = stringResource(Res.string.library_sign_in_description),
@@ -200,31 +229,12 @@ fun LibraryScreen(
                     // for the tile that creates the first playlist.
                     val shelves = state.data.shelves
                     if (shelves.none { it.title == PLAYLISTS }) {
-                        item(key = "shelf:$PLAYLISTS") {
-                            val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
-                            PlaylistShelf(
-                                shelf = emptyPlaylists,
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                onNewPlaylist = onNewPlaylist,
-                                onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                onShowAll = { onShowAll(emptyPlaylists) },
-                            )
-                        }
+                        item(key = "shelf:$PLAYLISTS") { playlists() }
                     }
                     shelves.forEach { shelf ->
                         item(key = "shelf:${shelf.title}") {
                             if (shelf.title == PLAYLISTS) {
-                                val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
-                                PlaylistShelf(
-                                    shelf = pinnedFirst,
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onNewPlaylist = onNewPlaylist,
-                                    onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onShowAll = { onShowAll(pinnedFirst) },
-                                    pinnedPlaylists = pinnedPlaylists,
-                                )
+                                playlists()
                             } else {
                                 LibraryGridShelf(
                                     shelf = shelf,
@@ -309,56 +319,14 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
 private val LINK_ICON_SIZE = 24.dp
 private val LINK_ICON_GAP = 16.dp
 
-/**
- * The one shelf on this page that can be written to: it leads with the tile
- * that creates a playlist, and holding a card gets rename and delete on top of
- * the queue actions every other shelf's menu offers.
- */
-@Composable
-private fun PlaylistShelf(
-    shelf: HomeShelf,
-    onItemClick: (ShelfItem) -> Unit,
-    onItemLongPress: (ShelfItem) -> Unit,
-    onNewPlaylist: () -> Unit,
-    onImportSpotifyPlaylist: (() -> Unit)? = null,
-    onShowAll: () -> Unit,
-    pinnedPlaylists: List<String> = emptyList(),
-) {
-    val creationCards: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
-            NewShelfCard(
-                icon = BitChordIcons.Plus,
-                label = stringResource(Res.string.new_playlist),
-                subtitle = stringResource(Res.string.saved_to_youtube_music),
-                onClick = onNewPlaylist,
-            )
-            if (onImportSpotifyPlaylist != null) {
-                NewShelfCard(
-                    icon = BitChordIcons.Download,
-                    label = stringResource(Res.string.import_spotify),
-                    subtitle = stringResource(Res.string.import_spotify_subtitle),
-                    onClick = onImportSpotifyPlaylist,
-                    logo = Res.drawable.spotify_logo,
-                )
-            }
-        }
-    }
-
-    val hasPlaylists = shelf.items.isNotEmpty()
-
-    LibraryGridShelf(
-        shelf = shelf,
-        onItemClick = onItemClick,
-        onItemLongPress = onItemLongPress,
-        onShowAll = onShowAll,
-        pinnedPlaylists = pinnedPlaylists,
-        leadingCard = if (!hasPlaylists) creationCards else null,
-        trailingCard = if (hasPlaylists) creationCards else null,
-    )
+/** The `action:` namespace is disjoint from [libraryPlaylistKey]. */
+enum class LibraryPlaylistAction(val key: String) {
+    NEW("action:new-playlist"),
+    IMPORT_SPOTIFY("action:import-spotify"),
 }
 
 /** A Library shelf's preview row never swipes past this many cards. */
-private const val LIBRARY_ROW_MAX_ITEMS = 5
+internal const val LIBRARY_ROW_MAX_ITEMS = 5
 
 /**
  * A Library shelf: a sideways-scrolling row of [SHELF_CARD_WIDTH] cards, the
@@ -366,9 +334,6 @@ private const val LIBRARY_ROW_MAX_ITEMS = 5
  * than left to run the shelf's whole length — with a "Show all" beside the
  * title whenever there's more than that, opening the rest as a
  * vertically-scrolling grid instead. See [LibraryGridPage].
- *
- * [leadingCard], if given, occupies the first slot and counts against that
- * cap — see [PlaylistShelf].
  */
 @Composable
 internal fun LibraryGridShelf(
@@ -376,35 +341,28 @@ internal fun LibraryGridShelf(
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: (ShelfItem) -> Unit,
     onShowAll: () -> Unit,
-    leadingCard: (@Composable () -> Unit)? = null,
-    trailingCard: (@Composable () -> Unit)? = null,
-    pinnedPlaylists: List<String> = emptyList(),
 ) {
-    val extraCount = (if (leadingCard != null) 1 else 0) + (if (trailingCard != null) 1 else 0)
-    val visibleItems = shelf.items.take((LIBRARY_ROW_MAX_ITEMS - extraCount).coerceAtLeast(0))
+    val visibleItems = shelf.items.take(LIBRARY_ROW_MAX_ITEMS)
     val cardKeys = remember(visibleItems) { shelfCardKeys(visibleItems) }
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(
             title = shelf.title,
             subtitle = shelf.subtitle,
-            onShowAll = onShowAll.takeIf { shelf.items.size + extraCount > LIBRARY_ROW_MAX_ITEMS },
+            onShowAll = onShowAll.takeIf { shelf.items.size > LIBRARY_ROW_MAX_ITEMS },
         )
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
             flingBehavior = ScrollableDefaults.flingBehavior(),
         ) {
-            leadingCard?.let { card -> item(key = "leading") { card() } }
             items(visibleItems.size, key = { cardKeys[it] }) { index ->
                 val item = visibleItems[index]
                 ShelfCard(
                     item = item,
                     onClick = { onItemClick(item) },
                     onLongPress = { onItemLongPress(item) },
-                    isPinned = item.browseId != null && item.browseId in pinnedPlaylists,
                 )
             }
-            trailingCard?.let { card -> item(key = "trailing") { card() } }
         }
     }
 }
@@ -529,5 +487,22 @@ private fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sor
     )
 }
 
-/** The library feed whose cards are the account's own — see [PlaylistShelf]. */
+/** The library feed whose playlist cards can be managed. */
 private const val PLAYLISTS = YtMusicRepository.PLAYLISTS_SHELF
+
+/** Offsets are relative to the content start, after the top bar's inset. */
+private suspend fun LazyListState.centerPlaylistSection(tolerancePx: Float): Boolean {
+    val info = layoutInfo
+    val section = info.visibleItemsInfo.firstOrNull { it.key == "shelf:$PLAYLISTS" } ?: return false
+    // The Library already reserves the top bar and bottom chrome in its content padding.
+    val usableHeight = info.viewportEndOffset - info.afterContentPadding
+    if (usableHeight <= 0) return false
+    val desiredTop = (usableHeight - section.size).coerceAtLeast(0) / 2f
+    val distance = section.offset - desiredTop
+    // LazyListState consumes only the distance available at either scroll boundary.
+    if (abs(distance) > tolerancePx) animateScrollBy(distance)
+    return true
+}
+
+/** Namespace regular playlists separately from the shelf's action cards. */
+fun libraryPlaylistKey(browseId: String): String = "playlist:$browseId"

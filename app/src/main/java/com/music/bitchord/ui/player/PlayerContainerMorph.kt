@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -407,6 +408,7 @@ internal class PlayerContainerMorph(
                         expandedLayer.record { this@drawWithContent.drawContent() }
                         if (!expandedReady) expandedReady = expandedLayer.size.width > 0 && expandedLayer.size.height > 0
                         if (overlayPose() == null && progress > 0f) {
+                            expandedLayer.compositingStrategy = CompositingStrategy.Auto
                             expandedLayer.alpha = 1f
                             // Grow upward from the bottom without exposing the page.
                             val stretch = position.value.coerceAtLeast(1f)
@@ -452,6 +454,9 @@ internal class PlayerContainerMorph(
                     val alpha = phase(fold, 0f, 0.65f)
                     if (alpha < 1f) drawMini(pose, box, sleeve, coverPath)
                     if (alpha > 0f) {
+                        // Resolve the artwork mask in player pixels before translating the
+                        // sheet by a fractional offset, even after its alpha reaches one.
+                        expandedLayer.compositingStrategy = CompositingStrategy.Offscreen
                         expandedLayer.alpha = alpha
                         translate(top = box.top) { drawLayer(expandedLayer) }
                     }

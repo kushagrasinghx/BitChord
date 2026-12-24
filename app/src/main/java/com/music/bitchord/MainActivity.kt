@@ -18,7 +18,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
@@ -26,12 +25,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -180,6 +175,7 @@ import com.music.bitchord.ui.components.handleDacVolumeKey
 import com.music.bitchord.ui.components.VolumeHud
 import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppRoute
+import com.music.bitchord.ui.navigation.SettingsPageSwitcher
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.components.SpotifyImportAlert
@@ -3143,7 +3139,7 @@ private fun BitChordApp(
                     .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
             ) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    AnimatedContent(
+                    SettingsPageSwitcher(
                         // Whatever is on top of the back stack — see [AppNavigator].
                         targetState = when {
                             visibleEntry != null -> AppDestination.Route(visibleEntry)
@@ -3152,7 +3148,9 @@ private fun BitChordApp(
                         },
                         // A route's entry is copied when the release pages under it
                         // change, which is not a different page.
-                        contentKey = { it.key },
+                        libraryTab = AppDestination.Tab(TAB_LIBRARY),
+                        reduceMotion = reducePlayerMotion,
+                        reduceDynamicBlur = reduceDynamicBlur,
                         // Tabs swap outright; everything else crossfades.
                         //
                         // A tab is not a place you travel to — the bar is the whole
@@ -3172,21 +3170,6 @@ private fun BitChordApp(
                         // the dip through a dim frame shows up on every hold of a
                         // card there. A card opened *from* the grid is a real page
                         // and keeps the fade, same as one opened from the row.
-                        transitionSpec = {
-                            val initial = initialState
-                            val target = targetState
-                            val tabSwap = initial is AppDestination.Tab && target is AppDestination.Tab
-                            val libraryTab = AppDestination.Tab(TAB_LIBRARY)
-                            fun AppDestination.isShowAll() =
-                                (this as? AppDestination.Route)?.entry?.route is AppRoute.LibraryShowAll
-                            val libraryShowAllSwap = (initial.isShowAll() && target == libraryTab) ||
-                                (target.isShowAll() && initial == libraryTab)
-                            if (tabSwap || libraryShowAllSwap) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                fadeIn(tween(180)) togetherWith fadeOut(tween(180))
-                            }
-                        },
                         modifier = Modifier
                             .hazeSource(hazeState)
                             .then(
@@ -3211,7 +3194,6 @@ private fun BitChordApp(
                                     Modifier
                                 },
                             ),
-                        label = "content",
                     ) { destination ->
                         // Every branch below reads `destination` rather than the
                         // stack that produced it. The two are the same thing only

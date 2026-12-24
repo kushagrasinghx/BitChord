@@ -28,11 +28,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Canvas as BitmapCanvas
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
@@ -48,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import com.music.bitchord.ui.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.PlatformContext
+import coil3.BitmapImage
+import coil3.Extras
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -58,9 +62,7 @@ import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.artworkAt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -125,21 +127,25 @@ internal fun rememberFullArtworkBlurImage(
     currentSelectionOnly: Boolean = false,
 ): ImageBitmap? {
     val context = LocalPlatformContext.current
-    var loaded by remember { mutableStateOf(imageUrl to (seed ?: cachedFullArtworkBlur(imageUrl))) }
+    var loaded by remember(imageUrl.takeIf { currentSelectionOnly }) {
+        mutableStateOf(seed ?: cachedFullArtworkBlur(imageUrl))
+    }
 
     LaunchedEffect(imageUrl, artPx, prepare, seed) {
         val image = seed ?: cachedFullArtworkBlur(imageUrl) ?: if (prepare && imageUrl != null) {
             loadFullArtworkBlur(context, imageUrl, artPx)
         } else null
-        loaded = imageUrl to image
+        loaded = image
     }
-    return if (currentSelectionOnly && loaded.first != imageUrl) cachedFullArtworkBlur(imageUrl) else loaded.second
+    return seed ?: loaded
 }
 
 private suspend fun loadFullArtworkBlur(context: PlatformContext, imageUrl: String, artPx: Int): ImageBitmap? {
-    val request = artworkPixelsRequest(context, imageUrl, artPx, FULL_BLUR_SOURCE_PX)
-    val result = SingletonImageLoader.get(context).execute(request)
-    val bitmap = (result as? SuccessResult)?.image?.toImageBitmap() ?: return null
+    val bitmap = warmPlayerAmbientPixels(imageUrl, artPx) ?: run {
+        val request = artworkPixelsRequest(context, imageUrl, artPx, FULL_BLUR_SOURCE_PX)
+        val result = SingletonImageLoader.get(context).execute(request)
+        (result as? SuccessResult)?.image?.toImageBitmap() ?: return null
+    }
     val ready = withContext(Dispatchers.Default) { bitmap.boxBlurred(FULL_BLUR_PASSES) }
     fullBlurCache[imageUrl] = ready
     return ready
@@ -157,62 +163,90 @@ private fun artworkPixelsRequest(
     .forPixelAccess()
     .build()
 
-/** Warms one incoming cover. Call on Main, like the effects that own the URL-keyed ambient caches. */
-suspend fun prefetchAutoMixArtwork(
-    context: PlatformContext,
-    imageUrl: String,
-    generation: Long,
-    prepareCover: (Long) -> Boolean,
-    prepareMiniCover: (Long) -> Boolean,
-    isStillArmed: (Long) -> Boolean,
-) = coroutineScope {
-    if (!isStillArmed(generation) || (!prepareCover(generation) && !prepareMiniCover(generation))) return@coroutineScope
-    val loader = SingletonImageLoader.get(context)
-    fun wantsCover() = isStillArmed(generation) && prepareCover(generation)
-    fun wantsMiniCover() = isStillArmed(generation) && prepareMiniCover(generation)
+/** Transport hint only; not part of the decoded-artwork cache identity. */
+val SpeculativeArtworkRequest = Extras.Key(default = false)
 
-    // The mini surfaces derive their target from layout constraints. Warm their URL
-    // with an inexact row-sized decode, using the same crop scale as AsyncImage.
-    val miniJob = launch {
-        if (!wantsMiniCover()) return@launch
-        val mini = loader.execute(
-            ImageRequest.Builder(context)
-                .data(imageUrl.artworkAt(ROW_ART_PX))
-                .size(ROW_ART_PX)
-                .scale(Scale.FILL)
-                .precision(Precision.INEXACT)
-                .build(),
+/** Cache-only proof that the ordinary full-player request has a drawable still. Call on Main. */
+fun hasPrefetchedFullPlayerArtwork(fullUrl: String): Boolean = WarmPlayerCovers.get(fullUrl) != null
+
+/** Raw aliases have distinct ordinary backdrop entries, even when their full cover request is shared. */
+fun hasPreparedPlayerArtworkAmbient(imageUrl: String): Boolean =
+    meshCache[imageUrl] != null && fullBlurCache[imageUrl] != null && cachedArtworkPalette(imageUrl) != null
+
+/** Call on Main. Coil does the fetch/decode; the same pixels serve drawing and ambient analysis. */
+suspend fun prefetchFullPlayerArtwork(context: PlatformContext, imageUrl: String, isCurrent: () -> Boolean): SuccessResult? {
+    val url = imageUrl.artworkAt(ART_PX) ?: return null
+    val request = playerCoverRequest(context, url).apply { extras[SpeculativeArtworkRequest] = true }.build()
+    val result = SingletonImageLoader.get(context).execute(request)
+        as? SuccessResult ?: return null
+    if (!isCurrent()) return null
+    (result.image as? BitmapImage)?.let { WarmPlayerCovers.remember(url, it) }
+    return result
+}
+
+/** Use the existing small ambient caches. Never re-fetch the full-player source for them. */
+suspend fun preparePlayerArtworkAmbient(imageUrl: String, cover: SuccessResult, isCurrent: () -> Boolean) {
+    val bitmap = (cover.image as? BitmapImage)?.toImageBitmap() ?: return
+    val needsMesh = meshCache[imageUrl] == null
+    val needsBlur = fullBlurCache[imageUrl] == null
+    val needsPalette = cachedArtworkPalette(imageUrl) == null
+    if (!needsMesh && !needsBlur && !needsPalette) return
+    val (mesh, blur, palette) = withContext(Dispatchers.Default) {
+        val small = bitmap.ambientThumbnail()
+        Triple(
+            if (needsMesh) meshOf(small, imageUrl.hashCode()) else null,
+            if (needsBlur) small.boxBlurred(FULL_BLUR_PASSES) else null,
+            if (needsPalette) MeshPalette(artworkMeshColors(small)) else null,
         )
-        if (mini is SuccessResult && wantsMiniCover()) AutoMixPreparedCover.retainMini(generation, mini)
     }
+    if (!isCurrent()) return
+    mesh?.let { meshCache[imageUrl] = it }
+    blur?.let { fullBlurCache[imageUrl] = it }
+    palette?.let { cacheArtworkPalette(imageUrl, it) }
+}
 
-    if (!wantsCover()) return@coroutineScope
-    val ambient = PreparedAutoMixAmbient(generation, imageUrl)
-    preparedAutoMixAmbient = ambient
-    if (meshCache[imageUrl] == null) {
-        val request = artworkPixelsRequest(context, imageUrl, ART_PX, MESH_PX)
-        val result = loader.execute(request)
-        (result as? SuccessResult)?.image?.toImageBitmap()?.let { cacheStillMesh(imageUrl, it) }
+private fun ImageBitmap.ambientThumbnail(): ImageBitmap {
+    val ratio = FULL_BLUR_SOURCE_PX.toFloat() / maxOf(width, height)
+    if (ratio >= 1f) return this
+    val target = IntSize((width * ratio).roundToInt().coerceAtLeast(1), (height * ratio).roundToInt().coerceAtLeast(1))
+    return ImageBitmap(target.width, target.height).also {
+        BitmapCanvas(it).drawImageRect(this, dstSize = target, paint = Paint().apply { filterQuality = FilterQuality.Low })
     }
-    if (!wantsCover()) return@coroutineScope
-    ambient.mesh = meshCache[imageUrl]
-    if (fullBlurCache[imageUrl] == null) loadFullArtworkBlur(context, imageUrl, ART_PX)
-    if (!wantsCover()) return@coroutineScope
-    ambient.blur = fullBlurCache[imageUrl]
-    val palette = prefetchArtworkPalette(context, imageUrl)
-    if (wantsCover()) ambient.palette = palette
+}
 
-    // Coil can give different decode sizes the same key. Leave the full-player
-    // cover in that slot when URLs coincide; retain the mini decode separately.
-    miniJob.join()
-    if (!wantsCover()) return@coroutineScope
-    val cover = loader.execute(
-        playerCoverRequest(context, imageUrl.artworkAt(ART_PX))
-            .scale(Scale.FILL)
-            .precision(Precision.INEXACT)
-            .build(),
+/** Reuse the decoded sleeve if selection overtook speculative ambient preparation. */
+internal suspend fun warmPlayerAmbientPixels(imageUrl: String, artPx: Int): ImageBitmap? {
+    if (artPx != ART_PX) return null
+    val bitmap = WarmPlayerCovers.get(imageUrl.artworkAt(artPx))?.image?.toImageBitmap() ?: return null
+    return withContext(Dispatchers.Default) { bitmap.ambientThumbnail() }
+}
+
+fun retainAutoMixPlayerCover(generation: Long, cover: SuccessResult) {
+    AutoMixPreparedCover.retain(generation, cover)
+}
+
+fun retainAutoMixPlayerAmbient(generation: Long, imageUrl: String) {
+    preparedAutoMixAmbient = PreparedAutoMixAmbient(generation, imageUrl).also {
+        it.mesh = meshCache[imageUrl]
+        it.blur = fullBlurCache[imageUrl]
+        it.palette = cachedArtworkPalette(imageUrl)
+    }
+}
+
+/** Mini players use a different URL/size from the full-player cover. */
+suspend fun prefetchAutoMixMiniArtwork(context: PlatformContext, imageUrl: String, generation: Long, isArmed: () -> Boolean) {
+    val result = SingletonImageLoader.get(context).execute(
+        ImageRequest.Builder(context).data(imageUrl.artworkAt(ROW_ART_PX)).size(ROW_ART_PX)
+            .apply { extras[SpeculativeArtworkRequest] = true }
+            .scale(Scale.FILL).precision(Precision.INEXACT).build(),
     )
-    if (cover is SuccessResult && wantsCover()) AutoMixPreparedCover.retain(generation, cover)
+    if (result is SuccessResult && isArmed()) AutoMixPreparedCover.retainMini(generation, result)
+}
+
+fun clearPrefetchedPlayerArtwork() {
+    WarmPlayerCovers.clear()
+    AutoMixPreparedCover.clear()
+    preparedAutoMixAmbient = null
 }
 
 /**
@@ -224,7 +258,7 @@ suspend fun prefetchAutoMixArtwork(
  *
  * The blur is baked into [image] (see [rememberFullArtworkBlurImage]), so this
  * is a plain image draw: nothing here re-blurs while the player moves or a
- * clip plays over it. A new cover crossfades in over the last one.
+ * clip plays over it. In Now Playing, a new selection starts with its own blur.
  *
  * It looks the same in all three states and reads nothing that moves, so moving
  * between them never redraws it: only what sits on top of it changes.
@@ -237,18 +271,43 @@ fun FullArtworkBlurBackdrop(
     FullArtworkBlurBackdrop(image, modifier, mix = null, currentIsOutgoing = false)
 }
 
+/** Reset ordinary animation state on selection, but leave the live AutoMix layers mounted. */
+@Composable
+internal fun rememberBackdropSelectionKey(selection: Any?, mixing: Boolean): Any? {
+    val previous = remember { BackdropSelection(selection) }
+    if (mixing) return previous.value
+    SideEffect { previous.value = selection }
+    return selection
+}
+
+private class BackdropSelection(var value: Any?)
+
 @Composable
 internal fun FullArtworkBlurBackdrop(
     image: ImageBitmap?, modifier: Modifier, mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean,
-    immediate: Boolean = false,
+    immediate: Boolean = false, selectionKey: Any? = null,
+    skipOpacity: (() -> Float)? = null,
 ) {
     Box(modifier = modifier.fillMaxSize().background(FallbackBackdrop)) {
         val history = remember { BlurLayers() }
+        val selected = rememberBackdropSelectionKey(selectionKey, mixing = mix != null)
         val heldTarget = remember(mix) {
             if (mix == null) null else history.target ?: cachedFullArtworkBlur(mix.outgoingUrl)
                 ?: image.takeIf { currentIsOutgoing }
         }
-        FullBlurTrackFade(if (mix == null) image else heldTarget, history, draw = mix == null, immediate = immediate)
+        // Snapshot before FullBlurTrackFade commits the new target. Neither loading nor
+        // selection changes wait for this layer, and the scrim stays above both images.
+        val skipFrom = remember(skipOpacity) { if (skipOpacity != null) history.target else null }
+        key(selected) {
+            FullBlurTrackFade(
+                if (mix == null) image else heldTarget, history, draw = mix == null,
+                immediate = immediate || skipOpacity != null,
+            )
+        }
+        if (mix == null && skipOpacity != null) {
+            val overlay = Modifier.fillMaxSize().graphicsLayer { alpha = skipOpacity() }
+            if (skipFrom != null) FullBlurImage(skipFrom, overlay) else Box(overlay.background(FallbackBackdrop))
+        }
         if (mix != null) {
             val held = remember(mix) {
                 history.layers?.map { (bitmap, alpha) -> bitmap to alpha.value }
@@ -355,6 +414,14 @@ internal fun rememberArtworkMesh(
 
     LaunchedEffect(imageUrl, artPx, clipKey) {
         if (imageUrl == null || mesh != null) return@LaunchedEffect
+        meshCache[imageUrl]?.let {
+            mesh = it
+            return@LaunchedEffect
+        }
+        warmPlayerAmbientPixels(imageUrl, artPx)?.let {
+            mesh = cacheStillMesh(imageUrl, it)
+            return@LaunchedEffect
+        }
         val request = artworkPixelsRequest(context, imageUrl, artPx, MESH_PX)
         // Tried more than once, because this effect is keyed on the artwork and
         // nothing else: a read that fails is not retried by Coil and cannot be
@@ -413,7 +480,7 @@ internal fun rememberArtworkMesh(
  * `RenderEffect`. The softness a full-screen blur used to supply is baked into
  * that texture off the main thread when it is read — see [MESH_BLUR_RADIUS] — so
  * nothing here has to be re-blurred as it changes, whatever it is sitting under.
- * A skip or a clip's new colours cost one fade of two such draws, and between
+ * A clip's new colours can cost one fade of two such draws, and between
  * them the backdrop is only composited, however the player above it moves.
  *
  * The old backdrop paid a 60Hz blur permanently, for blobs orbiting behind a
@@ -440,6 +507,7 @@ internal fun ArtworkMeshBackdrop(
     mesh: ArtworkMesh?, modifier: Modifier, seam: () -> Dp, fallback: Color = FallbackBackdrop,
     mix: AutoMixAmbientMix?, currentIsOutgoing: Boolean = false,
     directSelection: Pair<Long, QueueEntryIdentity>? = null, directStill: Boolean = false,
+    skipMesh: ArtworkMesh? = null, skipOpacity: (() -> Float)? = null,
     /**
      * Whether [mesh] is following a playing clip, a new one every few frames:
      * each change then takes a short, even fade of about the gap between
@@ -531,13 +599,17 @@ internal fun ArtworkMeshBackdrop(
             mix.prepared?.mesh?.let { drawMesh(it, seamY, alpha = mix.ease()) }
         } else {
             drawn.wasDrawn = true
-            // Paint the selected mesh (or the regular fallback) even before the effect settles.
+            // A new selection starts with its own mesh (or fallback), even before the effect settles.
             drawn.base = if (immediate) mesh else shown
             drawn.baseAlpha = if (!immediate && fadingToFallback) 1f - fade.value else 1f
             drawn.overlay = incoming.takeUnless { immediate }
             drawn.alpha = fade.value
             drawn.base?.let { drawMesh(it, seamY, alpha = drawn.baseAlpha) }
             drawn.overlay?.let { drawMesh(it, seamY, alpha = drawn.alpha) }
+            if (skipOpacity != null) {
+                if (skipMesh != null) drawMesh(skipMesh, seamY, alpha = skipOpacity())
+                else drawRect(fallback, alpha = skipOpacity())
+            }
         }
 
         // Enough of a scrim to keep white text off a bright sleeve, and no

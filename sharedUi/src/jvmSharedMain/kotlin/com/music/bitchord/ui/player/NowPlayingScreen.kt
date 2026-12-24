@@ -1045,6 +1045,7 @@ fun NowPlayingScreen(
     artworkMorph: Modifier = Modifier,
     controlsMorph: Modifier = Modifier,
     heroMorph: Modifier = Modifier,
+    openingFromMini: () -> Boolean = { false },
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -3101,6 +3102,22 @@ fun NowPlayingScreen(
                 val morphCover = dock == null && !sideways && !videoMode && !spotifyCanvasOnPhone &&
                     pair == null && !playerSubviewOpen
 
+                // The sleeve is above the texture. Fading both exposes the backdrop between
+                // them. Latch the opening per clip so settling cannot switch fades mid-frame.
+                val openingHero = remember(heroClipMounted?.url) {
+                    morphCover && heroClipMounted?.source == CanvasSource.APPLE &&
+                        openingFromMini() && stillAtMount() == null
+                }
+                val fadeSleeve = openingHero && morphCover && !staticCanvasMix && !canvasRetiring
+                val sleeveReveal = if (fadeSleeve) {
+                    val ready = canvasRendered && canvasCover.floatValue >= 1f
+                    animateFloatAsState(
+                        targetValue = if (ready) 1f else 0f,
+                        animationSpec = if (ready) tween(durationMillis = 120) else snap(),
+                        label = "openingHeroReveal",
+                    )
+                } else null
+
                 // Mount once, behind the controls. A known portrait aspect changes the
                 // invisible view to full-player bounds before its first frame is shown.
                 if ((heroMode && heroHeight > 0.dp) || incomingFullWindow || clipFullscreen) {
@@ -3206,7 +3223,7 @@ fun NowPlayingScreen(
                             // setting off with the end of the movement.
                             resumeDelayMs = if (!standby && fullscreen) SPOTIFY_CANVAS_RESUME_DELAY_MS else 0L,
                             startPositionMs = stillStart?.positionMs ?: 0L,
-                            revealInstantly = standby || stillStart != null,
+                            revealInstantly = standby || stillStart != null || fadeSleeve,
                             captureStill = if (standby) captureStandby(clip) else
                                 !staticCanvasMix && stillMoving && (!fullscreen || (gesturePair != null && gesturePair.gestureOutgoing == null)),
                             onStillCaptured = { image, position ->
@@ -4023,6 +4040,9 @@ fun NowPlayingScreen(
                                         else if (heroMode && pair?.liveOutgoing == true) 1f
                                         else if ((heroMode || incomingFullWindow) && pair?.liveIncoming == true) 1f - pair.standbyOpacity()
                                         else if (staticCanvasMix) 1f
+                                        else if (heroClip != null && sleeveReveal != null) {
+                                            if (canvasRendered) 1f - minOf(sleeveReveal.value, canvasCover.floatValue) else 1f
+                                        }
                                         else if (heroClip != null) 1f - canvasCover.floatValue
                                         else 1f
                                         ) *

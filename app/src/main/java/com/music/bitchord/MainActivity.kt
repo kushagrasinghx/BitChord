@@ -2734,6 +2734,7 @@ private fun BitChordApp(
             song = displayedSong,
             artworkMorph = activeMorph?.artworkModifier() ?: Modifier,
             heroMorph = activeMorph?.artworkModifier(hero = true) ?: Modifier,
+            openingFromMini = { activeMorph?.openingFromMini == true },
             controlsMorph = activeMorph?.controlsModifier() ?: Modifier,
             playedBy = playedBy,
             accountName = account?.name,

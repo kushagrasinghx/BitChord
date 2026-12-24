@@ -127,6 +127,7 @@ internal class PlayerContainerMorph(
     private var preferInline by mutableStateOf<() -> Boolean>({ false })
 
     val progress: Float get() = position.value.coerceIn(0f, 1f)
+    val openingFromMini: Boolean get() = expandingFrom != null && (targetOpen || dragOwner == DragOwner.Mini)
     // At either endpoint or when the input owner changes; do not recompose the app per frame.
     val shown by derivedStateOf { targetOpen || progress > 0f || dragOwner != null }
     val miniOwnsInput by derivedStateOf {

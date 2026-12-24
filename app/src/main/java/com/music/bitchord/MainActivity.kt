@@ -144,6 +144,7 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeLayout
 import com.music.bitchord.data.model.HomeSectionPref
 import com.music.bitchord.data.model.HomeShelf
@@ -1629,6 +1630,7 @@ private fun BitChordApp(
         source: QueueSource,
         boundedContext: Boolean = false,
         continuationToken: String? = null,
+        continuationPage: DetailPage? = null,
         /**
          * Every song in the player, however many: the whole list is there to
          * scroll to and pick from in the queue. Only for a short, complete list
@@ -1640,7 +1642,11 @@ private fun BitChordApp(
         // never will); those can't be queued, so play the rest in their order.
         if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
         val songs = allSongs.filterNot { it.isUnresolvedSpotify }
-        val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
+        val index = if (allIndex in allSongs.indices) {
+            allSongs.subList(0, allIndex).count { !it.isUnresolvedSpotify }
+        } else {
+            0
+        }
         playRequestGeneration++
         activeRadioSeed = null
         scope.launch {
@@ -1678,7 +1684,11 @@ private fun BitChordApp(
                 val bounded = boundedContext ||
                     (!fullQueue && songs.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT)
                 if (bounded && !CastController.state.value.casting) {
-                    c.playBoundedContext(songs, index, source, continuationToken)
+                    c.playBoundedContext(
+                        songs, index, source,
+                        if (continuationPage != null) continuationPage.continuation else continuationToken,
+                        detailLoadId = continuationPage?.detailLoadId,
+                    )
                 } else {
                     val result = QueueCoordinator.buildContextQueue(
                         currentTimeline = currentTimeline,
@@ -3537,10 +3547,9 @@ private fun BitChordApp(
                                     }
                                 }
                                 // The visible list can be one render behind the page
-                                // while fill-in is completing. For a local release
-                                // handoff, cancel that fill and use the newest complete
-                                // page snapshot; Cast deliberately keeps the old full
-                                // queue path.
+                                // while fill-in is completing. Hand the local player
+                                // the newest snapshot of this load; Cast keeps the
+                                // existing full queue path.
                                 fun playDetailSongs(songs: List<Song>, index: Int) {
                                     // Do not cancel a page's fill-in merely because a
                                     // listener tapped while the host owns playback.
@@ -3553,18 +3562,25 @@ private fun BitChordApp(
                                         PlaybackSourceType.BROWSE,
                                         page.browseId,
                                     )
-                                    val selected = songs.getOrNull(index)
+                                    val selectedKey = songs.getOrNull(index)?.contextEntryKey() ?: return
                                     val pageKeys =
                                         (page.songs as? UiState.Success)?.data.orEmpty().map { it.contextEntryKey() }
+                                    val visibleKeys = songs.map { it.contextEntryKey() }
                                     val pageSongKeys = pageKeys.toHashSet()
+                                    val fromListing = (page.type == BrowseType.ALBUM || page.type == BrowseType.PLAYLIST) &&
+                                        visibleKeys.all { it in pageSongKeys }
                                     val useBounded =
-                                        (page.type == BrowseType.ALBUM || page.type == BrowseType.PLAYLIST) &&
-                                            selected?.contextEntryKey()?.let(pageSongKeys::contains) == true &&
+                                        fromListing &&
                                             // A sorted list plays as sorted, not in the page's order.
-                                            inPageOrder(songs.map { it.contextEntryKey() }, pageKeys) &&
+                                            inPageOrder(visibleKeys, pageKeys) &&
                                             !CastController.state.value.casting
                                     val latestPage = if (useBounded) {
-                                        viewModel.takePlaybackContext(page.browseId)
+                                        viewModel.takePlaybackContext(page)?.takeIf { latest ->
+                                            // The downloaded preview may have just been replaced. If
+                                            // the tapped occurrence is gone, keep the queue it came from.
+                                            (latest.songs as? UiState.Success)?.data
+                                                ?.any { it.contextEntryKey() == selectedKey } == true
+                                        }
                                     } else {
                                         null
                                     }
@@ -3574,15 +3590,18 @@ private fun BitChordApp(
                                         ?.takeIf { it.isNotEmpty() }
                                     val queue = latestSongs ?: songs.map(withAlbum)
                                     if (queue.isEmpty()) return
-                                    val queueIndex = selected?.let { tapped ->
-                                        queue.indexOfFirst { it.contextEntryKey() == tapped.contextEntryKey() }
-                                    }?.takeIf { it >= 0 } ?: index
+                                    val queueIndex = latestSongs?.indexOfFirst { it.contextEntryKey() == selectedKey }
+                                        ?.takeIf { it >= 0 } ?: index
+                                    val playbackPage = latestPage ?: page
+                                    // Oversized sorted queues also use bounded playback. They keep
+                                    // their visible order but hand off the same listing's continuation.
+                                    // Suggestions and downloaded previews must not borrow a token.
                                     playFrom(
                                         queue,
                                         queueIndex.coerceIn(queue.indices),
                                         source,
                                         boundedContext = useBounded,
-                                        continuationToken = latestPage?.continuation ?: page.continuation,
+                                        continuationPage = playbackPage.takeIf { fromListing && it.continuation != null },
                                     )
                                 }
                                 // This page's songs being rearranged, drawn in place of its list.

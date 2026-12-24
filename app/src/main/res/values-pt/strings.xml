@@ -361,6 +361,7 @@
     <string name="christmas_playlist">Sucessos de Natal</string>
     <string name="wifi_only_download_refusal">Os downloads são limitados ao Wi-Fi. Desligue isso nas Configurações para usar dados móveis.</string>
     <string name="pinned_playlist_limit">Apenas %1$d playlists podem ser fixadas</string>
+    <string name="pinned_album_limit">Apenas %1$d álbuns podem ser fixados</string>
     <string name="downloaded_playlist">Playlist baixada</string>
     <string name="library_sign_in_description">Faça login em sua conta do Google para ver suas músicas curtidas, playlists e histórico do YouTube Music.</string>
     <string name="downloads_progress">Downloads · %1$d%%</string>

@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +121,10 @@ fun LibraryScreen(
     showTitle: Boolean = true,
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val pinnedAlbums by AppUi.host.pinnedAlbums.collectAsStateWithLifecycle()
+    // One list for every shelf: an id is only ever a card on one of them.
+    val pinned = pinnedPlaylists + pinnedAlbums
+    val recentlyPlayed by AppUi.host.recentlyPlayedReleases.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
     PullToRefresh(
         refreshing = refreshing,
@@ -146,9 +151,8 @@ fun LibraryScreen(
                 item(key = "chips") {
                     LibraryFilterChips(
                         shelves = state.data.shelves,
-                        onOpen = { shelf ->
-                            onShowAll(if (shelf.title == PLAYLISTS) shelf.pinnedFirst(pinnedPlaylists) else shelf)
-                        },
+                        // As it came: the page puts it in order itself.
+                        onOpen = onShowAll,
                     )
                 }
             }
@@ -215,19 +219,23 @@ fun LibraryScreen(
                     shelves.forEach { shelf ->
                         item(key = "shelf:${shelf.title}") {
                             if (shelf.title == PLAYLISTS) {
-                                val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
                                 PlaylistShelf(
-                                    shelf = pinnedFirst,
+                                    shelf = shelf.recentFirst(recentlyPlayed).pinnedFirst(pinned),
                                     onItemClick = onShelfItemClick,
                                     onItemLongPress = onShelfItemLongPress,
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onShowAll = { onShowAll(pinnedFirst) },
-                                    pinnedPlaylists = pinnedPlaylists,
+                                    onShowAll = { onShowAll(shelf) },
+                                    pinned = pinned,
                                 )
                             } else {
                                 LibraryGridShelf(
-                                    shelf = shelf,
+                                    shelf = if (usesSpotifyStylePage(shelf)) {
+                                        shelf.recentFirst(recentlyPlayed).pinnedFirst(pinned)
+                                    } else {
+                                        shelf
+                                    },
+                                    pinned = pinned,
                                     onItemClick = onShelfItemClick,
                                     onItemLongPress = onShelfItemLongPress,
                                     onShowAll = { onShowAll(shelf) },
@@ -322,7 +330,7 @@ private fun PlaylistShelf(
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
     onShowAll: () -> Unit,
-    pinnedPlaylists: List<String> = emptyList(),
+    pinned: List<String> = emptyList(),
 ) {
     val creationCards: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
@@ -351,7 +359,7 @@ private fun PlaylistShelf(
         onItemClick = onItemClick,
         onItemLongPress = onItemLongPress,
         onShowAll = onShowAll,
-        pinnedPlaylists = pinnedPlaylists,
+        pinned = pinned,
         leadingCard = if (!hasPlaylists) creationCards else null,
         trailingCard = if (hasPlaylists) creationCards else null,
     )
@@ -378,7 +386,7 @@ internal fun LibraryGridShelf(
     onShowAll: () -> Unit,
     leadingCard: (@Composable () -> Unit)? = null,
     trailingCard: (@Composable () -> Unit)? = null,
-    pinnedPlaylists: List<String> = emptyList(),
+    pinned: List<String> = emptyList(),
 ) {
     val extraCount = (if (leadingCard != null) 1 else 0) + (if (trailingCard != null) 1 else 0)
     val visibleItems = shelf.items.take((LIBRARY_ROW_MAX_ITEMS - extraCount).coerceAtLeast(0))
@@ -389,22 +397,26 @@ internal fun LibraryGridShelf(
             subtitle = shelf.subtitle,
             onShowAll = onShowAll.takeIf { shelf.items.size + extraCount > LIBRARY_ROW_MAX_ITEMS },
         )
-        ShelfRow(
-            contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-            horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
-            flingBehavior = ScrollableDefaults.flingBehavior(),
-        ) {
-            leadingCard?.let { card -> item(key = "leading") { card() } }
-            items(visibleItems.size, key = { cardKeys[it] }) { index ->
-                val item = visibleItems[index]
-                ShelfCard(
-                    item = item,
-                    onClick = { onItemClick(item) },
-                    onLongPress = { onItemLongPress(item) },
-                    isPinned = item.browseId != null && item.browseId in pinnedPlaylists,
-                )
+        // A lazy row holds its place by key, so a card moved to the front would
+        // land out of sight to the left of it. A new first card starts it over.
+        key(visibleItems.firstOrNull()?.browseId) {
+            ShelfRow(
+                contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
+                flingBehavior = ScrollableDefaults.flingBehavior(),
+            ) {
+                leadingCard?.let { card -> item(key = "leading") { card() } }
+                items(visibleItems.size, key = { cardKeys[it] }) { index ->
+                    val item = visibleItems[index]
+                    ShelfCard(
+                        item = item,
+                        onClick = { onItemClick(item) },
+                        onLongPress = { onItemLongPress(item) },
+                        isPinned = item.browseId != null && item.browseId in pinned,
+                    )
+                }
+                trailingCard?.let { card -> item(key = "trailing") { card() } }
             }
-            trailingCard?.let { card -> item(key = "trailing") { card() } }
         }
     }
 }
@@ -445,17 +457,23 @@ fun LibraryGridPage(
     // is opened from a snapshot (see `AppRoute.LibraryShowAll`), and a
     // pin toggled from this page's own long-press menu must move the card
     // immediately rather than waiting for the row underneath to be revisited.
+    // The same goes for a release played from the page it opened.
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val pinnedAlbums by AppUi.host.pinnedAlbums.collectAsStateWithLifecycle()
+    // One list for every shelf: an id is only ever a card on one of them.
+    val pinned = pinnedPlaylists + pinnedAlbums
+    val recentlyPlayed by AppUi.host.recentlyPlayedReleases.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     // Pinning wins over the default order, but an explicit sort is a stronger,
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
-    val sortedShelf = shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    val ordered = if (usesSpotifyStylePage(shelf)) shelf.recentFirst(recentlyPlayed) else shelf
+    val sortedShelf = ordered.pinnedFirst(pinned).sortedForLibrary(librarySort)
     if (usesSpotifyStylePage(shelf)) {
         SpotifyStyleLibraryPage(
             shelf = sortedShelf,
             gridState = gridState,
-            pinnedPlaylists = pinnedPlaylists,
+            pinned = pinned,
             sort = librarySort,
             onSortChange = onSortChange,
             onItemClick = onItemClick,
@@ -493,7 +511,7 @@ fun LibraryGridPage(
                     onClick = { onItemClick(item) },
                     onLongPress = { onItemLongPress(item) },
                     modifier = Modifier.fillMaxWidth(),
-                    isPinned = item.browseId != null && item.browseId in pinnedPlaylists,
+                    isPinned = item.browseId != null && item.browseId in pinned,
                 )
             }
         }
@@ -505,16 +523,28 @@ fun LibraryGridPage(
  * order they were pinned, leaving everything else in its existing order behind
  * them.
  *
- * A no-op on any shelf that isn't Playlists: [pinned] only ever holds playlist
- * browse ids, so an album or artist shelf never has a card that matches.
+ * A no-op on any shelf but Playlists and Albums: [pinned] only ever holds their
+ * browse ids, so an artist shelf never has a card that matches.
  */
-private fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
+internal fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
     if (pinned.isEmpty()) return this
     val byId = items.filter { it.browseId != null }.associateBy { it.browseId }
     val pinnedItems = pinned.mapNotNull { byId[it] }
     if (pinnedItems.isEmpty()) return this
     val pinnedSet = pinnedItems.toSet()
     return copy(items = pinnedItems + items.filter { it !in pinnedSet })
+}
+
+/**
+ * Moves whichever of this shelf's cards are in [recent] to the front, latest
+ * played first, leaving the ones never played in their existing order behind
+ * them. Pins go on after this, so they stay ahead of it.
+ */
+internal fun HomeShelf.recentFirst(recent: List<String>): HomeShelf {
+    if (recent.isEmpty()) return this
+    val rank = recent.withIndex().associate { (index, id) -> id to index }
+    // A stable sort, which is what keeps the unplayed ones as they were.
+    return copy(items = items.sortedBy { rank[it.browseId] ?: Int.MAX_VALUE })
 }
 
 /**

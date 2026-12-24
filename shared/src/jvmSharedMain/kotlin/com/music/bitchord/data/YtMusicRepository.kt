@@ -1003,8 +1003,8 @@ object YtMusicRepository {
     /**
      * What the playlists shelf is called in a [LibraryPage].
      *
-     * Coined here, and named here rather than spelt out at each use, because it
-     * is the only shelf in the library anything else looks for by name: it is
+     * Coined here, and named here rather than spelt out at each use, because
+     * other code looks for this shelf by name: it is
      * the one the create tile leads (see LibraryScreen) and the one a rename or
      * a delete has to reach into (see MainViewModel's `editPlaylistShelf`).
      * Three copies of a bare "Playlists" is three places a retitling silently
@@ -1012,9 +1012,12 @@ object YtMusicRepository {
      */
     const val PLAYLISTS_SHELF = "Playlists"
 
+    /** The albums shelf, named for the same reason: only an album on it can be pinned. */
+    const val ALBUMS_SHELF = "Albums"
+
     private val LIBRARY_FEEDS = listOf(
         PLAYLISTS_SHELF to LIBRARY_PLAYLISTS,
-        "Albums" to "FEmusic_liked_albums",
+        ALBUMS_SHELF to "FEmusic_liked_albums",
         "Artists" to "FEmusic_library_corpus_track_artists",
         "Subscriptions" to "FEmusic_library_corpus_artists",
         "Podcasts" to "FEmusic_library_non_music_audio_list",

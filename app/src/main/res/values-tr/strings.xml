@@ -386,6 +386,7 @@
     <string name="christmas_playlist">Noel Hitleri</string>
     <string name="wifi_only_download_refusal">İndirmeler yalnızca Wi-Fi ile sınırlıdır. Mobil veri kullanmak için Ayarlar\'dan bunu kapatın.</string>
     <string name="pinned_playlist_limit">Yalnızca %1$d çalma listesi sabitlenebilir</string>
+    <string name="pinned_album_limit">Yalnızca %1$d albüm sabitlenebilir</string>
     <string name="downloaded_playlist">İndirilen çalma listesi</string>
     <string name="library_sign_in_description">Beğendiğin şarkıları, çalma listelerini ve YouTube Music geçmişini görmek için Google hesabınla giriş yap.</string>
     <string name="downloads_progress">İndirmeler · %1$d%%</string>

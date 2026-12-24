@@ -401,6 +401,7 @@
     <string name="christmas_playlist">Hit Giáng sinh</string>
     <string name="wifi_only_download_refusal">Tải xuống đang bị giới hạn chỉ qua Wi-Fi. Hãy tắt tùy chọn đó trong Cài đặt để sử dụng dữ liệu di động.</string>
     <string name="pinned_playlist_limit">Chỉ có thể ghim tối đa %1$d danh sách phát</string>
+    <string name="pinned_album_limit">Chỉ có thể ghim tối đa %1$d album</string>
     <string name="downloaded_playlist">Danh sách phát đã tải</string>
     <string name="library_sign_in_description">Đăng nhập vào tài khoản Google của bạn để xem các bài hát đã thích, danh sách phát và lịch sử YouTube Music.</string>
     <string name="downloads_progress">Tải xuống · %1$d%%</string>

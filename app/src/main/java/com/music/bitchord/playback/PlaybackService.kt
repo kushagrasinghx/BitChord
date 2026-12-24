@@ -157,6 +157,7 @@ import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.settings.EqualizerMode
 import com.music.bitchord.data.settings.OutputPcmMode
+import com.music.bitchord.data.settings.RecentReleases
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.SourceStream
@@ -4872,6 +4873,13 @@ class PlaybackService : MediaLibraryService() {
 
     private fun registerCurrentPlay() {
         player?.currentMediaItem?.mediaId?.let(PlaybackTracker::onPlaying)
+        noteReleasePlayed()
+    }
+
+    /** Brings the album or playlist now playing to the front of its Library shelf. */
+    private fun noteReleasePlayed() {
+        val song = player?.currentMediaItem?.toSong() ?: return
+        RecentReleases.releaseOf(song)?.let(AppSettings::noteReleasePlayed)
     }
 
     /**
@@ -8351,6 +8359,7 @@ class PlaybackService : MediaLibraryService() {
                     // (it follows the receiver), and the receiver knows the real length.
                     val playingRemotely = speakers.isPlaying
                     if (playingRemotely) {
+                        noteReleasePlayed()
                         player?.currentMediaItem?.toSong()?.let {
                             val length = speakers.durationMs.takeIf { d -> d != C.TIME_UNSET && d > 0 }
                                 ?: (player?.duration ?: 0L)

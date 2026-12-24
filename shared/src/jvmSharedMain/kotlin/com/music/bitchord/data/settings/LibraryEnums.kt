@@ -6,7 +6,7 @@ package com.music.bitchord.data.settings
  * there is nothing date-based to offer.
  */
 enum class LibrarySort {
-    /** Whatever order the shelf itself arrived in — YouTube Music's own. */
+    /** Most recently played first, then whatever order the shelf itself arrived in — YouTube Music's own. */
     DEFAULT,
     TITLE_ASC,
     TITLE_DESC,

@@ -197,7 +197,7 @@ import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.HistoryScreen
 import com.music.bitchord.ui.screens.LibraryPlaylistAction
 import com.music.bitchord.ui.screens.LibraryPlaylistSurface
-import com.music.bitchord.ui.screens.LibraryPlaylistsGrid
+import com.music.bitchord.ui.screens.SpotifyStyleLibraryPage
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.libraryPlaylistKey
@@ -391,6 +391,7 @@ import com.music.bitchord.data.settings.LocalMusicSort
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.MixesScreen
 import com.music.bitchord.ui.screens.LibraryGridPage
+import com.music.bitchord.ui.screens.usesSpotifyStylePage
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
 import com.music.bitchord.ui.screens.SearchScreen
@@ -3286,18 +3287,30 @@ private fun BitChordApp(
                                 )
                             } else if (pageRoute is AppRoute.LibraryShowAll) {
                                 if (pageRoute.shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
-                                    LibraryPlaylistsGrid(
-                                        layout = playlistEditor.layout,
-                                        state = libraryShowAllGridState,
-                                        session = gridReorder.takeIf {
+                                    SpotifyStyleLibraryPage(
+                                        shelf = pageRoute.shelf,
+                                        pinnedPlaylists = emptyList(),
+                                        sort = librarySort,
+                                        playlistLayout = playlistEditor.layout,
+                                        gridState = libraryShowAllGridState,
+                                        playlistSession = gridReorder.takeIf {
                                             destination is AppDestination.Route && destination.entry.id == visibleEntry?.id
                                         },
                                         onItemClick = onLibraryItemClick,
                                         onItemLongPress = { openShelfBrowseMenu(it, LibraryPlaylistSurface.GRID) },
                                         onNewPlaylist = { creatingPlaylist = true },
                                         onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
-                                        onActionLongPress = onPlaylistActionLongPress,
+                                        onPlaylistActionLongPress = onPlaylistActionLongPress,
                                         contentPadding = listPadding,
+                                        onSortChange = {
+                                            AppSettings.setLibrarySort(it)
+                                            AppSettings.setLibraryPlaylistCustomActive(false)
+                                        },
+                                        customOrderActive = playlistEditor.order.active,
+                                        customOrderLabel = stringResource(R.string.sort_library_custom_order),
+                                        onActivateCustomOrder = if (playlistEditor.order.keys.isNotEmpty()) {
+                                            { AppSettings.setLibraryPlaylistCustomActive(true) }
+                                        } else null,
                                     )
                                 } else {
                                     LibraryGridPage(
@@ -3306,6 +3319,7 @@ private fun BitChordApp(
                                         onItemClick = onLibraryItemClick,
                                         onItemLongPress = onBrowseLongPress,
                                         contentPadding = listPadding,
+                                        onSortChange = AppSettings::setLibrarySort,
                                     )
                                 }
                             } else if (pageRoute == AppRoute.Moods) {
@@ -4378,7 +4392,9 @@ private fun BitChordApp(
                                 // folder offers (see `LocalSearchField`), adapted to
                                 // the one thing a playlist or album card carries: a
                                 // title.
-                                if (route is AppRoute.LibraryShowAll) {
+                                // The Playlists and Albums pages carry their own sort
+                                // control under the search field.
+                                if (route is AppRoute.LibraryShowAll && !usesSpotifyStylePage(route.shelf)) {
                                     Box {
                                         IconButton(onClick = { librarySortMenuOpen = true }) {
                                             Icon(
@@ -4391,28 +4407,14 @@ private fun BitChordApp(
                                             expanded = librarySortMenuOpen,
                                             onDismissRequest = { librarySortMenuOpen = false },
                                         ) {
-                                            val customActive = isPlaylistGrid && playlistEditor.order.active
                                             LibrarySort.entries.forEach { option ->
                                                 DropdownMenuItem(
                                                     text = { Text(option.localizedLabel()) },
-                                                    trailingIcon = if (!customActive && option == librarySort) {
+                                                    trailingIcon = if (option == librarySort) {
                                                         { Icon(Icons.Rounded.Check, contentDescription = null) }
                                                     } else null,
                                                     onClick = {
                                                         AppSettings.setLibrarySort(option)
-                                                        if (isPlaylistGrid) AppSettings.setLibraryPlaylistCustomActive(false)
-                                                        librarySortMenuOpen = false
-                                                    },
-                                                )
-                                            }
-                                            if (isPlaylistGrid && playlistEditor.order.keys.isNotEmpty()) {
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(R.string.sort_library_custom_order)) },
-                                                    trailingIcon = if (customActive) {
-                                                        { Icon(Icons.Rounded.Check, contentDescription = null) }
-                                                    } else null,
-                                                    onClick = {
-                                                        AppSettings.setLibraryPlaylistCustomActive(true)
                                                         librarySortMenuOpen = false
                                                     },
                                                 )

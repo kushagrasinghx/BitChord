@@ -3,16 +3,11 @@ package com.music.bitchord.ui.screens
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,7 +23,6 @@ import com.music.bitchord.ui.components.LIBRARY_GRID_SPACING
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.ShelfRow
-import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.icons.BitChordIcons
 import org.jetbrains.compose.resources.stringResource
 
@@ -111,89 +105,8 @@ internal fun LibraryPlaylistShelf(
     }
 }
 
-/** The unfiltered Playlists grid; other Show all routes retain the generic grid. */
 @Composable
-fun LibraryPlaylistsGrid(
-    layout: LibraryPlaylistLayout,
-    state: LazyGridState,
-    session: LibraryPlaylistReorderSession?,
-    onItemClick: (ShelfItem) -> Unit,
-    onItemLongPress: (ShelfItem) -> Unit,
-    onNewPlaylist: () -> Unit,
-    onImportSpotifyPlaylist: (() -> Unit)?,
-    onActionLongPress: ((LibraryPlaylistAction) -> Unit)?,
-    contentPadding: PaddingValues,
-) {
-    val viewport = remember(state) {
-        PlaylistDragViewport(
-            horizontal = false,
-            rtl = false,
-            measure = {
-                val info = state.layoutInfo
-                PlaylistDragFrame(info.viewportSize, info.visibleItemsInfo.mapNotNull { item ->
-                    val key = item.key as? String ?: return@mapNotNull null
-                    // LazyGridItemInfo.offset.x is already mirrored for RTL vertical grids.
-                    val x = item.offset.x.toFloat()
-                    val y = (item.offset.y - info.viewportStartOffset).toFloat()
-                    PlaylistDragCell(key, item.index, Rect(x, y, x + item.size.width, y + item.size.height))
-                })
-            },
-            keepScrollAnchor = { moved ->
-                val first = state.firstVisibleItemIndex
-                if (first in moved) state.requestScrollToItem(first, state.firstVisibleItemScrollOffset)
-            },
-            scroll = { state.scrollBy(it) },
-        )
-    }
-    val entries = session?.keys?.mapNotNull(layout::entry) ?: layout.displayed(LibraryPlaylistSurface.GRID)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
-        PlaylistDragHost(
-            session = session,
-            viewport = viewport,
-            modifier = Modifier.fillMaxSize().padding(horizontal = PAGE_GUTTER),
-            drawCard = { key, modifier ->
-                layout.entry(key)?.let { entry ->
-                    LibraryPlaylistCard(
-                        entry, Modifier.fillMaxWidth().then(modifier), interactive = false,
-                        hiddenFromLibraryPreview = entry.key in layout.hidden,
-                    )
-                }
-            },
-        ) { lifted, locked, animate ->
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(grid.columns),
-                state = state,
-                contentPadding = contentPadding,
-                horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                userScrollEnabled = !locked,
-            ) {
-                items(entries.size, key = { entries[it].key }) { index ->
-                    val entry = entries[index]
-                    val card = Modifier.fillMaxWidth()
-                    val itemModifier = when {
-                        entry.key == lifted -> card.graphicsLayer { alpha = 0f }
-                        animate -> card.animateItem(fadeInSpec = null, fadeOutSpec = null)
-                        else -> card
-                    }
-                    val hidden = entry.key in layout.hidden
-                    LibraryPlaylistCard(
-                        entry, itemModifier, session == null, onItemClick, onItemLongPress,
-                        onNewPlaylist, onImportSpotifyPlaylist,
-                        onActionLongPress = onActionLongPress.takeIf {
-                            LibraryPlaylistSurface.GRID.offersVisibilityAction(hidden)
-                        },
-                        hiddenFromLibraryPreview = hidden,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibraryPlaylistCard(
+internal fun LibraryPlaylistCard(
     entry: LibraryPlaylistEntry,
     modifier: Modifier,
     interactive: Boolean,

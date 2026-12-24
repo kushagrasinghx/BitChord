@@ -223,4 +223,20 @@
     <string name="mixes_yours">Twoje miksy</string>
     <string name="mixes_none">Nie ma jeszcze miksów. Słuchaj dalej, a YouTube Music przygotuje je dla Ciebie.</string>
     <string name="home_chip_empty">Na razie nic tu nie ma.</string>
+    <string name="library_search_in">Szukaj: %1$s</string>
+    <string name="library_search_no_matches">Brak wyników dla „%1$s”</string>
+    <string name="library_search_no_matches_hint">Spróbuj wyszukać ponownie, używając innej pisowni lub słowa kluczowego.</string>
+    <string name="library_view_list">Widok listy</string>
+    <string name="library_view_grid">Widok siatki</string>
+    <string name="library_sort_recents">Ostatnie</string>
+    <string name="library_sort_alphabetical">Alfabetycznie</string>
+    <string name="library_sort_alphabetical_desc">Alfabetycznie (Z–A)</string>
+    <string name="library_kind_playlist">Playlista</string>
+    <string name="library_kind_album">Album</string>
+    <plurals name="library_item_count">
+        <item quantity="one">%1$d element</item>
+        <item quantity="few">%1$d elementy</item>
+        <item quantity="many">%1$d elementów</item>
+        <item quantity="other">%1$d elementu</item>
+    </plurals>
 </resources>

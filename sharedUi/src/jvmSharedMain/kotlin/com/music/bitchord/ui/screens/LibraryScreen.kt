@@ -32,6 +32,7 @@ import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -179,6 +180,14 @@ fun LibraryScreen(
                         style = MaterialTheme.typography.displayLarge,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+                    )
+                }
+            }
+            if (signedIn && state is UiState.Success) {
+                item(key = "chips") {
+                    LibraryFilterChips(
+                        shelves = state.data.shelves,
+                        onOpen = onShowAll,
                     )
                 }
             }
@@ -386,14 +395,35 @@ fun LibraryGridPage(
     onItemLongPress: (ShelfItem) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onNewPlaylist: (() -> Unit)? = null,
+    /** Changes the sort from the page's own sort control, on the Playlists and Albums pages. */
+    onSortChange: ((LibrarySort) -> Unit)? = null,
 ) {
-    // Pins and sort are live even when the caller supplies a shelf snapshot.
+    // Re-read live rather than trusting [shelf] to already be sorted: this page
+    // is opened from a snapshot (see `AppRoute.LibraryShowAll`), and a
+    // pin toggled from this page's own long-press menu must move the card
+    // immediately rather than waiting for the row underneath to be revisited.
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     // Pinning wins over the default order, but an explicit sort is a stronger,
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
     val sortedShelf = shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    if (usesSpotifyStylePage(shelf)) {
+        SpotifyStyleLibraryPage(
+            shelf = sortedShelf,
+            gridState = gridState,
+            pinnedPlaylists = pinnedPlaylists,
+            sort = librarySort,
+            onSortChange = onSortChange,
+            onItemClick = onItemClick,
+            onItemLongPress = onItemLongPress,
+            contentPadding = contentPadding,
+            modifier = modifier,
+            onNewPlaylist = onNewPlaylist,
+        )
+        return
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
         LazyVerticalGrid(
@@ -404,11 +434,18 @@ fun LibraryGridPage(
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
         ) {
-            items(sortedShelf.items.size, key = { index ->
-                val item = sortedShelf.items[index]
-                item.browseId ?: item.title
-            }) { index ->
-                val item = sortedShelf.items[index]
+            if (onNewPlaylist != null) {
+                item(key = "leading") {
+                    NewShelfCard(
+                        icon = BitChordIcons.Plus,
+                        label = stringResource(Res.string.new_playlist),
+                        subtitle = stringResource(Res.string.saved_to_youtube_music),
+                        onClick = onNewPlaylist,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            items(sortedShelf.items, key = { it.browseId ?: it.title }) { item ->
                 ShelfCard(
                     item = item,
                     onClick = { onItemClick(item) },

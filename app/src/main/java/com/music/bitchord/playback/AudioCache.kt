@@ -1501,7 +1501,12 @@ object AudioCache {
                     launch(TrackLog.about(next)) {
                         delay(PREFETCH_DELAY_MS)
                         fetch(next, 0, PRELOAD_BYTES)
-                        fetchWhole(next)
+                        // The playing track's own copy goes first while it is
+                        // still filling: that is the one that has to survive a
+                        // dropped connection, and two full-track downloads
+                        // would split the connection between them. The next
+                        // track still gets its head preload above.
+                        if (!SmartTrackBuffer.holdsBandwidthForCurrentTrack()) fetchWhole(next)
                     }
                 }
                 launch {
@@ -1576,7 +1581,10 @@ object AudioCache {
                     if (addon == null) DirectSourceGate.startedOnYouTube(id, upcoming.target)
                 }
             }
-            fetch(id, 0, PRELOAD_BYTES)
+            val chosen = StreamChoice.of(id)
+            if (chosen == null || !com.music.bitchord.playback.StreamContainer.isManifest(chosen.url)) {
+                fetch(id, 0, PRELOAD_BYTES)
+            }
         }
     }
 

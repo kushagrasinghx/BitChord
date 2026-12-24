@@ -249,6 +249,7 @@ fun SettingsScreen(
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val automixSameAlbum by AppSettings.automixSameAlbum.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
+    val smartTrackBuffering by AppSettings.smartTrackBuffering.collectAsStateWithLifecycle()
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
@@ -910,12 +911,17 @@ fun SettingsScreen(
                 }
             }
             // Karaoke is opt-in while in beta: it works every song out on the phone as it
-            // plays, which only a fast one keeps up with, and it runs hot doing it. Turning
-            // it on says so first; turning it off needs no warning.
+            // plays, which only a fast one keeps up with for all four stems (a slower one
+            // finds the vocals alone), and it runs hot doing it. Turning it on says so
+            // first; turning it off needs no warning.
             val karaokeTitle = stringResource(R.string.karaoke_setting)
             row(karaokeTitle, "karaoke", "sing", "stems", "vocals", "beta") {
                 val karaokeFeature by AppSettings.karaokeFeature.collectAsStateWithLifecycle()
                 val karaokeUnsupported by com.music.bitchord.playback.karaoke.KaraokeDevice.unsupported
+                    .collectAsStateWithLifecycle()
+                val karaokeVocalsOnly by com.music.bitchord.playback.karaoke.KaraokeDevice.vocalsOnly
+                    .collectAsStateWithLifecycle()
+                val karaokeShortfalls by com.music.bitchord.playback.karaoke.KaraokeDevice.shortfalls
                     .collectAsStateWithLifecycle()
                 val setKaraoke = { on: Boolean ->
                     if (on) KaraokeAlert.asking = true else AppSettings.setKaraokeFeature(false)
@@ -925,8 +931,35 @@ fun SettingsScreen(
                     title = karaokeTitle,
                     badge = stringResource(R.string.beta),
                     subtitle = stringResource(
-                        if (karaokeUnsupported) R.string.karaoke_setting_unsupported else R.string.karaoke_setting_subtitle,
+                        when {
+                            karaokeUnsupported -> R.string.karaoke_setting_unsupported
+                            karaokeVocalsOnly -> R.string.karaoke_setting_vocals_only
+                            else -> R.string.karaoke_setting_subtitle
+                        },
                     ),
+                    // On the vocals alone, every check the phone failed for the stems, with
+                    // what it measured, under the line that says so.
+                    subtitleContent = if (!karaokeUnsupported && karaokeVocalsOnly && karaokeShortfalls.isNotEmpty()) {
+                        {
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.karaoke_setting_vocals_only),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                for (shortfall in karaokeShortfalls) {
+                                    Text(
+                                        text = "• " + karaokeShortfallText(shortfall),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     trailing = { IosSwitch(checked = karaokeFeature, onCheckedChange = setKaraoke) },
                     onClick = { setKaraoke(!karaokeFeature) },
                 )
@@ -1028,6 +1061,21 @@ fun SettingsScreen(
                         onClick = { AppSettings.setSkipSilence(!skipSilence) },
                     )
                 }
+            }
+            val smartTrackBufferingTitle = stringResource(R.string.smart_track_buffering)
+            row(smartTrackBufferingTitle, "buffer", "buffering", "offline", "download", "network", "storage") {
+                SettingsRow(
+                    icon = SfIcons.Download,
+                    title = smartTrackBufferingTitle,
+                    subtitle = stringResource(R.string.smart_track_buffering_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = smartTrackBuffering,
+                            onCheckedChange = AppSettings::setSmartTrackBuffering,
+                        )
+                    },
+                    onClick = { AppSettings.setSmartTrackBuffering(!smartTrackBuffering) },
+                )
             }
             val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
             row(hapticFeedbackTitle, "haptic", "vibration", "feedback", "touch", "watch") {
@@ -1637,12 +1685,29 @@ fun SettingsScreen(
                 // Read again on every return to the app: the switch it needs is
                 // turned on in the system's settings, not here.
                 var lockAccess by remember { mutableStateOf(LockScreenAccess.granted(context)) }
+                // Turning it on without the access sends the user to the system's page for
+                // it, and the switch only goes on once they come back with it granted: back
+                // without it (or by accident) leaves it off. Saveable, since that page can
+                // outlive this activity's configuration.
+                var enableOnReturn by rememberSaveable { mutableStateOf(false) }
                 androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                     lockAccess = LockScreenAccess.granted(context)
+                    if (enableOnReturn) {
+                        enableOnReturn = false
+                        if (lockAccess) AppSettings.setLockScreenPlayer(true)
+                    }
                 }
                 val setLockScreenPlayer: (Boolean) -> Unit = { on ->
-                    AppSettings.setLockScreenPlayer(on)
-                    if (on && !lockAccess) LockScreenAccess.openNextMissing(context)
+                    when {
+                        !on -> AppSettings.setLockScreenPlayer(false)
+                        lockAccess -> AppSettings.setLockScreenPlayer(true)
+                        else -> {
+                            // One switch at a time (MIUI has two after the overlay): each
+                            // tap opens the next one still off.
+                            enableOnReturn = true
+                            LockScreenAccess.openNextMissing(context)
+                        }
+                    }
                 }
                 SettingsRow(
                     icon = SfIcons.Lock,
@@ -3591,5 +3656,24 @@ internal fun <T> ChoiceGroup(
                 }
             }
         }
+    }
+}
+
+/** One check this phone failed for Karaoke's stems, with what it measured and what it needs. */
+@Composable
+private fun karaokeShortfallText(shortfall: com.music.bitchord.playback.karaoke.KaraokeDevice.Shortfall): String {
+    val device = com.music.bitchord.playback.karaoke.KaraokeDevice
+    return when (shortfall) {
+        com.music.bitchord.playback.karaoke.KaraokeDevice.Shortfall.LowRamDevice ->
+            stringResource(R.string.karaoke_reason_low_ram)
+        is com.music.bitchord.playback.karaoke.KaraokeDevice.Shortfall.Memory ->
+            stringResource(R.string.karaoke_reason_memory, "%.1f".format(shortfall.bytes / 1e9), device.REQUIRED_MEMORY_GB)
+        is com.music.bitchord.playback.karaoke.KaraokeDevice.Shortfall.Cores ->
+            stringResource(R.string.karaoke_reason_cores, shortfall.count, device.REQUIRED_CORES)
+        com.music.bitchord.playback.karaoke.KaraokeDevice.Shortfall.Not64Bit ->
+            stringResource(R.string.karaoke_reason_32bit)
+        is com.music.bitchord.playback.karaoke.KaraokeDevice.Shortfall.TooSlow -> shortfall.speed?.let {
+            stringResource(R.string.karaoke_reason_too_slow, "%.2f".format(it), shortfall.threads, "%.1f".format(device.REQUIRED_SPEED))
+        } ?: stringResource(R.string.karaoke_reason_too_slow_untimed)
     }
 }

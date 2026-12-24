@@ -9,6 +9,8 @@ import com.music.bitchord.playback.smart.AudioDecoder
 import com.music.bitchord.playback.smart.AutomixModels
 import com.music.bitchord.playback.smart.LocalAudioSource
 import com.music.bitchord.playback.smart.MelSpectrogram
+import com.music.bitchord.playback.smart.VocalSpectrogram
+import com.music.bitchord.playback.smart.VocalTracker
 import com.music.bitchord.playback.karaoke.TrackMasks.Result
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +22,8 @@ import kotlinx.coroutines.launch
 
 /**
  * [TrackMasks] for the playing track and the next one, their stems worked out on one
- * background thread while Karaoke is on.
+ * background thread while Karaoke is on: by the stem separator, or on a phone too slow
+ * for it by open-unmix's vocal mask ([KaraokeDevice.engine], [vocalStems]).
  *
  * Read from the very copy the player is reading: the cached rendition its URI resolves to,
  * or the local file. Automix may measure a lighter sibling rendition, but a mask is only any
@@ -34,16 +37,19 @@ class KaraokeMasks(context: Context) {
     private val resolver = context.applicationContext.contentResolver
     private val separator = StemSeparator(
         modelPath = { AutomixModels.path(AutomixModels.STEMS) },
-        // Two threads: on a Galaxy S25 one ran a segment at 1.8x real time, two at 3x, and
-        // four were no faster than two.
-        threads = 2,
+        threads = { KaraokeDevice.stemThreads },
+    )
+    // One thread: a whole 22 s window ran in ~0.3 s on it, so a 7.8 s one is nothing.
+    private val vocals = VocalTracker(
+        modelPath = { AutomixModels.path(AutomixModels.VOCALS) },
+        inferenceThreads = { 1 },
     )
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private var order: List<Pair<String, TrackMasks>> = emptyList()
     private var job: Job? = null
 
-    /** True while the stem model is still downloading. */
+    /** True while Karaoke's model is still downloading. */
     @Volatile var awaitingModel = false
         private set
 
@@ -72,14 +78,27 @@ class KaraokeMasks(context: Context) {
         job = null
         order = emptyList()
         // On the same single thread, so after any segment still running.
-        scope.launch { separator.close() }
+        scope.launch {
+            separator.close()
+            vocals.release()
+        }
     }
 
     private fun window(item: Item, index: Int): Result {
         val start = index * TrackMasks.STEP_SECONDS
         if (item.durationSeconds > 0 && start >= item.durationSeconds) return Result.PastEnd
-        if (runCatching { AutomixModels.path(AutomixModels.STEMS) }.isFailure) {
-            // path() has already asked for the download; this makes sure a recent failure doesn't hold it back.
+        val engine = KaraokeDevice.engine.value
+        if (engine == KaraokeDevice.Engine.Vocals) {
+            // Moved off the stems mid-song: their ~0.85 GB goes now, not at stop().
+            separator.close()
+            if (!VocalSpectrogram.available) {
+                KaraokeDevice.markUnsupported()
+                return Result.Failed
+            }
+        }
+        val model = if (engine == KaraokeDevice.Engine.Stems) AutomixModels.STEMS else AutomixModels.VOCALS
+        if (!AutomixModels.isReady(model)) {
+            // Forced, so a recent failure doesn't hold it back.
             awaitingModel = true
             AutomixModels.downloadKaraoke()
             return Result.NotYet
@@ -102,17 +121,25 @@ class KaraokeMasks(context: Context) {
         if (!copy.complete && left.size < wanted * 0.98) return Result.NotYet
         val samples = minOf(left.size, StemSeparator.SEGMENT_SAMPLES)
         if (samples == 0) return if (index > 0) Result.PastEnd else Result.Failed
+        val frames = (samples - 1) / StemSeparator.HOP + 1
+        if (engine == KaraokeDevice.Engine.Vocals) {
+            val mask = vocals.mask(left.copyOf(samples), right.copyOf(samples), TrackMasks.MODEL_RATE)
+                ?: return Result.Failed.also { Log.w(TAG, "No vocal mask for ${item.id} window $index") }
+            return Result.Ready(TrackMasks.Window(realStart, vocalStems(mask, frames)))
+        }
+        val prepared = System.currentTimeMillis() - began
         val result = separator.separate(left.copyOf(samples), right.copyOf(samples))
             ?: return Result.Failed.also { Log.w(TAG, "No stems for ${item.id} window $index") }
-        // The first full window decides whether this phone can keep up (KaraokeDevice): each
+        // The first full windows decide whether this phone can keep up (KaraokeDevice): each
         // takes the playhead TrackMasks.STEP_SECONDS further, and costs its decode as well as
-        // the model. One that can't loses the model, and the service turns Karaoke off.
+        // the model, but not the session's one-off opening. One that can't loses the stem
+        // model and goes on with the vocals alone; this window's stems still play.
         if (samples >= StemSeparator.SEGMENT_SAMPLES * 0.9 &&
-            KaraokeDevice.record(TrackMasks.STEP_SECONDS, System.currentTimeMillis() - began) ==
+            KaraokeDevice.record(TrackMasks.STEP_SECONDS, prepared + result.millis, result.threads) ==
             KaraokeDevice.Verdict.TooSlow
         ) {
-            AutomixModels.deleteKaraoke()
-            return Result.Failed
+            separator.close()
+            AutomixModels.deleteStems()
         }
         return Result.Ready(TrackMasks.Window(realStart, result.stems))
     }

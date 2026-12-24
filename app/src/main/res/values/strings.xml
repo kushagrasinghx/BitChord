@@ -293,6 +293,8 @@
     <string name="skip_silence">Skip silence</string>
     <string name="skip_silence_subtitle">Trim gaps longer than a second</string>
     <string name="skip_silence_float_subtitle">Unavailable on 32-bit float output</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
     <string name="hide_home_videos">Hide videos from Home</string>
@@ -999,6 +1001,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">A mic in the lyrics turns the vocals, drums, bass and instruments up or down</string>
     <string name="karaoke_setting_unsupported">This phone isn\'t fast enough to run Karaoke</string>
+    <string name="karaoke_setting_vocals_only">A mic in the lyrics turns the vocals up or down. Drums, bass and instruments need a faster phone</string>
+    <string name="karaoke_reason_low_ram">Android marks this phone as low on memory</string>
+    <string name="karaoke_reason_memory">Memory: %1$s GB (needs %2$d GB)</string>
+    <string name="karaoke_reason_cores">CPU cores: %1$d (needs %2$d)</string>
+    <string name="karaoke_reason_32bit">32-bit only (needs 64-bit)</string>
+    <string name="karaoke_reason_too_slow">Speed: %1$s× playback on %2$d threads (needs %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Too slow to keep up with playback</string>
     <string name="karaoke_enable_title">Turn on Karaoke?</string>
     <string name="karaoke_enable_warning">Automix stops while Karaoke is on. Karaoke separates each song on your phone as it plays, so your phone may get hot, and it may not work on mid-range or budget phones.</string>
     <string name="karaoke_enable">Turn on</string>
@@ -1648,4 +1657,6 @@
     <string name="connect_addon_already">%1$s is already here</string>
     <string name="connect_addon_failed">Couldn\'t add %1$s</string>
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
+    <string name="connect_download_pc">Download BitChord for PC</string>
+    <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
 </resources>

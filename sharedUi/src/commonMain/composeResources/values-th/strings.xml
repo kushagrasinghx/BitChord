@@ -223,4 +223,17 @@
     <string name="mixes_yours">มิกซ์ของคุณ</string>
     <string name="mixes_none">ยังไม่มีมิกซ์ ฟังต่อไปแล้ว YouTube Music จะสร้างมิกซ์ให้คุณ</string>
     <string name="home_chip_empty">ตอนนี้ยังไม่มีอะไรที่นี่</string>
+    <string name="library_search_in">ค้นหาใน%1$s</string>
+    <string name="library_search_no_matches">ไม่พบผลลัพธ์สำหรับ \"%1$s\"</string>
+    <string name="library_search_no_matches_hint">ลองค้นหาอีกครั้งด้วยการสะกดหรือคำค้นอื่น</string>
+    <string name="library_view_list">มุมมองรายการ</string>
+    <string name="library_view_grid">มุมมองตาราง</string>
+    <string name="library_sort_recents">ล่าสุด</string>
+    <string name="library_sort_alphabetical">ตามตัวอักษร</string>
+    <string name="library_sort_alphabetical_desc">ตามตัวอักษร (Z–A)</string>
+    <string name="library_kind_playlist">เพลย์ลิสต์</string>
+    <string name="library_kind_album">อัลบั้ม</string>
+    <plurals name="library_item_count">
+        <item quantity="other">%1$d รายการ</item>
+    </plurals>
 </resources>

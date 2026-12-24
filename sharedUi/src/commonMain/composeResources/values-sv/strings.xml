@@ -317,4 +317,18 @@
     <string name="queue_selection_remove">Ta bort</string>
     <string name="queue_add_all_to_playlist">Lägg till alla i spellista</string>
     <string name="home_chip_empty">Inget här för den här just nu.</string>
+    <string name="library_search_in">Sök i %1$s</string>
+    <string name="library_search_no_matches">Inga resultat för \"%1$s\"</string>
+    <string name="library_search_no_matches_hint">Prova att söka igen med en annan stavning eller ett annat sökord.</string>
+    <string name="library_view_list">Listvy</string>
+    <string name="library_view_grid">Rutnätsvy</string>
+    <string name="library_sort_recents">Senaste</string>
+    <string name="library_sort_alphabetical">Alfabetisk</string>
+    <string name="library_sort_alphabetical_desc">Alfabetisk (Ö–A)</string>
+    <string name="library_kind_playlist">Spellista</string>
+    <string name="library_kind_album">Album</string>
+    <plurals name="library_item_count">
+        <item quantity="one">%1$d objekt</item>
+        <item quantity="other">%1$d objekt</item>
+    </plurals>
 </resources>

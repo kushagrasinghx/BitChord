@@ -5,7 +5,7 @@
     <string name="analysis_refining">проаналізовано, уточнюється…</string>
     <string name="audio_output">Аудіовихід</string>
     <string name="audio_output_playing">Відтворюється тут</string>
-    <string name="audio_pipeline">Аудіотракт</string>
+    <string name="audio_pipeline">Аудіоконвеєр</string>
     <string name="automix_analysis_status">Automix · ця пісня: %1$s · наступна: %2$s</string>
     <string name="automix_not_supported_video">Automix не підтримується для відеопісень</string>
     <string name="best_part">Найкращий момент</string>

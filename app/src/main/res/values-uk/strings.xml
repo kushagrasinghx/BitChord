@@ -546,7 +546,7 @@
     <string name="pause">Пауза</string>
     <string name="shuffle_on">Перемішування увімкнено</string>
     <string name="shuffle_off">Перемішування вимкнено</string>
-    <string name="audio_pipeline">Аудіотракт</string>
+    <string name="audio_pipeline">Аудіоконвеєр</string>
     <string name="cast_dialog_title">Трансляція</string>
     <string name="cast_dialog_subtitle">Відтворюйте на Chromecast або колонці Google Cast</string>
     <string name="cast_searching">Пошук пристроїв…</string>

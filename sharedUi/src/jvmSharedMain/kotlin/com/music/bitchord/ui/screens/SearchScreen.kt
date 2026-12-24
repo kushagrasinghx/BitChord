@@ -549,7 +549,7 @@ private fun TopResultCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = song.artist,
+                    text = listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.durationText).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -795,6 +795,14 @@ private fun TypeaheadSongRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            song.durationText?.let {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

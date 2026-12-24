@@ -287,6 +287,7 @@ fun SettingsScreen(
     val proxyHost by AppSettings.proxyHost.collectAsStateWithLifecycle()
     val proxyPort by AppSettings.proxyPort.collectAsStateWithLifecycle()
     val fullBleedArtwork by AppSettings.fullBleedArtwork.collectAsStateWithLifecycle()
+    val extendAnimatedArtwork by AppSettings.extendAnimatedArtwork.collectAsStateWithLifecycle()
     val portraitCoverArt by AppSettings.portraitCoverArt.collectAsStateWithLifecycle()
     val fullBleedDetailArtwork by AppSettings.fullBleedDetailArtwork.collectAsStateWithLifecycle()
     val showTotalDuration by AppSettings.showTotalDuration.collectAsStateWithLifecycle()
@@ -895,7 +896,7 @@ fun SettingsScreen(
                             subtitle = stringResource(R.string.automix_art_transition_subtitle),
                             checked = artwork.artTransition,
                             onCheckedChange = AppSettings::setAutoMixArtTransition,
-                            enabled = !bitPerfectReady,
+                            enabled = !bitPerfectReady && !extendAnimatedArtwork,
                             subtitleEndPadding = 12.dp,
                         )
                         SettingsSubRow(
@@ -903,10 +904,18 @@ fun SettingsScreen(
                             subtitle = stringResource(R.string.automix_mini_art_transition_subtitle),
                             checked = artwork.miniPlayerTransition,
                             onCheckedChange = AppSettings::setAutoMixMiniPlayerTransition,
-                            enabled = !bitPerfectReady,
+                            enabled = !bitPerfectReady && !extendAnimatedArtwork,
                             titleMaxLines = 2,
                             subtitleEndPadding = 12.dp,
                         )
+                        if (extendAnimatedArtwork) {
+                            Text(
+                                text = stringResource(R.string.automix_animated_artwork_warning),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 10.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1386,13 +1395,15 @@ fun SettingsScreen(
                         icon = SfIcons.Fullscreen,
                         title = fullScreenCoverArtTitle,
                         subtitle = stringResource(R.string.full_screen_cover_art_subtitle),
+                        enabled = !extendAnimatedArtwork,
                         trailing = {
                             IosSwitch(
                                 checked = fullBleedArtwork,
+                                enabled = !extendAnimatedArtwork,
                                 onCheckedChange = AppSettings::setFullBleedArtwork,
                             )
                         },
-                        onClick = { AppSettings.setFullBleedArtwork(!fullBleedArtwork) },
+                        onClick = if (extendAnimatedArtwork) null else ({ AppSettings.setFullBleedArtwork(!fullBleedArtwork) }),
                     )
                 }
                 // Qualifies the full-screen cover rather than standing on its
@@ -1425,6 +1436,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setFullBleedDetailArtwork(!fullBleedDetailArtwork) },
+                )
+            }
+            val extendAnimatedArtworkTitle = stringResource(R.string.extend_animated_artwork)
+            row(extendAnimatedArtworkTitle, "animated", "canvas", "video", "artwork") {
+                SettingsRow(
+                    icon = SfIcons.Fullscreen,
+                    title = extendAnimatedArtworkTitle,
+                    subtitle = stringResource(R.string.extend_animated_artwork_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = extendAnimatedArtwork,
+                            onCheckedChange = AppSettings::setExtendAnimatedArtwork,
+                        )
+                    },
+                    onClick = { AppSettings.setExtendAnimatedArtwork(!extendAnimatedArtwork) },
                 )
             }
             val showTotalDurationTitle = stringResource(R.string.show_total_duration)

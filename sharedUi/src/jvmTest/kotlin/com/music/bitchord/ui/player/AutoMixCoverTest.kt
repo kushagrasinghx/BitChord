@@ -161,6 +161,24 @@ class AutoMixCoverTest {
     }
 
     @Test
+    fun animatedOnlySuppressesBothArtworkTransitions() {
+        for (art in listOf(false, true)) for (mini in listOf(false, true)) {
+            val saved = AutoMixArtworkPreferences(artTransition = art, miniPlayerTransition = mini)
+            val disabled = saved.withAnimatedOnly(true, 4L)
+            assertFalse(disabled.allows(automix = true, generation = 5L))
+            assertFalse(disabled.allows(automix = true, generation = 5L, mini = true))
+            assertEquals(art, disabled.artTransition)
+            assertEquals(mini, disabled.miniPlayerTransition)
+            val restored = disabled.withAnimatedOnly(false, 5L)
+            assertFalse(restored.allows(automix = true, generation = 5L))
+            assertFalse(restored.allows(automix = true, generation = 5L, mini = true))
+            assertEquals(art, restored.allows(automix = true, generation = 6L))
+            assertEquals(mini, restored.allows(automix = true, generation = 6L, mini = true))
+            assertFalse(restored.allows(automix = false, generation = 6L))
+        }
+    }
+
+    @Test
     fun artworkPreferencesAreIndependentUnderTheAutoMixParent() {
         val defaults = AutoMixArtworkPreferences()
         // Both artwork transitions are opt-in.

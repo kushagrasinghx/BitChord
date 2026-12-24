@@ -292,6 +292,7 @@ interface PlayerSettingsSource {
     val audioQualityWifi: StateFlow<AudioQuality>
     val canvasOverCellular: StateFlow<Boolean>
     val fullBleedArtwork: StateFlow<Boolean>
+    val extendAnimatedArtwork: StateFlow<Boolean>
     /** Crops the full-bleed still cover to a 3:4 portrait, as a portrait animated cover is shown. */
     val portraitCoverArt: StateFlow<Boolean>
     val showTotalDuration: StateFlow<Boolean>

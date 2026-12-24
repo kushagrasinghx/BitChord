@@ -758,6 +758,8 @@ object AppSettings {
      * [NowPlayingScreen][com.music.bitchord.ui.player.NowPlayingScreen].
      */
     val fullBleedArtwork = MutableStateFlow(true)
+    /** Allows animated canvas artwork to extend while still covers remain square. */
+    val extendAnimatedArtwork = MutableStateFlow(false)
 
     /**
      * The album and playlist page's answer to [fullBleedArtwork]: the sleeve
@@ -1260,6 +1262,7 @@ object AppSettings {
         _autoMixArtwork.value = AutoMixArtworkPreferences(
             artTransition = prefs.getBoolean(KEY_AUTOMIX_ART_TRANSITION, false),
             miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
+            animatedOnly = prefs.getBoolean(KEY_EXTEND_ANIMATED_ARTWORK, false),
         )
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
         automixSameAlbum.value = prefs.getBoolean(KEY_AUTOMIX_SAME_ALBUM, false)
@@ -1381,6 +1384,7 @@ object AppSettings {
         signatureApiEnabled.value = prefs.getBoolean(KEY_SIGNATURE_API_ENABLED, false)
         signatureApiUrl.value = normalizeSignatureApiUrl(prefs.getString(KEY_SIGNATURE_API_URL, "").orEmpty())
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
+        extendAnimatedArtwork.value = prefs.getBoolean(KEY_EXTEND_ANIMATED_ARTWORK, false)
         portraitCoverArt.value = prefs.getBoolean(KEY_PORTRAIT_COVER_ART, false)
         fullBleedDetailArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, false)
         showTotalDuration.value = prefs.getBoolean(KEY_SHOW_TOTAL_DURATION, false)
@@ -2202,6 +2206,14 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_FULL_BLEED_ARTWORK, value).apply()
     }
 
+    fun setExtendAnimatedArtwork(value: Boolean) {
+        extendAnimatedArtwork.value = value
+        _autoMixArtwork.value = _autoMixArtwork.value.withAnimatedOnly(
+            value, AutoMixVisualFeed.state.value?.generation ?: 0L,
+        )
+        prefs.edit().putBoolean(KEY_EXTEND_ANIMATED_ARTWORK, value).apply()
+    }
+
     fun setPortraitCoverArt(value: Boolean) {
         portraitCoverArt.value = value
         prefs.edit().putBoolean(KEY_PORTRAIT_COVER_ART, value).apply()
@@ -2911,6 +2923,7 @@ object AppSettings {
     private const val KEY_SIGNATURE_API_ENABLED = "signature_api_enabled"
     private const val KEY_SIGNATURE_API_URL = "signature_api_url"
     private const val KEY_FULL_BLEED_ARTWORK = "full_bleed_artwork"
+    private const val KEY_EXTEND_ANIMATED_ARTWORK = "extend_animated_artwork"
     private const val KEY_PORTRAIT_COVER_ART = "portrait_cover_art"
     private const val KEY_FULL_BLEED_DETAIL_ARTWORK = "full_bleed_detail_artwork"
     private const val KEY_SHOW_TOTAL_DURATION = "show_total_duration"

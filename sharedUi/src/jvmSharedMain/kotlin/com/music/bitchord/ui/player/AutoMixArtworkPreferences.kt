@@ -11,14 +11,22 @@ data class AutoMixArtworkPreferences(
     val miniPlayerTransition: Boolean = false,
     val skipArtworkThrough: Long = 0L,
     val skipMiniThrough: Long = 0L,
+    val animatedOnly: Boolean = false,
 ) {
     internal fun gate(automix: Boolean, mini: Boolean = false) = AutoMixArtworkGate(
-        enabled = automix && (if (mini) miniPlayerTransition else artTransition),
+        enabled = automix && !animatedOnly && (if (mini) miniPlayerTransition else artTransition),
         skipThrough = if (mini) skipMiniThrough else skipArtworkThrough,
     )
 
     fun allows(automix: Boolean, generation: Long, mini: Boolean = false): Boolean =
         gate(automix, mini).allows(generation)
+
+    fun withAnimatedOnly(value: Boolean, generation: Long): AutoMixArtworkPreferences =
+        if (animatedOnly == value) this else copy(
+            animatedOnly = value,
+            skipArtworkThrough = maxOf(skipArtworkThrough, generation),
+            skipMiniThrough = maxOf(skipMiniThrough, generation),
+        )
 }
 
 internal data class AutoMixArtworkGate(val enabled: Boolean = true, val skipThrough: Long = 0L) {

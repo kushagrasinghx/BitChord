@@ -235,6 +235,8 @@
     <string name="automix_overview">Panoramica di Automix</string>
     <string name="automix_performance">Prestazioni Automix</string>
     <string name="automix_performance_subtitle">Imposta quanta CPU può usare l\'analisi in background</string>
+    <string name="automix_same_album">Mixa brani dell\'album</string>
+    <string name="automix_same_album_subtitle">Mixa anche brani consecutivi dello stesso album invece di riprodurli senza pause</string>
     <string name="automix_performance_warning">Prestazioni più elevate analizzano i brani più velocemente, ma possono usare più batteria e scaldare il telefono.</string>
     <string name="automix_mode_efficient">Efficiente</string>
     <string name="automix_mode_efficient_subtitle">1 thread · minimo calore e consumo batteria · l\'analisi può richiedere più tempo</string>
@@ -245,6 +247,8 @@
     <string name="skip_silence">Salta i silenzi</string>
     <string name="skip_silence_subtitle">Taglia le pause più lunghe di un secondo</string>
     <string name="skip_silence_float_subtitle">Non disponibile con uscita float a 32 bit</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Equalizzatore</string>
     <string name="equalizer_subtitle">Il pannello di sistema del tuo dispositivo</string>
     <string name="show_nerd_stats">Mostra statistiche per nerd</string>
@@ -261,6 +265,28 @@
     <string name="liquid_glass_unavailable">Richiede Android 12 o versioni successive</string>
     <string name="full_screen_cover_art">Copertina a tutto schermo</string>
     <string name="animated_cover_art">Copertina animata</string>
+    <string name="lock_screen_player">Player sulla schermata di blocco</string>
+    <string name="lock_screen_player_subtitle">Mostra il brano a schermo intero sopra la schermata di blocco durante la riproduzione. Scorri verso l\'alto per sbloccare</string>
+    <string name="lock_screen_player_permission">Consenti accesso</string>
+    <string name="lock_screen_player_permission_subtitle">Serve \"Mostra sopra altre app\" per comparire quando lo schermo si spegne</string>
+    <string name="lock_screen_flashlight">Torcia</string>
+    <string name="lock_screen_open_app">Apri BitChord</string>
+    <string name="lock_screen">Schermata di blocco</string>
+    <string name="lock_screen_footer">Il player si mostra sopra la schermata di blocco del telefono invece di sostituirla, quindi PIN, sequenza e impronta continuano a proteggere il telefono. Scorri verso l\'alto o premi Indietro per raggiungerla.</string>
+    <string name="lock_screen_when_paused">Mostra anche in pausa</string>
+    <string name="lock_screen_when_paused_subtitle">Compare anche quando un brano è in pausa, non solo durante la riproduzione</string>
+    <string name="lock_screen_clock">Orologio</string>
+    <string name="lock_screen_clock_subtitle">Una riga compatta accanto alla data, o l\'orologio grande sopra la copertina</string>
+    <string name="lock_screen_clock_compact">Compatto</string>
+    <string name="lock_screen_clock_large">Grande</string>
+    <string name="lock_screen_animated_artwork">Copertina animata</string>
+    <string name="lock_screen_animated_artwork_subtitle">Riproduce Canvas e copertine animate sulla schermata di blocco. Spotify Canvas riempie lo schermo</string>
+    <string name="lock_screen_tall_artwork">Copertina verticale</string>
+    <string name="lock_screen_tall_artwork_subtitle">Ritaglia le copertine statiche in un formato verticale 3:4 invece che quadrato</string>
+    <string name="lock_screen_quick_actions">Pulsanti torcia e BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">I due pulsanti rotondi sotto il player: la torcia e uno che sblocca ed entra nell\'app</string>
+    <string name="lock_screen_keep_awake">Mantieni lo schermo acceso</string>
+    <string name="lock_screen_keep_awake_subtitle">Impedisce allo schermo di spegnersi mentre il player è visibile. Consuma più batteria</string>
     <string name="synced_lyrics">Testi sincronizzati</string>
     <string name="synced_lyrics_subtitle">Evidenzia le parole sul player mentre vengono cantate</string>
     <string name="lyrics_sources">Sorgenti testi</string>
@@ -371,6 +397,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Dati mobili</string>
     <string name="couldnt_load_tracks">Impossibile caricare questi brani</string>
+    <string name="christmas_playlist">Successi di Natale</string>
     <string name="wifi_only_download_refusal">I download sono limitati al Wi-Fi. Disattivalo nelle Impostazioni per usare i dati mobili.</string>
     <string name="pinned_playlist_limit">È possibile fissare solo %1$d playlist</string>
     <string name="downloaded_playlist">Playlist scaricata</string>
@@ -727,6 +754,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Un microfono nel testo alza o abbassa voce, batteria, basso e strumenti</string>
     <string name="karaoke_setting_unsupported">Questo telefono non è abbastanza veloce per il karaoke</string>
+    <string name="karaoke_setting_vocals_only">Un microfono nel testo alza o abbassa la voce. Batteria, basso e strumenti richiedono un telefono più veloce</string>
+    <string name="karaoke_reason_low_ram">Android considera questo telefono a memoria ridotta</string>
+    <string name="karaoke_reason_memory">Memoria: %1$s GB (servono %2$d GB)</string>
+    <string name="karaoke_reason_cores">Core CPU: %1$d (ne servono %2$d)</string>
+    <string name="karaoke_reason_32bit">Solo 32 bit (servono 64 bit)</string>
+    <string name="karaoke_reason_too_slow">Velocità: %1$s× la riproduzione con %2$d thread (serve %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Troppo lento per stare al passo con la riproduzione</string>
     <string name="karaoke_enable_title">Attivare il karaoke?</string>
     <string name="karaoke_enable_warning">Automix si ferma finché il karaoke è attivo. Il karaoke separa ogni brano sul telefono mentre suona, quindi il telefono può scaldarsi e potrebbe non funzionare su telefoni di fascia media o economica.</string>
     <string name="karaoke_enable">Attiva</string>
@@ -1682,4 +1716,6 @@
     <string name="connect_addon_already">%1$s è già presente</string>
     <string name="connect_addon_failed">Impossibile aggiungere %1$s</string>
     <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
+    <string name="connect_download_pc">Scarica BitChord per PC</string>
+    <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
 </resources>

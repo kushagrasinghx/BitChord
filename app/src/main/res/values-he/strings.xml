@@ -210,6 +210,8 @@
     <string name="skip_silence">דילוג על שקט</string>
     <string name="skip_silence_subtitle">קיצוץ הפסקות ארוכות משנייה</string>
     <string name="skip_silence_float_subtitle">לא זמין בפלט float של 32 סיביות</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">אקולייזר</string>
     <string name="equalizer_subtitle">פאנל המערכת של המכשיר שלך</string>
     <string name="show_nerd_stats">הצגת נתונים לחנונים</string>
@@ -223,6 +225,28 @@
     <string name="disable_blend_effects_subtitle">מציג את סמלי הנגן, הטקסט והתפריטים הכהים בלבן רגיל במקום לצבוע אותם בצבעי העטיפה</string>
     <string name="full_screen_cover_art">עטיפת אלבום במסך מלא</string>
     <string name="animated_cover_art">עטיפת אלבום מונפשת</string>
+    <string name="lock_screen_player">נגן במסך הנעילה</string>
+    <string name="lock_screen_player_subtitle">מציג את השיר במסך מלא מעל מסך הנעילה בזמן שמוזיקה מתנגנת. מחליקים למעלה כדי לבטל את הנעילה</string>
+    <string name="lock_screen_player_permission">מתן גישה</string>
+    <string name="lock_screen_player_permission_subtitle">נדרשת ההרשאה \"הצגה מעל אפליקציות אחרות\" כדי להופיע כשהמסך כבה</string>
+    <string name="lock_screen_flashlight">פנס</string>
+    <string name="lock_screen_open_app">פתיחת BitChord</string>
+    <string name="lock_screen">מסך נעילה</string>
+    <string name="lock_screen_footer">הנגן מוצג מעל מסך הנעילה של הטלפון במקום להחליף אותו, כך שקוד ה-PIN, קו ביטול הנעילה וטביעת האצבע ממשיכים להגן על הטלפון. מחליקים למעלה או לוחצים על \"חזרה\" כדי להגיע אליו.</string>
+    <string name="lock_screen_when_paused">הצגה גם בהשהיה</string>
+    <string name="lock_screen_when_paused_subtitle">מופיע גם כשהשיר מושהה, ולא רק בזמן שמוזיקה מתנגנת</string>
+    <string name="lock_screen_clock">שעון</string>
+    <string name="lock_screen_clock_subtitle">שורה קומפקטית ליד התאריך, או שעון גדול מעל העטיפה</string>
+    <string name="lock_screen_clock_compact">קומפקטי</string>
+    <string name="lock_screen_clock_large">גדול</string>
+    <string name="lock_screen_animated_artwork">עטיפה מונפשת</string>
+    <string name="lock_screen_animated_artwork_subtitle">מנגן Canvas ועטיפות מונפשות במסך הנעילה. Spotify Canvas ממלא את המסך</string>
+    <string name="lock_screen_tall_artwork">עטיפה גבוהה</string>
+    <string name="lock_screen_tall_artwork_subtitle">חותך עטיפות סטטיות למסגרת גבוהה של 3:4 במקום ריבוע</string>
+    <string name="lock_screen_quick_actions">כפתורי פנס ו-BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">שני הכפתורים העגולים מתחת לנגן: הפנס, וכפתור שמבטל את הנעילה ופותח את האפליקציה</string>
+    <string name="lock_screen_keep_awake">השארת המסך דלוק</string>
+    <string name="lock_screen_keep_awake_subtitle">מונע מהמסך לכבות בזמן שהנגן מוצג. צורך יותר סוללה</string>
     <string name="synced_lyrics">מילות שיר מסונכרנות</string>
     <string name="synced_lyrics_subtitle">מדגיש את המילים בנגן בזמן שהן מושרות</string>
     <string name="lyrics_sources">מקורות מילות שיר</string>
@@ -333,6 +357,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">נתונים סלולריים</string>
     <string name="couldnt_load_tracks">לא ניתן היה לטעון רצועות אלו</string>
+    <string name="christmas_playlist">להיטי חג המולד</string>
     <string name="wifi_only_download_refusal">הורדות מוגבלות ל-Wi-Fi. כבה זאת בהגדרות כדי להשתמש בנתונים סלולריים.</string>
     <string name="pinned_playlist_limit">ניתן לנעוץ רק %1$d רשימות השמעה</string>
     <string name="downloaded_playlist">רשימת השמעה שהורדה</string>
@@ -635,6 +660,13 @@
     <string name="karaoke_setting">קריוקי</string>
     <string name="karaoke_setting_subtitle">מיקרופון במסך המילים מגביר או מנמיך שירה, תופים, בס וכלים</string>
     <string name="karaoke_setting_unsupported">הטלפון הזה לא מהיר מספיק לקריוקי</string>
+    <string name="karaoke_setting_vocals_only">מיקרופון במילים מגביר או מחליש את השירה. תופים, בס וכלים דורשים טלפון מהיר יותר</string>
+    <string name="karaoke_reason_low_ram">Android מסמן את הטלפון הזה כדל זיכרון</string>
+    <string name="karaoke_reason_memory">זיכרון: %1$s GB (נדרש %2$d GB)</string>
+    <string name="karaoke_reason_cores">ליבות מעבד: %1$d (נדרש %2$d)</string>
+    <string name="karaoke_reason_32bit">‏32 סיביות בלבד (נדרש 64 סיביות)</string>
+    <string name="karaoke_reason_too_slow">מהירות: פי %1$s מההשמעה ב-%2$d תהליכונים (נדרש פי %3$s)</string>
+    <string name="karaoke_reason_too_slow_untimed">איטי מדי כדי לעמוד בקצב ההשמעה</string>
     <string name="karaoke_enable_title">להפעיל קריוקי?</string>
     <string name="karaoke_enable_warning">Automix מושהה כל עוד הקריוקי פועל. הקריוקי מפריד כל שיר בטלפון בזמן הניגון, ולכן הטלפון עלול להתחמם, וייתכן שהוא לא יעבוד בטלפונים מהביניים או בסיסיים.</string>
     <string name="karaoke_enable">הפעלה</string>
@@ -870,6 +902,8 @@
     <string name="automix_performance">ביצועי Automix</string>
 
     <string name="automix_performance_subtitle">מגדיר כמה מעבד הניתוח ברקע יכול לצרוך</string>
+    <string name="automix_same_album">מיקס רצועות מאלבום</string>
+    <string name="automix_same_album_subtitle">למקסס גם שירים רצופים מאותו אלבום במקום לנגן אותם ללא הפסקה</string>
 
     <string name="automix_performance_warning">ביצועים גבוהים מנתחים מהר יותר, אך צורכים יותר סוללה.</string>
 
@@ -1748,4 +1782,6 @@
     <string name="connect_addon_already">%1$s כבר נמצא כאן</string>
     <string name="connect_addon_failed">לא ניתן להוסיף את %1$s</string>
     <string name="connect_footer">פועל באותה רשת Wi-Fi או Ethernet, בנקודה החמה של הטלפון ובשיתוף אינטרנט דרך USB. מחשב משויך מתחבר מחדש בעצמו, גם אחרי הפעלה מחדש או שינוי כתובת IP.</string>
+    <string name="connect_download_pc">הורדת BitChord למחשב</string>
+    <string name="connect_download_pc_subtitle">אפליקציית המחשב, בחינם ב-GitHub</string>
 </resources>

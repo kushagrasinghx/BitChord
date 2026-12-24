@@ -204,6 +204,8 @@
     <string name="skip_silence">Lewati keheningan</string>
     <string name="skip_silence_subtitle">Memotong jeda lebih dari satu detik</string>
     <string name="skip_silence_float_subtitle">Tidak tersedia pada output float 32-bit</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Equalizer</string>
     <string name="equalizer_subtitle">Panel sistem perangkat Anda</string>
     <string name="show_nerd_stats">Tampilkan statistik teknis</string>
@@ -217,6 +219,28 @@
     <string name="disable_blend_effects_subtitle">Menampilkan ikon, teks, dan menu gelap pemutar dalam warna putih polos, tanpa diwarnai sampul</string>
     <string name="full_screen_cover_art">Sampul layar penuh</string>
     <string name="animated_cover_art">Sampul animasi</string>
+    <string name="lock_screen_player">Pemutar di layar kunci</string>
+    <string name="lock_screen_player_subtitle">Menampilkan lagu dalam layar penuh di atas layar kunci saat musik diputar. Geser ke atas untuk membuka kunci</string>
+    <string name="lock_screen_player_permission">Izinkan akses</string>
+    <string name="lock_screen_player_permission_subtitle">Memerlukan \"Tampilkan di atas aplikasi lain\" agar muncul saat layar mati</string>
+    <string name="lock_screen_flashlight">Senter</string>
+    <string name="lock_screen_open_app">Buka BitChord</string>
+    <string name="lock_screen">Layar Kunci</string>
+    <string name="lock_screen_footer">Pemutar tampil di atas layar kunci ponsel, bukan menggantikannya, jadi PIN, pola, dan sidik jari tetap melindungi ponsel. Geser ke atas atau tekan Kembali untuk membukanya.</string>
+    <string name="lock_screen_when_paused">Tampilkan saat dijeda</string>
+    <string name="lock_screen_when_paused_subtitle">Juga muncul saat lagu dijeda, tidak hanya saat musik diputar</string>
+    <string name="lock_screen_clock">Jam</string>
+    <string name="lock_screen_clock_subtitle">Satu baris ringkas di samping tanggal, atau jam besar di atas sampul</string>
+    <string name="lock_screen_clock_compact">Ringkas</string>
+    <string name="lock_screen_clock_large">Besar</string>
+    <string name="lock_screen_animated_artwork">Sampul animasi</string>
+    <string name="lock_screen_animated_artwork_subtitle">Memutar Canvas dan sampul bergerak di layar kunci. Spotify Canvas memenuhi layar</string>
+    <string name="lock_screen_tall_artwork">Sampul tinggi</string>
+    <string name="lock_screen_tall_artwork_subtitle">Memangkas sampul diam ke bingkai tinggi 3:4, bukan persegi</string>
+    <string name="lock_screen_quick_actions">Tombol senter dan BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">Dua tombol bulat di bawah pemutar: senter, dan tombol yang membuka kunci lalu masuk ke aplikasi</string>
+    <string name="lock_screen_keep_awake">Layar tetap menyala</string>
+    <string name="lock_screen_keep_awake_subtitle">Mencegah layar mati selama pemutar tampil. Menggunakan lebih banyak baterai</string>
     <string name="synced_lyrics">Lirik tersinkron</string>
     <string name="synced_lyrics_subtitle">Menyorot kata-kata di pemutar saat dinyanyikan</string>
     <string name="lyrics_sources">Sumber lirik</string>
@@ -327,6 +351,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Data seluler</string>
     <string name="couldnt_load_tracks">Tidak dapat memuat trek ini</string>
+    <string name="christmas_playlist">Hit Natal</string>
     <string name="wifi_only_download_refusal">Unduhan dibatasi hanya lewat Wi-Fi. Nonaktifkan itu di Pengaturan untuk menggunakan data seluler.</string>
     <string name="pinned_playlist_limit">Hanya %1$d playlist yang dapat disematkan</string>
     <string name="downloaded_playlist">Playlist yang diunduh</string>
@@ -664,6 +689,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Mikrofon di lirik mengeraskan atau mengecilkan vokal, drum, bas, dan instrumen</string>
     <string name="karaoke_setting_unsupported">Ponsel ini tidak cukup cepat untuk menjalankan Karaoke</string>
+    <string name="karaoke_setting_vocals_only">Mikrofon di lirik mengeraskan atau mengecilkan vokal. Drum, bas, dan instrumen butuh ponsel yang lebih cepat</string>
+    <string name="karaoke_reason_low_ram">Android menandai ponsel ini sebagai bermemori rendah</string>
+    <string name="karaoke_reason_memory">Memori: %1$s GB (perlu %2$d GB)</string>
+    <string name="karaoke_reason_cores">Inti CPU: %1$d (perlu %2$d)</string>
+    <string name="karaoke_reason_32bit">Hanya 32-bit (perlu 64-bit)</string>
+    <string name="karaoke_reason_too_slow">Kecepatan: %1$s× pemutaran dengan %2$d thread (perlu %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Terlalu lambat untuk mengikuti pemutaran</string>
     <string name="karaoke_enable_title">Aktifkan Karaoke?</string>
     <string name="karaoke_enable_warning">Automix berhenti selama Karaoke aktif. Karaoke memisahkan setiap lagu di ponsel Anda saat diputar, jadi ponsel bisa panas, dan mungkin tidak berfungsi di ponsel kelas menengah atau murah.</string>
     <string name="karaoke_enable">Aktifkan</string>
@@ -840,6 +872,8 @@
     <string name="automix_performance">Performa Automix</string>
 
     <string name="automix_performance_subtitle">Mengatur seberapa banyak CPU yang dapat digunakan analisis latar belakang</string>
+    <string name="automix_same_album">Mix lagu album</string>
+    <string name="automix_same_album_subtitle">Mix juga lagu berurutan dari album yang sama, bukan memutarnya tanpa jeda</string>
 
     <string name="automix_performance_warning">Performa lebih tinggi menganalisis lebih cepat tetapi menggunakan lebih banyak baterai.</string>
 
@@ -1709,4 +1743,6 @@
     <string name="connect_addon_already">%1$s sudah ada di sini</string>
     <string name="connect_addon_failed">Tidak bisa menambahkan %1$s</string>
     <string name="connect_footer">Berfungsi di jaringan Wi-Fi atau Ethernet yang sama, di hotspot ponsel ini, dan lewat tethering USB. PC yang sudah tersambung akan terhubung kembali sendiri, bahkan setelah dimulai ulang atau berganti alamat IP.</string>
+    <string name="connect_download_pc">Unduh BitChord untuk PC</string>
+    <string name="connect_download_pc_subtitle">Aplikasi desktop, gratis di GitHub</string>
 </resources>

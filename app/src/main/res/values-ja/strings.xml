@@ -204,6 +204,8 @@
     <string name="skip_silence">無音をスキップ</string>
     <string name="skip_silence_subtitle">1秒より長い無音部分をカットします</string>
     <string name="skip_silence_float_subtitle">32ビット浮動小数点出力では使用できません</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">イコライザー</string>
     <string name="equalizer_subtitle">デバイスのシステムパネル</string>
     <string name="show_nerd_stats">技術情報を表示</string>
@@ -217,6 +219,28 @@
     <string name="disable_blend_effects_subtitle">プレーヤーのアイコン、テキスト、ダークメニューをアートワークの色に染めず、白で表示します</string>
     <string name="full_screen_cover_art">全画面カバーアート</string>
     <string name="animated_cover_art">アニメーションカバーアート</string>
+    <string name="lock_screen_player">ロック画面プレイヤー</string>
+    <string name="lock_screen_player_subtitle">音楽の再生中、ロック画面の上に曲を全画面で表示します。上にスワイプでロック解除</string>
+    <string name="lock_screen_player_permission">アクセスを許可</string>
+    <string name="lock_screen_player_permission_subtitle">画面がオフになったときに表示するには「他のアプリの上に重ねて表示」が必要です</string>
+    <string name="lock_screen_flashlight">ライト</string>
+    <string name="lock_screen_open_app">BitChordを開く</string>
+    <string name="lock_screen">ロック画面</string>
+    <string name="lock_screen_footer">プレイヤーは端末のロック画面を置き換えずにその上に表示されるため、PIN、パターン、指紋による保護はそのままです。上にスワイプするか戻るを押すとロック画面に移ります。</string>
+    <string name="lock_screen_when_paused">一時停止中も表示</string>
+    <string name="lock_screen_when_paused_subtitle">音楽の再生中だけでなく、曲を一時停止しているときにも表示します</string>
+    <string name="lock_screen_clock">時計</string>
+    <string name="lock_screen_clock_subtitle">日付の横のコンパクトな1行、またはアートワーク上の大きな時計</string>
+    <string name="lock_screen_clock_compact">コンパクト</string>
+    <string name="lock_screen_clock_large">大</string>
+    <string name="lock_screen_animated_artwork">アニメーションアートワーク</string>
+    <string name="lock_screen_animated_artwork_subtitle">ロック画面でCanvasや動くカバーを再生します。Spotify Canvasは全画面に表示されます</string>
+    <string name="lock_screen_tall_artwork">縦長アートワーク</string>
+    <string name="lock_screen_tall_artwork_subtitle">静止画のカバーを正方形ではなく縦長の3:4にトリミングします</string>
+    <string name="lock_screen_quick_actions">ライトとBitChordのボタン</string>
+    <string name="lock_screen_quick_actions_subtitle">プレイヤーの下にある2つの丸いボタン：ライトと、ロックを解除してアプリを開くボタン</string>
+    <string name="lock_screen_keep_awake">画面をオンのままにする</string>
+    <string name="lock_screen_keep_awake_subtitle">プレイヤーの表示中は画面がオフになりません。バッテリーの消費が増えます</string>
     <string name="synced_lyrics">同期歌詞</string>
     <string name="synced_lyrics_subtitle">歌われている歌詞をプレイヤー上でハイライト表示します</string>
     <string name="lyrics_sources">歌詞のソース</string>
@@ -327,6 +351,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">モバイルデータ</string>
     <string name="couldnt_load_tracks">これらのトラックを読み込めませんでした</string>
+    <string name="christmas_playlist">クリスマスヒット</string>
     <string name="wifi_only_download_refusal">ダウンロードはWi-Fiのみに制限されています。モバイルデータを使うには設定でオフにしてください。</string>
     <string name="pinned_playlist_limit">ピン留めできるプレイリストは%1$d件までです</string>
     <string name="downloaded_playlist">ダウンロード済みのプレイリスト</string>
@@ -664,6 +689,13 @@
     <string name="karaoke_setting">カラオケ</string>
     <string name="karaoke_setting_subtitle">歌詞画面のマイクで、ボーカル・ドラム・ベース・楽器の音量を調整できます</string>
     <string name="karaoke_setting_unsupported">この端末はカラオケを動かすには性能が足りません</string>
+    <string name="karaoke_setting_vocals_only">歌詞のマイクでボーカルの音量を上げ下げできます。ドラム、ベース、楽器にはより高速な端末が必要です</string>
+    <string name="karaoke_reason_low_ram">Android がこの端末を低メモリ端末と判定しています</string>
+    <string name="karaoke_reason_memory">メモリ：%1$s GB（%2$d GB 必要）</string>
+    <string name="karaoke_reason_cores">CPU コア：%1$d（%2$d 必要）</string>
+    <string name="karaoke_reason_32bit">32 ビットのみ（64 ビットが必要）</string>
+    <string name="karaoke_reason_too_slow">速度：%2$d スレッドで再生の %1$s 倍（%3$s 倍が必要）</string>
+    <string name="karaoke_reason_too_slow_untimed">再生に追いつけないほど遅い</string>
     <string name="karaoke_enable_title">カラオケをオンにしますか？</string>
     <string name="karaoke_enable_warning">カラオケがオンの間、Automix は停止します。カラオケは再生中の曲を端末上で分離するため、端末が熱くなることがあり、ミドルレンジやエントリー向けの端末では動作しない場合があります。</string>
     <string name="karaoke_enable">オンにする</string>
@@ -986,6 +1018,8 @@
     <string name="automix_performance">Automix パフォーマンス</string>
 
     <string name="automix_performance_subtitle">バックグラウンド分析で使用できる CPU 使用量を設定します</string>
+    <string name="automix_same_album">アルバム曲をミックス</string>
+    <string name="automix_same_album_subtitle">同じアルバムの連続した曲もギャップレス再生せずにミックスします</string>
 
     <string name="automix_performance_warning">高いパフォーマンスを設定すると分析が速くなりますが、バッテリーを多く消費し端末が温かくなる可能性があります。</string>
 
@@ -1710,4 +1744,6 @@
     <string name="connect_addon_already">%1$sはすでに追加されています</string>
     <string name="connect_addon_failed">%1$sを追加できませんでした</string>
     <string name="connect_footer">同じWi-FiまたはEthernetネットワーク、このスマートフォンのテザリング、USBテザリングで利用できます。ペア設定したPCは、再起動やIPアドレスの変更後も自動で再接続します。</string>
+    <string name="connect_download_pc">PC版BitChordをダウンロード</string>
+    <string name="connect_download_pc_subtitle">デスクトップアプリ（GitHubで無料）</string>
 </resources>

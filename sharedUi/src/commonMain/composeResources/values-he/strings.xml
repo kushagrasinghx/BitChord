@@ -223,4 +223,19 @@
     <string name="mixes_yours">המיקסים שלך</string>
     <string name="mixes_none">עדיין אין מיקסים. המשיכו להאזין ו-YouTube Music ייצור עבורכם מיקסים.</string>
     <string name="home_chip_empty">אין כאן כלום כרגע.</string>
+    <string name="library_search_in">חיפוש ב%1$s</string>
+    <string name="library_search_no_matches">אין תוצאות עבור \"%1$s\"</string>
+    <string name="library_search_no_matches_hint">כדאי לנסות שוב עם איות אחר או מילת מפתח אחרת.</string>
+    <string name="library_view_list">תצוגת רשימה</string>
+    <string name="library_view_grid">תצוגת רשת</string>
+    <string name="library_sort_recents">אחרונים</string>
+    <string name="library_sort_alphabetical">לפי א״ב</string>
+    <string name="library_sort_alphabetical_desc">לפי א״ב (ת–א)</string>
+    <string name="library_kind_playlist">פלייליסט</string>
+    <string name="library_kind_album">אלבום</string>
+    <plurals name="library_item_count">
+        <item quantity="one">פריט אחד</item>
+        <item quantity="two">%1$d פריטים</item>
+        <item quantity="other">%1$d פריטים</item>
+    </plurals>
 </resources>

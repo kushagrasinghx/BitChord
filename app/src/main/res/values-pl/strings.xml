@@ -207,6 +207,8 @@
     <string name="skip_silence">Pomiń ciszę</string>
     <string name="skip_silence_subtitle">Przycinanie przerw dłuższych niż sekunda</string>
     <string name="skip_silence_float_subtitle">Niedostępne przy 32-bitowym wyjściu float</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Equalizer</string>
     <string name="equalizer_subtitle">Panel systemowy Twojego urządzenia</string>
     <string name="show_nerd_stats">Pokaż statystyki dla nerdów</string>
@@ -220,6 +222,28 @@
     <string name="disable_blend_effects_subtitle">Pokazuje ikony, tekst i ciemne menu odtwarzacza w czystej bieli zamiast barwić je kolorem okładki</string>
     <string name="full_screen_cover_art">Pełnoekranowa okładka</string>
     <string name="animated_cover_art">Animowana okładka</string>
+    <string name="lock_screen_player">Odtwarzacz na ekranie blokady</string>
+    <string name="lock_screen_player_subtitle">Pokazuje utwór na pełnym ekranie nad ekranem blokady podczas odtwarzania muzyki. Przesuń w górę, aby odblokować</string>
+    <string name="lock_screen_player_permission">Zezwól na dostęp</string>
+    <string name="lock_screen_player_permission_subtitle">Wymaga uprawnienia „Wyświetlanie nad innymi aplikacjami”, aby pojawiać się po wyłączeniu ekranu</string>
+    <string name="lock_screen_flashlight">Latarka</string>
+    <string name="lock_screen_open_app">Otwórz BitChord</string>
+    <string name="lock_screen">Ekran blokady</string>
+    <string name="lock_screen_footer">Odtwarzacz wyświetla się nad ekranem blokady telefonu, zamiast go zastępować, więc PIN, wzór i odcisk palca nadal chronią telefon. Przesuń w górę lub naciśnij Wstecz, aby do niego przejść.</string>
+    <string name="lock_screen_when_paused">Pokazuj podczas pauzy</string>
+    <string name="lock_screen_when_paused_subtitle">Pojawia się również, gdy utwór jest wstrzymany, a nie tylko podczas odtwarzania muzyki</string>
+    <string name="lock_screen_clock">Zegar</string>
+    <string name="lock_screen_clock_subtitle">Kompaktowy wiersz obok daty lub duży zegar nad okładką</string>
+    <string name="lock_screen_clock_compact">Kompaktowy</string>
+    <string name="lock_screen_clock_large">Duży</string>
+    <string name="lock_screen_animated_artwork">Animowana okładka</string>
+    <string name="lock_screen_animated_artwork_subtitle">Odtwarza Canvas i ruchome okładki na ekranie blokady. Spotify Canvas wypełnia ekran</string>
+    <string name="lock_screen_tall_artwork">Wysoka okładka</string>
+    <string name="lock_screen_tall_artwork_subtitle">Przycina statyczne okładki do wysokiego formatu 3:4 zamiast kwadratu</string>
+    <string name="lock_screen_quick_actions">Przyciski latarki i BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">Dwa okrągłe przyciski pod odtwarzaczem: latarka oraz przycisk, który odblokowuje telefon i otwiera aplikację</string>
+    <string name="lock_screen_keep_awake">Nie wygaszaj ekranu</string>
+    <string name="lock_screen_keep_awake_subtitle">Zapobiega wygaszaniu ekranu, gdy wyświetla się odtwarzacz. Zużywa więcej baterii</string>
     <string name="synced_lyrics">Zsynchronizowany tekst</string>
     <string name="synced_lyrics_subtitle">Podświetla słowa na odtwarzaczu w miarę ich śpiewania</string>
     <string name="lyrics_sources">Źródła tekstów</string>
@@ -330,6 +354,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Dane komórkowe</string>
     <string name="couldnt_load_tracks">Nie można załadować tych utworów</string>
+    <string name="christmas_playlist">Świąteczne hity</string>
     <string name="wifi_only_download_refusal">Pobieranie jest ograniczone do Wi-Fi. Wyłącz to w Ustawieniach, aby korzystać z danych komórkowych.</string>
     <string name="pinned_playlist_limit">Tylko %1$d playlist może być przypiętych</string>
     <string name="downloaded_playlist">Pobrana playlista</string>
@@ -634,6 +659,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Mikrofon w tekście podgłaśnia lub ścisza wokal, perkusję, bas i instrumenty</string>
     <string name="karaoke_setting_unsupported">Ten telefon jest za wolny na karaoke</string>
+    <string name="karaoke_setting_vocals_only">Mikrofon w tekście podgłaśnia lub ścisza wokal. Perkusja, bas i instrumenty wymagają szybszego telefonu</string>
+    <string name="karaoke_reason_low_ram">Android oznacza ten telefon jako mający mało pamięci</string>
+    <string name="karaoke_reason_memory">Pamięć: %1$s GB (potrzeba %2$d GB)</string>
+    <string name="karaoke_reason_cores">Rdzenie CPU: %1$d (potrzeba %2$d)</string>
+    <string name="karaoke_reason_32bit">Tylko 32-bit (potrzeba 64-bit)</string>
+    <string name="karaoke_reason_too_slow">Szybkość: %1$s× odtwarzania na %2$d wątkach (potrzeba %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Za wolny, by nadążyć za odtwarzaniem</string>
     <string name="karaoke_enable_title">Włączyć karaoke?</string>
     <string name="karaoke_enable_warning">Automix zatrzymuje się, gdy karaoke jest włączone. Karaoke rozdziela każdy utwór na telefonie podczas odtwarzania, więc telefon może się nagrzewać, a na telefonach ze średniej lub niższej półki może nie działać.</string>
     <string name="karaoke_enable">Włącz</string>
@@ -899,6 +931,8 @@
     <string name="automix_performance">Wydajność Automix</string>
 
     <string name="automix_performance_subtitle">Określa, ile procesora może używać analiza w tle</string>
+    <string name="automix_same_album">Miksuj utwory z albumu</string>
+    <string name="automix_same_album_subtitle">Miksuj też kolejne utwory z tego samego albumu zamiast odtwarzać je bez przerw</string>
 
     <string name="automix_performance_warning">Wyższa wydajność szybciej analizuje utwory, ale zużywa więcej baterii.</string>
 
@@ -1790,4 +1824,6 @@
     <string name="connect_addon_already">%1$s już tu jest</string>
     <string name="connect_addon_failed">Nie udało się dodać %1$s</string>
     <string name="connect_footer">Działa w tej samej sieci Wi-Fi lub Ethernet, przez hotspot tego telefonu i przez udostępnianie internetu przez USB. Sparowany komputer łączy się ponownie sam, nawet po restarcie lub zmianie adresu IP.</string>
+    <string name="connect_download_pc">Pobierz BitChord na komputer</string>
+    <string name="connect_download_pc_subtitle">Aplikacja na komputer, za darmo na GitHubie</string>
 </resources>

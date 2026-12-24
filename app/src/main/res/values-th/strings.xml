@@ -215,6 +215,8 @@
     <string name="automix_overview">ภาพรวม Automix</string>
     <string name="automix_performance">ประสิทธิภาพ Automix</string>
     <string name="automix_performance_subtitle">กำหนดปริมาณ CPU ที่ใช้วิเคราะห์ในพื้นหลัง</string>
+    <string name="automix_same_album">มิกซ์เพลงในอัลบั้ม</string>
+    <string name="automix_same_album_subtitle">มิกซ์เพลงที่ต่อกันจากอัลบั้มเดียวกันด้วย แทนการเล่นแบบไม่มีช่องว่าง</string>
     <string name="automix_performance_warning">ประสิทธิภาพที่สูงขึ้นจะวิเคราะห์แทร็กได้เร็วขึ้น แต่อาจใช้แบตเตอรี่มากขึ้นและทำให้เครื่องร้อนขึ้น</string>
     <string name="automix_mode_efficient">ประหยัด</string>
     <string name="automix_mode_efficient_subtitle">1 เธรด · ใช้ความร้อนและแบตเตอรี่น้อยที่สุด · การวิเคราะห์อาจใช้เวลานานขึ้น</string>
@@ -225,6 +227,8 @@
     <string name="skip_silence">ข้ามช่วงเงียบ</string>
     <string name="skip_silence_subtitle">ตัดช่วงเงียบที่นานกว่าหนึ่งวินาที</string>
     <string name="skip_silence_float_subtitle">ใช้ไม่ได้กับเอาต์พุตแบบ float 32 บิต</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">อีควอไลเซอร์</string>
     <string name="equalizer_subtitle">แผงควบคุมของระบบในอุปกรณ์ของคุณ</string>
     <string name="show_nerd_stats">แสดงสถิติเชิงลึก</string>
@@ -241,6 +245,28 @@
     <string name="liquid_glass_unavailable">ต้องใช้ Android 12 ขึ้นไป</string>
     <string name="full_screen_cover_art">ปกอัลบั้มเต็มจอ</string>
     <string name="animated_cover_art">ปกอัลบั้มเคลื่อนไหว</string>
+    <string name="lock_screen_player">เครื่องเล่นบนหน้าจอล็อก</string>
+    <string name="lock_screen_player_subtitle">แสดงเพลงแบบเต็มหน้าจอเหนือหน้าจอล็อกขณะเล่นเพลง ปัดขึ้นเพื่อปลดล็อก</string>
+    <string name="lock_screen_player_permission">อนุญาตการเข้าถึง</string>
+    <string name="lock_screen_player_permission_subtitle">ต้องใช้สิทธิ์ \"แสดงทับแอปอื่น\" เพื่อให้ปรากฏเมื่อหน้าจอดับ</string>
+    <string name="lock_screen_flashlight">ไฟฉาย</string>
+    <string name="lock_screen_open_app">เปิด BitChord</string>
+    <string name="lock_screen">หน้าจอล็อก</string>
+    <string name="lock_screen_footer">เครื่องเล่นจะแสดงอยู่เหนือหน้าจอล็อกของโทรศัพท์ ไม่ได้มาแทนที่ ดังนั้น PIN รูปแบบ และลายนิ้วมือยังคงปกป้องโทรศัพท์ของคุณ ปัดขึ้นหรือกดย้อนกลับเพื่อไปยังหน้าจอล็อก</string>
+    <string name="lock_screen_when_paused">แสดงขณะหยุดชั่วคราว</string>
+    <string name="lock_screen_when_paused_subtitle">ปรากฏเมื่อหยุดเพลงชั่วคราวด้วย ไม่ใช่เฉพาะตอนเล่นเพลง</string>
+    <string name="lock_screen_clock">นาฬิกา</string>
+    <string name="lock_screen_clock_subtitle">บรรทัดขนาดกะทัดรัดข้างวันที่ หรือนาฬิกาขนาดใหญ่เหนือภาพปก</string>
+    <string name="lock_screen_clock_compact">กะทัดรัด</string>
+    <string name="lock_screen_clock_large">ใหญ่</string>
+    <string name="lock_screen_animated_artwork">ภาพปกเคลื่อนไหว</string>
+    <string name="lock_screen_animated_artwork_subtitle">เล่น Canvas และปกเคลื่อนไหวบนหน้าจอล็อก Spotify Canvas จะแสดงเต็มหน้าจอ</string>
+    <string name="lock_screen_tall_artwork">ภาพปกแนวตั้ง</string>
+    <string name="lock_screen_tall_artwork_subtitle">ครอบตัดปกภาพนิ่งเป็นกรอบแนวตั้ง 3:4 แทนสี่เหลี่ยมจัตุรัส</string>
+    <string name="lock_screen_quick_actions">ปุ่มไฟฉายและ BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">ปุ่มกลมสองปุ่มใต้เครื่องเล่น: ไฟฉาย และปุ่มที่ปลดล็อกเข้าแอป</string>
+    <string name="lock_screen_keep_awake">เปิดหน้าจอค้างไว้</string>
+    <string name="lock_screen_keep_awake_subtitle">ไม่ให้หน้าจอดับขณะที่แสดงเครื่องเล่น ใช้แบตเตอรี่มากขึ้น</string>
     <string name="synced_lyrics">เนื้อเพลงซิงค์</string>
     <string name="synced_lyrics_subtitle">ไฮไลต์คำร้องบนหน้าเครื่องเล่นตามจังหวะที่ร้อง</string>
     <string name="lyrics_sources">แหล่งเนื้อเพลง</string>
@@ -351,6 +377,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">เน็ตมือถือ</string>
     <string name="couldnt_load_tracks">โหลดแทร็กเหล่านี้ไม่ได้</string>
+    <string name="christmas_playlist">เพลงฮิตคริสต์มาส</string>
     <string name="wifi_only_download_refusal">การดาวน์โหลดจำกัดไว้เฉพาะ Wi-Fi ปิดการตั้งค่านี้เพื่อใช้เน็ตมือถือ</string>
     <string name="pinned_playlist_limit">ปักหมุดได้สูงสุด %1$d เพลย์ลิสต์</string>
     <string name="downloaded_playlist">เพลย์ลิสต์ที่ดาวน์โหลดไว้</string>
@@ -693,6 +720,13 @@
     <string name="karaoke_setting">คาราโอเกะ</string>
     <string name="karaoke_setting_subtitle">ไมค์ในหน้าเนื้อเพลงใช้เพิ่มหรือลดเสียงร้อง กลอง เบส และเครื่องดนตรี</string>
     <string name="karaoke_setting_unsupported">โทรศัพท์เครื่องนี้เร็วไม่พอสำหรับคาราโอเกะ</string>
+    <string name="karaoke_setting_vocals_only">ไมค์ในเนื้อเพลงช่วยเพิ่มหรือลดเสียงร้อง กลอง เบส และเครื่องดนตรีต้องใช้โทรศัพท์ที่เร็วกว่านี้</string>
+    <string name="karaoke_reason_low_ram">Android ระบุว่าโทรศัพท์เครื่องนี้มีหน่วยความจำต่ำ</string>
+    <string name="karaoke_reason_memory">หน่วยความจำ: %1$s GB (ต้องการ %2$d GB)</string>
+    <string name="karaoke_reason_cores">คอร์ CPU: %1$d (ต้องการ %2$d)</string>
+    <string name="karaoke_reason_32bit">32 บิตเท่านั้น (ต้องการ 64 บิต)</string>
+    <string name="karaoke_reason_too_slow">ความเร็ว: %1$s เท่าของการเล่นด้วย %2$d เธรด (ต้องการ %3$s เท่า)</string>
+    <string name="karaoke_reason_too_slow_untimed">ช้าเกินกว่าจะตามการเล่นทัน</string>
     <string name="karaoke_enable_title">เปิดคาราโอเกะไหม</string>
     <string name="karaoke_enable_warning">Automix จะหยุดทำงานขณะเปิดคาราโอเกะ คาราโอเกะจะแยกเสียงแต่ละเพลงบนโทรศัพท์ของคุณขณะเล่น โทรศัพท์จึงอาจร้อน และอาจใช้งานไม่ได้บนโทรศัพท์ระดับกลางหรือระดับเริ่มต้น</string>
     <string name="karaoke_enable">เปิด</string>
@@ -1715,4 +1749,6 @@
     <string name="connect_addon_already">มี %1$s อยู่แล้ว</string>
     <string name="connect_addon_failed">เพิ่ม %1$s ไม่ได้</string>
     <string name="connect_footer">ใช้งานได้บนเครือข่าย Wi-Fi หรือ Ethernet เดียวกัน บนฮอตสปอตของโทรศัพท์เครื่องนี้ และผ่านการแชร์อินเทอร์เน็ตทาง USB PC ที่จับคู่แล้วจะเชื่อมต่อใหม่เอง แม้หลังรีสตาร์ตหรือเปลี่ยนที่อยู่ IP</string>
+    <string name="connect_download_pc">ดาวน์โหลด BitChord สำหรับ PC</string>
+    <string name="connect_download_pc_subtitle">แอปเดสก์ท็อป ฟรีบน GitHub</string>
 </resources>

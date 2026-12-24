@@ -219,6 +219,8 @@
     <string name="skip_silence">Пропускать тишину</string>
     <string name="skip_silence_subtitle">Обрезает паузы длиннее секунды</string>
     <string name="skip_silence_float_subtitle">Недоступно при 32-битном выводе с плавающей точкой</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Эквалайзер</string>
     <string name="equalizer_subtitle">Системная панель вашего устройства</string>
     <string name="show_nerd_stats">Показывать техническую статистику</string>
@@ -232,6 +234,28 @@
     <string name="disable_blend_effects_subtitle">Показывает значки, текст и тёмные меню плеера чисто белыми, не окрашивая их в цвета обложки</string>
     <string name="full_screen_cover_art">Обложка на весь экран</string>
     <string name="animated_cover_art">Анимированная обложка</string>
+    <string name="lock_screen_player">Плеер на экране блокировки</string>
+    <string name="lock_screen_player_subtitle">Показывает трек на весь экран поверх экрана блокировки во время воспроизведения. Проведите вверх, чтобы разблокировать</string>
+    <string name="lock_screen_player_permission">Разрешить доступ</string>
+    <string name="lock_screen_player_permission_subtitle">Нужно разрешение «Поверх других приложений», чтобы плеер появлялся, когда экран гаснет</string>
+    <string name="lock_screen_flashlight">Фонарик</string>
+    <string name="lock_screen_open_app">Открыть BitChord</string>
+    <string name="lock_screen">Экран блокировки</string>
+    <string name="lock_screen_footer">Плеер показывается поверх экрана блокировки телефона, а не заменяет его, поэтому PIN-код, графический ключ и отпечаток пальца по-прежнему защищают телефон. Проведите вверх или нажмите «Назад», чтобы перейти к нему.</string>
+    <string name="lock_screen_when_paused">Показывать на паузе</string>
+    <string name="lock_screen_when_paused_subtitle">Появляется и тогда, когда трек на паузе, а не только во время воспроизведения</string>
+    <string name="lock_screen_clock">Часы</string>
+    <string name="lock_screen_clock_subtitle">Компактная строка рядом с датой или большие часы над обложкой</string>
+    <string name="lock_screen_clock_compact">Компактные</string>
+    <string name="lock_screen_clock_large">Большие</string>
+    <string name="lock_screen_animated_artwork">Анимированная обложка</string>
+    <string name="lock_screen_animated_artwork_subtitle">Воспроизводит Canvas и анимированные обложки на экране блокировки. Spotify Canvas занимает весь экран</string>
+    <string name="lock_screen_tall_artwork">Высокая обложка</string>
+    <string name="lock_screen_tall_artwork_subtitle">Обрезает статичные обложки до высокого кадра 3:4 вместо квадрата</string>
+    <string name="lock_screen_quick_actions">Кнопки фонарика и BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">Две круглые кнопки под плеером: фонарик и кнопка, которая разблокирует телефон и открывает приложение</string>
+    <string name="lock_screen_keep_awake">Не выключать экран</string>
+    <string name="lock_screen_keep_awake_subtitle">Экран не гаснет, пока показан плеер. Расходует больше заряда</string>
     <string name="synced_lyrics">Синхронизированный текст</string>
     <string name="synced_lyrics_subtitle">Подсвечивает слова в плеере по мере исполнения</string>
     <string name="lyrics_sources">Источники текстов</string>
@@ -342,6 +366,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Мобильные данные</string>
     <string name="couldnt_load_tracks">Не удалось загрузить эти треки</string>
+    <string name="christmas_playlist">Рождественские хиты</string>
     <string name="wifi_only_download_refusal">Загрузки ограничены сетью Wi-Fi. Отключите это в настройках, чтобы использовать мобильные данные.</string>
     <string name="pinned_playlist_limit">Можно закрепить не более %1$d плейлистов</string>
     <string name="downloaded_playlist">Загруженный плейлист</string>
@@ -708,6 +733,13 @@
     <string name="karaoke_setting">Караоке</string>
     <string name="karaoke_setting_subtitle">Микрофон в тексте песни делает вокал, ударные, бас и инструменты громче или тише</string>
     <string name="karaoke_setting_unsupported">Этот телефон недостаточно быстрый для караоке</string>
+    <string name="karaoke_setting_vocals_only">Микрофон в тексте песни делает вокал громче или тише. Для ударных, баса и инструментов нужен более быстрый телефон</string>
+    <string name="karaoke_reason_low_ram">Android считает этот телефон устройством с малым объёмом памяти</string>
+    <string name="karaoke_reason_memory">Память: %1$s ГБ (нужно %2$d ГБ)</string>
+    <string name="karaoke_reason_cores">Ядра CPU: %1$d (нужно %2$d)</string>
+    <string name="karaoke_reason_32bit">Только 32 бита (нужно 64 бита)</string>
+    <string name="karaoke_reason_too_slow">Скорость: %1$s× от воспроизведения на %2$d потоках (нужно %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Слишком медленно, чтобы успевать за воспроизведением</string>
     <string name="karaoke_enable_title">Включить караоке?</string>
     <string name="karaoke_enable_warning">Пока караоке включено, Automix не работает. Караоке разделяет каждую песню прямо на телефоне во время воспроизведения, поэтому телефон может нагреваться, а на телефонах среднего и бюджетного класса караоке может не работать.</string>
     <string name="karaoke_enable">Включить</string>
@@ -889,6 +921,8 @@
     <string name="automix_performance">Производительность Automix</string>
 
     <string name="automix_performance_subtitle">Определяет нагрузку на процессор при фоновом анализе</string>
+    <string name="automix_same_album">Сводить треки альбома</string>
+    <string name="automix_same_album_subtitle">Сводить и идущие подряд песни одного альбома, а не воспроизводить их без пауз</string>
 
     <string name="automix_performance_warning">Высокая производительность быстрее анализирует треки, но сильнее садит батарею.</string>
 
@@ -1782,4 +1816,6 @@
     <string name="connect_addon_already">%1$s уже есть</string>
     <string name="connect_addon_failed">Не удалось добавить %1$s</string>
     <string name="connect_footer">Работает в одной сети Wi-Fi или Ethernet, через точку доступа этого телефона и через USB-модем. Сопряжённый ПК переподключается сам, даже после перезагрузки или смены IP-адреса.</string>
+    <string name="connect_download_pc">Скачать BitChord для ПК</string>
+    <string name="connect_download_pc_subtitle">Приложение для компьютера, бесплатно на GitHub</string>
 </resources>

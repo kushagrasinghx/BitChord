@@ -15,6 +15,7 @@ import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.playback.ChristmasProgress
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
 import com.music.bitchord.data.model.ArtistRef
@@ -2889,6 +2890,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** The most of a playlist the Santa cap reads to find where it got to and queue round to the start. */
+        private const val CHRISTMAS_MAX_TRACKS = 2_000
+
         /** Today's Top Picks row, kept so the next launch paints it before any request. */
         private const val TOP_PICKS_FILE = "top_picks_v4.json"
 
@@ -3632,6 +3636,119 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             onResult(result.map { it.withArtwork(artworkFallback) })
         }
     }
+
+    /** What the Santa cap plays: a Christmas playlist's tracks, in queue order, and where to start. */
+    data class ChristmasPlaylist(
+        val browseId: String,
+        /** The tracks as far as they have been loaded, in the order they are to be queued. */
+        val songs: List<Song>,
+        /** The rest of the playlist, for the queue to page in as it plays; null once all of it is in [songs]. */
+        val continuation: String?,
+        /** Shuffled from a random track, or in order. */
+        val shuffle: Boolean,
+        /** The track to start at. */
+        val start: Int,
+    )
+
+    /**
+     * The playlist as loaded, in its own order, kept so a second tap of the
+     * Santa cap needs no first page. Never the rotated queue handed out.
+     */
+    private var christmasPlaylist: ChristmasPlaylist? = null
+    private var christmasLoad: Job? = null
+
+    /**
+     * The Christmas playlist for Home's Santa cap, ready to queue.
+     *
+     * The first of [ChristmasProgress.PLAYLISTS] that loads wins. A shuffled
+     * one starts anywhere. An in-order one starts at the track after the last
+     * of its tracks played (see [ChristmasProgress]), and at its first when
+     * none has been, or the last one played was its last, or it has since left
+     * the playlist. Starting part-way, the tracks before that point are queued
+     * after the playlist's last, so they are still there to come back round to;
+     * for that the whole playlist is read first. From the top, only the first
+     * page is waited for and the queue pages in the rest. A tap while a load is
+     * in flight is dropped rather than starting another.
+     */
+    fun christmasPlaylist(onResult: (Result<ChristmasPlaylist>) -> Unit) {
+        if (christmasLoad?.isActive == true) return
+        christmasLoad = viewModelScope.launch {
+            val result = runCatching {
+                val loaded = christmasPlaylist ?: loadChristmasPlaylist()
+                christmasPlaylist = loaded
+                if (loaded.shuffle) {
+                    loaded.copy(start = loaded.songs.indices.random())
+                } else {
+                    resumeChristmasPlaylist(loaded)
+                }
+            }
+            onResult(result)
+        }
+    }
+
+    private suspend fun loadChristmasPlaylist(): ChristmasPlaylist {
+        var failure: Throwable = IllegalStateException(text(R.string.no_tracks_here))
+        for (candidate in ChristmasProgress.PLAYLISTS) {
+            YtMusicRepository.browseSongs(candidate.browseId).fold(
+                onSuccess = { page ->
+                    val songs = page.songs.playableChristmas()
+                    if (songs.isNotEmpty()) {
+                        return ChristmasPlaylist(candidate.browseId, songs, page.continuation, candidate.shuffle, 0)
+                    }
+                },
+                onFailure = { failure = it },
+            )
+        }
+        throw failure
+    }
+
+    /**
+     * [playlist] from the track after the last one played: that track and on
+     * first, then the ones before it. Reads the rest of the playlist when it
+     * has to, and keeps what it read for the next tap.
+     */
+    private suspend fun resumeChristmasPlaylist(playlist: ChristmasPlaylist): ChristmasPlaylist {
+        val last = ChristmasProgress.lastPlayed(getApplication(), playlist.browseId)
+            ?: return playlist.copy(start = 0)
+        // Read on until the last one played is loaded, and the one after it
+        // too, or the playlist runs out.
+        var full = playlist
+        while (full.continuation != null && full.songs.none { it.videoId == last } ||
+            full.continuation != null && full.songs.last().videoId == last
+        ) {
+            full = readOn(full) ?: break
+        }
+        christmasPlaylist = full
+        val at = full.songs.indexOfFirst { it.videoId == last }
+        // Past the end, or no longer in the playlist: from the top, in order.
+        if (at < 0 || at + 1 >= full.songs.size) return full.copy(start = 0)
+        // Part-way in, the tracks before the start go after the last, so the
+        // whole playlist has to be in hand first.
+        while (full.continuation != null) {
+            full = readOn(full) ?: break
+        }
+        christmasPlaylist = full
+        val start = at + 1
+        return full.copy(
+            songs = full.songs.drop(start) + full.songs.take(start),
+            // All of it is queued here; nothing is left to page in after.
+            continuation = null,
+            start = 0,
+        )
+    }
+
+    /** [playlist] with its next page added, or null when that page will not load or the cap is reached. */
+    private suspend fun readOn(playlist: ChristmasPlaylist): ChristmasPlaylist? {
+        val token = playlist.continuation ?: return null
+        if (playlist.songs.size >= CHRISTMAS_MAX_TRACKS) return null
+        val page = YtMusicRepository.moreSongs(token).getOrNull() ?: return null
+        return playlist.copy(
+            songs = (playlist.songs + page.songs.playableChristmas()).distinctBy { it.videoId },
+            continuation = page.continuation,
+        )
+    }
+
+    private fun List<Song>.playableChristmas(): List<Song> = filter { it.videoId.isNotBlank() }
 
     /** Pops one page; returns false when there was nothing to pop. */
     fun closeDetail(): Boolean {

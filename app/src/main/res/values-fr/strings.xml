@@ -210,6 +210,8 @@
     <string name="skip_silence">Ignorer les silences</string>
     <string name="skip_silence_subtitle">Coupe les silences de plus d\'une seconde</string>
     <string name="skip_silence_float_subtitle">Indisponible avec la sortie flottante 32 bits</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Égaliseur</string>
     <string name="equalizer_subtitle">Le panneau système de votre appareil</string>
     <string name="show_nerd_stats">Afficher les statistiques techniques</string>
@@ -223,6 +225,28 @@
     <string name="disable_blend_effects_subtitle">Affiche les icônes, le texte et les menus sombres du lecteur en blanc pur, sans les teinter avec la pochette</string>
     <string name="full_screen_cover_art">Pochette plein écran</string>
     <string name="animated_cover_art">Pochette animée</string>
+    <string name="lock_screen_player">Lecteur sur l\'écran de verrouillage</string>
+    <string name="lock_screen_player_subtitle">Affiche le morceau en plein écran par-dessus l\'écran de verrouillage pendant la lecture. Balayez vers le haut pour déverrouiller</string>
+    <string name="lock_screen_player_permission">Autoriser l\'accès</string>
+    <string name="lock_screen_player_permission_subtitle">Nécessite « Afficher par-dessus les autres applications » pour apparaître quand l\'écran s\'éteint</string>
+    <string name="lock_screen_flashlight">Lampe torche</string>
+    <string name="lock_screen_open_app">Ouvrir BitChord</string>
+    <string name="lock_screen">Écran de verrouillage</string>
+    <string name="lock_screen_footer">Le lecteur s\'affiche par-dessus l\'écran de verrouillage du téléphone au lieu de le remplacer : votre code, votre schéma et votre empreinte protègent donc toujours le téléphone. Balayez vers le haut ou appuyez sur Retour pour y accéder.</string>
+    <string name="lock_screen_when_paused">Afficher en pause</string>
+    <string name="lock_screen_when_paused_subtitle">Apparaît aussi quand un morceau est en pause, pas seulement pendant la lecture</string>
+    <string name="lock_screen_clock">Horloge</string>
+    <string name="lock_screen_clock_subtitle">Une ligne compacte à côté de la date, ou la grande horloge au-dessus de la pochette</string>
+    <string name="lock_screen_clock_compact">Compacte</string>
+    <string name="lock_screen_clock_large">Grande</string>
+    <string name="lock_screen_animated_artwork">Pochette animée</string>
+    <string name="lock_screen_animated_artwork_subtitle">Lit les Canvas et les pochettes animées sur l\'écran de verrouillage. Spotify Canvas remplit l\'écran</string>
+    <string name="lock_screen_tall_artwork">Pochette haute</string>
+    <string name="lock_screen_tall_artwork_subtitle">Recadre les pochettes fixes au format haut 3:4 au lieu d\'un carré</string>
+    <string name="lock_screen_quick_actions">Boutons lampe torche et BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">Les deux boutons ronds sous le lecteur : la lampe torche, et un bouton qui déverrouille et ouvre l\'appli</string>
+    <string name="lock_screen_keep_awake">Garder l\'écran allumé</string>
+    <string name="lock_screen_keep_awake_subtitle">Empêche l\'écran de se mettre en veille tant que le lecteur est affiché. Consomme plus de batterie</string>
     <string name="synced_lyrics">Paroles synchronisées</string>
     <string name="synced_lyrics_subtitle">Met en surbrillance les mots au fil de la chanson</string>
     <string name="lyrics_sources">Sources des paroles</string>
@@ -333,6 +357,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Données mobiles</string>
     <string name="couldnt_load_tracks">Impossible de charger ces titres</string>
+    <string name="christmas_playlist">Tubes de Noël</string>
     <string name="wifi_only_download_refusal">Les téléchargements sont limités au Wi-Fi. Désactivez cette option dans les paramètres pour utiliser les données mobiles.</string>
     <string name="pinned_playlist_limit">Seulement %1$d playlists peuvent être épinglées</string>
     <string name="downloaded_playlist">Playlist téléchargée</string>
@@ -684,6 +709,13 @@
     <string name="karaoke_setting">Karaoké</string>
     <string name="karaoke_setting_subtitle">Un micro dans les paroles monte ou baisse la voix, la batterie, la basse et les instruments</string>
     <string name="karaoke_setting_unsupported">Ce téléphone n\'est pas assez rapide pour le karaoké</string>
+    <string name="karaoke_setting_vocals_only">Un micro dans les paroles monte ou baisse la voix. La batterie, la basse et les instruments demandent un téléphone plus rapide</string>
+    <string name="karaoke_reason_low_ram">Android considère ce téléphone comme à faible mémoire</string>
+    <string name="karaoke_reason_memory">Mémoire : %1$s Go (il faut %2$d Go)</string>
+    <string name="karaoke_reason_cores">Cœurs CPU : %1$d (il en faut %2$d)</string>
+    <string name="karaoke_reason_32bit">32 bits uniquement (il faut 64 bits)</string>
+    <string name="karaoke_reason_too_slow">Vitesse : %1$s× la lecture sur %2$d threads (il faut %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Trop lent pour suivre la lecture</string>
     <string name="karaoke_enable_title">Activer le karaoké ?</string>
     <string name="karaoke_enable_warning">Automix s\'arrête tant que le karaoké est activé. Le karaoké sépare chaque morceau sur votre téléphone pendant la lecture : il peut chauffer, et le karaoké peut ne pas fonctionner sur les téléphones milieu ou entrée de gamme.</string>
     <string name="karaoke_enable">Activer</string>
@@ -862,6 +894,8 @@
     <string name="automix_performance">Performance d\'Automix</string>
 
     <string name="automix_performance_subtitle">Définit la quantité de CPU allouée à l\'analyse en arrière-plan</string>
+    <string name="automix_same_album">Mixer les titres d\'un album</string>
+    <string name="automix_same_album_subtitle">Mixer aussi les titres consécutifs d\'un même album au lieu de les enchaîner sans blanc</string>
 
     <string name="automix_performance_warning">Une performance plus élevée analyse plus vite mais utilise plus de batterie.</string>
 
@@ -1744,4 +1778,6 @@
     <string name="connect_addon_already">%1$s est déjà présente</string>
     <string name="connect_addon_failed">Impossible d’ajouter %1$s</string>
     <string name="connect_footer">Fonctionne sur le même réseau Wi-Fi ou Ethernet, sur le point d’accès de ce téléphone et en partage de connexion USB. Un PC associé se reconnecte tout seul, même après un redémarrage ou un changement d’adresse IP.</string>
+    <string name="connect_download_pc">Télécharger BitChord pour PC</string>
+    <string name="connect_download_pc_subtitle">L’app de bureau, gratuite sur GitHub</string>
 </resources>

@@ -260,6 +260,8 @@
     <string name="automix">Automix [BETA]</string>
     <string name="automix_performance">Automix-prestanda</string>
     <string name="automix_performance_subtitle">Ställer in hur mycket CPU bakgrundsanalys får använda</string>
+    <string name="automix_same_album">Mixa albumspår</string>
+    <string name="automix_same_album_subtitle">Mixa även låtar i följd från samma album i stället för att spela dem utan uppehåll</string>
     <string name="automix_performance_warning">Högre prestanda analyserar spår snabbare, men kan använda mer batteri och göra telefonen varmare.</string>
     <string name="automix_mode_efficient">Effektiv</string>
     <string name="automix_mode_efficient_subtitle">1 tråd · lägst värme och batteriförbrukning · analysen kan ta längre tid</string>
@@ -270,6 +272,8 @@
     <string name="skip_silence">Hoppa över tystnad</string>
     <string name="skip_silence_subtitle">Klipper bort luckor längre än en sekund</string>
     <string name="skip_silence_float_subtitle">Ej tillgängligt med 32-bitars flyttalsutgång</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="smart_version_alignment">Smart ljudjustering</string>
     <string name="smart_version_alignment_subtitle">Analyserar ljudvågformer för att matcha exakt motsvarande uppspelningsögonblick</string>
     <string name="equalizer">Equalizer</string>
@@ -360,6 +364,28 @@
     <string name="liquid_glass_unavailable">Kräver Android 12 eller nyare</string>
     <string name="full_screen_cover_art">Helskärms-omslag</string>
     <string name="animated_cover_art">Animerat omslag</string>
+    <string name="lock_screen_player">Spelare på låsskärmen</string>
+    <string name="lock_screen_player_subtitle">Visar låten i helskärm över låsskärmen medan musik spelas. Svep uppåt för att låsa upp</string>
+    <string name="lock_screen_player_permission">Tillåt åtkomst</string>
+    <string name="lock_screen_player_permission_subtitle">Behöver \"Visa ovanpå andra appar\" för att visas när skärmen stängs av</string>
+    <string name="lock_screen_flashlight">Ficklampa</string>
+    <string name="lock_screen_open_app">Öppna BitChord</string>
+    <string name="lock_screen">Låsskärm</string>
+    <string name="lock_screen_footer">Spelaren ligger ovanpå telefonens egen låsskärm i stället för att ersätta den, så din pinkod, ditt mönster och ditt fingeravtryck skyddar fortfarande telefonen. Svep uppåt eller tryck på Tillbaka för att nå den.</string>
+    <string name="lock_screen_when_paused">Visa när pausad</string>
+    <string name="lock_screen_when_paused_subtitle">Visas även när en låt är pausad, inte bara medan musik spelas</string>
+    <string name="lock_screen_clock">Klocka</string>
+    <string name="lock_screen_clock_subtitle">En kompakt rad bredvid datumet, eller den stora klockan ovanför omslaget</string>
+    <string name="lock_screen_clock_compact">Kompakt</string>
+    <string name="lock_screen_clock_large">Stor</string>
+    <string name="lock_screen_animated_artwork">Animerat omslag</string>
+    <string name="lock_screen_animated_artwork_subtitle">Spelar Canvas och rörliga omslag på låsskärmen. Spotify Canvas fyller skärmen</string>
+    <string name="lock_screen_tall_artwork">Högt omslag</string>
+    <string name="lock_screen_tall_artwork_subtitle">Beskär stillbildsomslag till en hög 3:4-ram i stället för en kvadrat</string>
+    <string name="lock_screen_quick_actions">Knappar för ficklampa och BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">De två runda knapparna under spelaren: ficklampan och en som låser upp och öppnar appen</string>
+    <string name="lock_screen_keep_awake">Håll skärmen vaken</string>
+    <string name="lock_screen_keep_awake_subtitle">Hindrar skärmen från att släckas medan spelaren visas. Drar mer batteri</string>
     <string name="artist_signatures">Artistsignaturer</string>
     <string name="artist_signatures_subtitle">Visar en handskriven signatur när Apple Music saknar titellogo</string>
     <string name="artist_signatures_url">Signatur-API-URL</string>
@@ -516,6 +542,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Mobildata</string>
     <string name="couldnt_load_tracks">Kunde inte ladda dessa spår</string>
+    <string name="christmas_playlist">Julhits</string>
     <string name="wifi_only_download_refusal">Nedladdningar är begränsade till Wi-Fi. Stäng av det under Inställningar för att använda mobildata.</string>
     <string name="pinned_playlist_limit">Endast %1$d spellistor kan fästas</string>
     <string name="downloaded_playlist">Nedladdad spellista</string>
@@ -1380,6 +1407,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">En mikrofon i låttexten skruvar upp eller ner sång, trummor, bas och instrument</string>
     <string name="karaoke_setting_unsupported">Den här telefonen är inte snabb nog för Karaoke</string>
+    <string name="karaoke_setting_vocals_only">En mikrofon i låttexten höjer eller sänker sången. Trummor, bas och instrument kräver en snabbare telefon</string>
+    <string name="karaoke_reason_low_ram">Android klassar den här telefonen som lågminnesenhet</string>
+    <string name="karaoke_reason_memory">Minne: %1$s GB (kräver %2$d GB)</string>
+    <string name="karaoke_reason_cores">CPU-kärnor: %1$d (kräver %2$d)</string>
+    <string name="karaoke_reason_32bit">Endast 32-bitars (kräver 64-bitars)</string>
+    <string name="karaoke_reason_too_slow">Hastighet: %1$s× uppspelningen på %2$d trådar (kräver %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">För långsam för att hänga med uppspelningen</string>
     <string name="karaoke_enable_title">Slå på Karaoke?</string>
     <string name="karaoke_enable_warning">Automix stoppas medan Karaoke är på. Karaoke separerar varje låt på telefonen medan den spelas, så telefonen kan bli varm, och det kanske inte fungerar på mellanklass- eller budgettelefoner.</string>
     <string name="karaoke_enable">Slå på</string>
@@ -1603,4 +1637,6 @@
     <string name="connect_addon_already">%1$s finns redan här</string>
     <string name="connect_addon_failed">Det gick inte att lägga till %1$s</string>
     <string name="connect_footer">Fungerar i samma Wi-Fi- eller Ethernet-nätverk, via telefonens surfzon och via USB-internetdelning. En parkopplad dator återansluter själv, även efter omstart eller byte av IP-adress.</string>
+    <string name="connect_download_pc">Ladda ner BitChord för dator</string>
+    <string name="connect_download_pc_subtitle">Datorappen, gratis på GitHub</string>
 </resources>

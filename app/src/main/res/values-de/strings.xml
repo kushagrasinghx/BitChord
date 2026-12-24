@@ -209,6 +209,8 @@
     <string name="skip_silence">Stille überspringen</string>
     <string name="skip_silence_subtitle">Kürzt Pausen länger als eine Sekunde</string>
     <string name="skip_silence_float_subtitle">Bei 32-Bit-Float-Ausgabe nicht verfügbar</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Equalizer</string>
     <string name="equalizer_subtitle">Das Systempanel deines Geräts</string>
     <string name="show_nerd_stats">Technische Details anzeigen</string>
@@ -222,6 +224,28 @@
     <string name="disable_blend_effects_subtitle">Zeigt Player-Symbole, Text und dunkle Menüs in reinem Weiß, statt sie mit dem Cover einzufärben</string>
     <string name="full_screen_cover_art">Vollbild-Cover</string>
     <string name="animated_cover_art">Animiertes Cover</string>
+    <string name="lock_screen_player">Sperrbildschirm-Player</string>
+    <string name="lock_screen_player_subtitle">Zeigt den Song im Vollbild über dem Sperrbildschirm, während Musik läuft. Zum Entsperren nach oben wischen</string>
+    <string name="lock_screen_player_permission">Zugriff erlauben</string>
+    <string name="lock_screen_player_permission_subtitle">Benötigt „Über anderen Apps einblenden“, um zu erscheinen, wenn sich der Bildschirm ausschaltet</string>
+    <string name="lock_screen_flashlight">Taschenlampe</string>
+    <string name="lock_screen_open_app">BitChord öffnen</string>
+    <string name="lock_screen">Sperrbildschirm</string>
+    <string name="lock_screen_footer">Der Player liegt über dem Sperrbildschirm deines Handys, statt ihn zu ersetzen – PIN, Muster und Fingerabdruck schützen dein Handy also weiterhin. Wische nach oben oder drücke Zurück, um ihn zu erreichen.</string>
+    <string name="lock_screen_when_paused">Auch pausiert anzeigen</string>
+    <string name="lock_screen_when_paused_subtitle">Erscheint auch, wenn ein Song pausiert ist, nicht nur während Musik läuft</string>
+    <string name="lock_screen_clock">Uhr</string>
+    <string name="lock_screen_clock_subtitle">Eine kompakte Zeile neben dem Datum oder die große Uhr über dem Cover</string>
+    <string name="lock_screen_clock_compact">Kompakt</string>
+    <string name="lock_screen_clock_large">Groß</string>
+    <string name="lock_screen_animated_artwork">Animiertes Cover</string>
+    <string name="lock_screen_animated_artwork_subtitle">Spielt Canvas- und bewegte Cover auf dem Sperrbildschirm ab. Spotify Canvas füllt den Bildschirm</string>
+    <string name="lock_screen_tall_artwork">Hohes Cover</string>
+    <string name="lock_screen_tall_artwork_subtitle">Schneidet Standbild-Cover auf ein hohes 3:4-Format statt auf ein Quadrat zu</string>
+    <string name="lock_screen_quick_actions">Taschenlampen- und BitChord-Tasten</string>
+    <string name="lock_screen_quick_actions_subtitle">Die beiden runden Tasten unter dem Player: die Taschenlampe und eine, die entsperrt und die App öffnet</string>
+    <string name="lock_screen_keep_awake">Bildschirm wach halten</string>
+    <string name="lock_screen_keep_awake_subtitle">Verhindert, dass sich der Bildschirm ausschaltet, solange der Player angezeigt wird. Verbraucht mehr Akku</string>
     <string name="synced_lyrics">Synchronisierte Songtexte</string>
     <string name="synced_lyrics_subtitle">Hebt die Wörter im Player passend zum Gesang hervor</string>
     <string name="lyrics_sources">Songtext-Quellen</string>
@@ -332,6 +356,7 @@
     <string name="wifi">WLAN</string>
     <string name="mobile_data">Mobile Daten</string>
     <string name="couldnt_load_tracks">Diese Titel konnten nicht geladen werden</string>
+    <string name="christmas_playlist">Weihnachtshits</string>
     <string name="wifi_only_download_refusal">Downloads sind auf WLAN beschränkt. Schalte das in den Einstellungen aus, um mobile Daten zu nutzen.</string>
     <string name="pinned_playlist_limit">Es können nur %1$d Playlists angeheftet werden</string>
     <string name="downloaded_playlist">Heruntergeladene Playlist</string>
@@ -683,6 +708,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Ein Mikrofon im Songtext regelt Gesang, Schlagzeug, Bass und Instrumente lauter oder leiser</string>
     <string name="karaoke_setting_unsupported">Dieses Handy ist nicht schnell genug für Karaoke</string>
+    <string name="karaoke_setting_vocals_only">Ein Mikrofon im Songtext macht den Gesang lauter oder leiser. Für Schlagzeug, Bass und Instrumente braucht es ein schnelleres Handy</string>
+    <string name="karaoke_reason_low_ram">Android stuft dieses Handy als speicherarm ein</string>
+    <string name="karaoke_reason_memory">Arbeitsspeicher: %1$s GB (benötigt %2$d GB)</string>
+    <string name="karaoke_reason_cores">CPU-Kerne: %1$d (benötigt %2$d)</string>
+    <string name="karaoke_reason_32bit">Nur 32-Bit (benötigt 64-Bit)</string>
+    <string name="karaoke_reason_too_slow">Tempo: %1$s× Wiedergabe mit %2$d Threads (benötigt %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Zu langsam, um mit der Wiedergabe mitzuhalten</string>
     <string name="karaoke_enable_title">Karaoke einschalten?</string>
     <string name="karaoke_enable_warning">Automix pausiert, solange Karaoke an ist. Karaoke zerlegt jeden Song beim Abspielen auf deinem Handy, daher kann es heiß werden, und auf Mittelklasse- oder Einsteigerhandys funktioniert es eventuell nicht.</string>
     <string name="karaoke_enable">Einschalten</string>
@@ -861,6 +893,8 @@
     <string name="automix_performance">Automix-Leistung</string>
 
     <string name="automix_performance_subtitle">Legt fest, wie viel CPU die Hintergrundanalyse nutzen darf</string>
+    <string name="automix_same_album">Albumtitel mixen</string>
+    <string name="automix_same_album_subtitle">Auch aufeinanderfolgende Songs desselben Albums überblenden, statt sie lückenlos abzuspielen</string>
 
     <string name="automix_performance_warning">Höhere Leistung analysiert schneller, verbraucht aber mehr Akku.</string>
 
@@ -1738,4 +1772,6 @@
     <string name="connect_addon_already">%1$s ist bereits vorhanden</string>
     <string name="connect_addon_failed">%1$s konnte nicht hinzugefügt werden</string>
     <string name="connect_footer">Funktioniert im selben WLAN- oder Ethernet-Netzwerk, über den Hotspot dieses Telefons und per USB-Tethering. Ein gekoppelter PC verbindet sich von selbst wieder, auch nach einem Neustart oder einem Wechsel der IP-Adresse.</string>
+    <string name="connect_download_pc">BitChord für PC herunterladen</string>
+    <string name="connect_download_pc_subtitle">Die Desktop-App, kostenlos auf GitHub</string>
 </resources>

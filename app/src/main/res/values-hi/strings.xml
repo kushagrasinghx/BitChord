@@ -209,6 +209,8 @@
     <string name="skip_silence">खामोशी छोड़ें</string>
     <string name="skip_silence_subtitle">एक सेकंड से लंबे गैप को काटता है</string>
     <string name="skip_silence_float_subtitle">32-बिट फ़्लोट आउटपुट पर उपलब्ध नहीं</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">इक्वलाइज़र</string>
     <string name="equalizer_subtitle">आपके डिवाइस का सिस्टम पैनल</string>
     <string name="show_nerd_stats">टेक्निकल आंकड़े दिखाएं</string>
@@ -222,6 +224,28 @@
     <string name="disable_blend_effects_subtitle">प्लेयर आइकन, टेक्स्ट और डार्क मेनू को आर्टवर्क के रंग में रंगने के बजाय सादे सफ़ेद में दिखाता है</string>
     <string name="full_screen_cover_art">फ़ुल-स्क्रीन कवर आर्ट</string>
     <string name="animated_cover_art">एनिमेटेड कवर आर्ट</string>
+    <string name="lock_screen_player">लॉक स्क्रीन प्लेयर</string>
+    <string name="lock_screen_player_subtitle">संगीत चलते समय गाने को लॉक स्क्रीन के ऊपर फ़ुल स्क्रीन में दिखाता है। अनलॉक करने के लिए ऊपर स्वाइप करें</string>
+    <string name="lock_screen_player_permission">एक्सेस की अनुमति दें</string>
+    <string name="lock_screen_player_permission_subtitle">स्क्रीन बंद होने पर दिखने के लिए \"दूसरे ऐप्लिकेशन के ऊपर दिखाएं\" की ज़रूरत है</string>
+    <string name="lock_screen_flashlight">फ़्लैशलाइट</string>
+    <string name="lock_screen_open_app">BitChord खोलें</string>
+    <string name="lock_screen">लॉक स्क्रीन</string>
+    <string name="lock_screen_footer">प्लेयर आपके फ़ोन की अपनी लॉक स्क्रीन की जगह नहीं लेता, उसके ऊपर दिखता है, इसलिए आपका PIN, पैटर्न और फ़िंगरप्रिंट फ़ोन को सुरक्षित रखते रहते हैं। उस तक पहुंचने के लिए ऊपर स्वाइप करें या वापस दबाएं।</string>
+    <string name="lock_screen_when_paused">रुकने पर भी दिखाएं</string>
+    <string name="lock_screen_when_paused_subtitle">सिर्फ़ संगीत चलते समय नहीं, गाना रुका होने पर भी दिखता है</string>
+    <string name="lock_screen_clock">घड़ी</string>
+    <string name="lock_screen_clock_subtitle">तारीख के बगल में एक छोटी लाइन, या आर्टवर्क के ऊपर बड़ी घड़ी</string>
+    <string name="lock_screen_clock_compact">छोटी</string>
+    <string name="lock_screen_clock_large">बड़ी</string>
+    <string name="lock_screen_animated_artwork">एनिमेटेड आर्टवर्क</string>
+    <string name="lock_screen_animated_artwork_subtitle">लॉक स्क्रीन पर Canvas और मोशन कवर चलाता है। Spotify Canvas पूरी स्क्रीन भर देता है</string>
+    <string name="lock_screen_tall_artwork">लंबा आर्टवर्क</string>
+    <string name="lock_screen_tall_artwork_subtitle">स्थिर कवर को वर्गाकार की जगह लंबे 3:4 फ़्रेम में काटता है</string>
+    <string name="lock_screen_quick_actions">फ़्लैशलाइट और BitChord बटन</string>
+    <string name="lock_screen_quick_actions_subtitle">प्लेयर के नीचे के दो गोल बटन: फ़्लैशलाइट, और एक जो अनलॉक करके ऐप खोलता है</string>
+    <string name="lock_screen_keep_awake">स्क्रीन चालू रखें</string>
+    <string name="lock_screen_keep_awake_subtitle">प्लेयर दिखने के दौरान स्क्रीन को बंद होने से रोकता है। ज़्यादा बैटरी इस्तेमाल करता है</string>
     <string name="synced_lyrics">सिंक किए गए लिरिक्स</string>
     <string name="synced_lyrics_subtitle">गाए जाने के साथ प्लेयर पर शब्दों को हाइलाइट करता है</string>
     <string name="lyrics_sources">लिरिक्स के स्रोत</string>
@@ -332,6 +356,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">मोबाइल डेटा</string>
     <string name="couldnt_load_tracks">ये ट्रैक लोड नहीं हो सके</string>
+    <string name="christmas_playlist">क्रिसमस हिट्स</string>
     <string name="wifi_only_download_refusal">डाउनलोड केवल Wi-Fi तक सीमित हैं। मोबाइल डेटा इस्तेमाल करने के लिए सेटिंग्स में इसे बंद करें।</string>
     <string name="pinned_playlist_limit">केवल %1$d प्लेलिस्ट पिन की जा सकती हैं</string>
     <string name="downloaded_playlist">डाउनलोड की गई प्लेलिस्ट</string>
@@ -683,6 +708,13 @@
     <string name="karaoke_setting">कराओके</string>
     <string name="karaoke_setting_subtitle">लिरिक्स में माइक से आवाज़, ड्रम, बेस और वाद्य की आवाज़ कम-ज़्यादा करें</string>
     <string name="karaoke_setting_unsupported">यह फ़ोन कराओके चलाने के लिए काफ़ी तेज़ नहीं है</string>
+    <string name="karaoke_setting_vocals_only">बोल में एक माइक आवाज़ को कम या ज़्यादा करता है। ड्रम, बेस और वाद्यों के लिए ज़्यादा तेज़ फ़ोन चाहिए</string>
+    <string name="karaoke_reason_low_ram">Android इस फ़ोन को कम मेमोरी वाला मानता है</string>
+    <string name="karaoke_reason_memory">मेमोरी: %1$s GB (चाहिए %2$d GB)</string>
+    <string name="karaoke_reason_cores">CPU कोर: %1$d (चाहिए %2$d)</string>
+    <string name="karaoke_reason_32bit">सिर्फ़ 32-बिट (चाहिए 64-बिट)</string>
+    <string name="karaoke_reason_too_slow">रफ़्तार: %2$d थ्रेड पर प्लेबैक की %1$s× (चाहिए %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">प्लेबैक के साथ चलने के लिए बहुत धीमा</string>
     <string name="karaoke_enable_title">कराओके चालू करें?</string>
     <string name="karaoke_enable_warning">कराओके चालू रहने पर Automix रुक जाता है। कराओके हर गाने को बजते समय आपके फ़ोन पर ही अलग करता है, इसलिए फ़ोन गर्म हो सकता है, और मिड-रेंज या बजट फ़ोन पर यह शायद काम न करे।</string>
     <string name="karaoke_enable">चालू करें</string>
@@ -861,6 +893,8 @@
     <string name="automix_performance">Automix प्रदर्शन</string>
 
     <string name="automix_performance_subtitle">तय करें कि बैकग्राउंड विश्लेषण कितना CPU उपयोग कर सकता है</string>
+    <string name="automix_same_album">एल्बम ट्रैक मिक्स करें</string>
+    <string name="automix_same_album_subtitle">एक ही एल्बम के लगातार गानों को भी बिना अंतराल चलाने के बजाय मिक्स करें</string>
 
     <string name="automix_performance_warning">उच्च प्रदर्शन तेजी से विश्लेषण करता है लेकिन अधिक बैटरी की खपत करता है।</string>
 
@@ -1738,4 +1772,6 @@
     <string name="connect_addon_already">%1$s पहले से यहाँ है</string>
     <string name="connect_addon_failed">%1$s नहीं जोड़ा जा सका</string>
     <string name="connect_footer">यह उसी Wi-Fi या Ethernet नेटवर्क पर, इस फ़ोन के हॉटस्पॉट पर और USB टेदरिंग से काम करता है। पेयर किया गया PC रीस्टार्ट या IP पता बदलने के बाद भी अपने-आप दोबारा कनेक्ट हो जाता है।</string>
+    <string name="connect_download_pc">PC के लिए BitChord डाउनलोड करें</string>
+    <string name="connect_download_pc_subtitle">डेस्कटॉप ऐप, GitHub पर मुफ़्त</string>
 </resources>

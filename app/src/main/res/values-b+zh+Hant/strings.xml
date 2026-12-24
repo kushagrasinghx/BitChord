@@ -202,6 +202,8 @@
     <string name="skip_silence">跳過靜音</string>
     <string name="skip_silence_subtitle">裁剪超過一秒的靜音間隙</string>
     <string name="skip_silence_float_subtitle">32 位浮點輸出時不可用</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">均衡器</string>
     <string name="equalizer_subtitle">裝置的系統面板</string>
     <string name="show_nerd_stats">顯示技術統計資訊</string>
@@ -215,6 +217,28 @@
     <string name="disable_blend_effects_subtitle">播放器圖示、文字和深色選單以純白顯示，不再混入封面顏色</string>
     <string name="full_screen_cover_art">全屏封面</string>
     <string name="animated_cover_art">動態封面</string>
+    <string name="lock_screen_player">鎖定畫面播放器</string>
+    <string name="lock_screen_player_subtitle">播放音樂時，在鎖定畫面上以全螢幕顯示歌曲。向上滑動即可解鎖</string>
+    <string name="lock_screen_player_permission">允許存取</string>
+    <string name="lock_screen_player_permission_subtitle">需要「在其他應用程式上層顯示」權限，才能在螢幕關閉時顯示</string>
+    <string name="lock_screen_flashlight">手電筒</string>
+    <string name="lock_screen_open_app">開啟 BitChord</string>
+    <string name="lock_screen">鎖定畫面</string>
+    <string name="lock_screen_footer">播放器會顯示在手機原本的鎖定畫面之上，而非取代它，因此 PIN 碼、圖形和指紋仍會保護你的手機。向上滑動或按返回鍵即可回到鎖定畫面。</string>
+    <string name="lock_screen_when_paused">暫停時也顯示</string>
+    <string name="lock_screen_when_paused_subtitle">歌曲暫停時也會顯示，不只在播放音樂時</string>
+    <string name="lock_screen_clock">時鐘</string>
+    <string name="lock_screen_clock_subtitle">日期旁的精簡一行，或封面上方的大時鐘</string>
+    <string name="lock_screen_clock_compact">精簡</string>
+    <string name="lock_screen_clock_large">大</string>
+    <string name="lock_screen_animated_artwork">動態封面</string>
+    <string name="lock_screen_animated_artwork_subtitle">在鎖定畫面上播放 Canvas 與動態封面。Spotify Canvas 會填滿螢幕</string>
+    <string name="lock_screen_tall_artwork">直式封面</string>
+    <string name="lock_screen_tall_artwork_subtitle">將靜態封面裁切成直長的 3:4 畫面，而非正方形</string>
+    <string name="lock_screen_quick_actions">手電筒和 BitChord 按鈕</string>
+    <string name="lock_screen_quick_actions_subtitle">播放器下方的兩個圓形按鈕：手電筒，以及解鎖後進入應用程式的按鈕</string>
+    <string name="lock_screen_keep_awake">螢幕保持開啟</string>
+    <string name="lock_screen_keep_awake_subtitle">顯示播放器時防止螢幕自動關閉。會消耗更多電量</string>
     <string name="synced_lyrics">同步歌詞</string>
     <string name="synced_lyrics_subtitle">隨著演唱在播放器上高亮顯示歌詞</string>
     <string name="lyrics_sources">歌詞來源</string>
@@ -325,6 +349,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">移動資料</string>
     <string name="couldnt_load_tracks">無法載入這些曲目</string>
+    <string name="christmas_playlist">聖誕金曲</string>
     <string name="wifi_only_download_refusal">下載已限制為僅使用 Wi-Fi。請在設定中關閉此項以使用移動資料。</string>
     <string name="pinned_playlist_limit">最多隻能固定 %1$d 個播放列表</string>
     <string name="downloaded_playlist">已下載的播放列表</string>
@@ -662,6 +687,13 @@
     <string name="karaoke_setting">卡拉 OK</string>
     <string name="karaoke_setting_subtitle">歌詞畫面中的麥克風可調高或調低人聲、鼓、貝斯和樂器</string>
     <string name="karaoke_setting_unsupported">這支手機速度不夠，無法執行卡拉 OK</string>
+    <string name="karaoke_setting_vocals_only">歌詞中的麥克風可調高或調低人聲。鼓、貝斯和樂器需要更快的手機</string>
+    <string name="karaoke_reason_low_ram">Android 將這支手機標示為記憶體不足</string>
+    <string name="karaoke_reason_memory">記憶體：%1$s GB（需要 %2$d GB）</string>
+    <string name="karaoke_reason_cores">CPU 核心：%1$d（需要 %2$d）</string>
+    <string name="karaoke_reason_32bit">僅支援 32 位元（需要 64 位元）</string>
+    <string name="karaoke_reason_too_slow">速度：播放速度的 %1$s 倍，使用 %2$d 個執行緒（需要 %3$s 倍）</string>
+    <string name="karaoke_reason_too_slow_untimed">速度太慢，跟不上播放</string>
     <string name="karaoke_enable_title">要開啟卡拉 OK 嗎？</string>
     <string name="karaoke_enable_warning">開啟卡拉 OK 時 Automix 會停止。卡拉 OK 會在播放時於手機上分離每首歌，因此手機可能發熱，在中階或入門手機上可能無法使用。</string>
     <string name="karaoke_enable">開啟</string>
@@ -838,6 +870,8 @@
     <string name="automix_performance">Automix 效能</string>
 
     <string name="automix_performance_subtitle">設定後臺分析可使用的 CPU 上限</string>
+    <string name="automix_same_album">混音同專輯曲目</string>
+    <string name="automix_same_album_subtitle">同一專輯的連續歌曲也進行混音，而不是無縫播放</string>
 
     <string name="automix_performance_warning">效能越高分析越快，但可能會更耗電並使裝置發熱。</string>
 

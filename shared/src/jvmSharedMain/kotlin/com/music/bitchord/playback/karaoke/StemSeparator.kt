@@ -29,7 +29,8 @@ import kotlin.math.sqrt
 class StemSeparator(
     /** Where the model lives, resolved when a session is first needed. */
     private val modelPath: () -> String,
-    private val threads: Int,
+    /** How many threads a segment may use; a change reopens the session on the next [separate]. */
+    private val threads: () -> Int,
 ) {
     /**
      * Each stem's share of every bin, 0 none of it to 255 all of it, `[stem][channel][bin][frame]`
@@ -40,31 +41,37 @@ class StemSeparator(
             values[((stem * CHANNELS + channel) * BINS + bin) * frames + frame].toInt() and 0xFF
     }
 
-    /** The stems of one segment, and how long working them out took (for the device check). */
-    class Result(val stems: Stems, val millis: Long)
+    /** The stems of one segment, how long working them out took and on how many threads (for the device check). */
+    class Result(val stems: Stems, val millis: Long, val threads: Int)
 
     @Volatile private var session: OrtSession? = null
+    @Volatile private var sessionThreads = 0
     private val lock = Any()
 
-    private fun session(): OrtSession? {
-        session?.let { return it }
+    private fun session(threads: Int): OrtSession? {
+        session?.takeIf { sessionThreads == threads }?.let { return it }
         synchronized(lock) {
-            session?.let { return it }
+            session?.takeIf { sessionThreads == threads }?.let { return it }
+            runCatching { session?.close() }
+            session = null
             return runCatching {
                 val path = File(modelPath()).absolutePath
                 // Same fallback as the Automix trackers, for the same reduced Android runtime.
-                runCatching { open(path, OrtSession.SessionOptions.OptLevel.ALL_OPT) }
+                runCatching { open(path, threads, OrtSession.SessionOptions.OptLevel.ALL_OPT) }
                     .recoverCatching {
                         AnalysisLog.warn("Stem model failed at ALL_OPT; retrying at BASIC_OPT", it)
-                        open(path, OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+                        open(path, threads, OrtSession.SessionOptions.OptLevel.BASIC_OPT)
                     }
                     .getOrThrow()
-                    .also { session = it }
+                    .also {
+                        session = it
+                        sessionThreads = threads
+                    }
             }.onFailure { AnalysisLog.warn("Stem model unavailable", it) }.getOrNull()
         }
     }
 
-    private fun open(path: String, level: OrtSession.SessionOptions.OptLevel): OrtSession {
+    private fun open(path: String, threads: Int, level: OrtSession.SessionOptions.OptLevel): OrtSession {
         val options = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads)
             setOptimizationLevel(level)
@@ -72,6 +79,11 @@ class StemSeparator(
             // for about a sixth more time.
             setCPUArenaAllocator(false)
             setMemoryPatternOptimization(false)
+            // Past two threads some land on slower cores (a Snapdragon 888 has one X1, three
+            // A78s and four A55s): handing work out in small blocks as threads free up, rather
+            // than an equal share each up front, keeps the slowest from holding up the rest.
+            // No slower where the cores are all alike (measured on a desktop at four threads).
+            if (threads > 2) addConfigEntry("session.dynamic_block_base", "4")
         }
         return OrtEnvironment.getEnvironment().createSession(path, options)
     }
@@ -81,6 +93,7 @@ class StemSeparator(
         synchronized(lock) {
             runCatching { session?.close() }
             session = null
+            sessionThreads = 0
         }
     }
 
@@ -90,7 +103,8 @@ class StemSeparator(
      */
     fun separate(left: FloatArray, right: FloatArray): Result? {
         require(left.size == right.size && left.size in 1..SEGMENT_SAMPLES)
-        val active = session() ?: return null
+        val threads = threads()
+        val active = session(threads) ?: return null
         val started = System.currentTimeMillis()
         return runCatching {
             val input = ByteBuffer.allocateDirect(4 * BINS * FRAMES * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
@@ -116,8 +130,8 @@ class StemSeparator(
                     val out = (outputs.get(0) as OnnxTensor).floatBuffer
                     val frames = (left.size - 1) / HOP + 1
                     val stems = sharesOf(out, mean, std, frames)
-                    Result(stems, System.currentTimeMillis() - started).also {
-                        AnalysisLog.warn("stems ${left.size} samples in ${it.millis}ms")
+                    Result(stems, System.currentTimeMillis() - started, threads).also {
+                        AnalysisLog.warn("stems ${left.size} samples in ${it.millis}ms on $threads threads")
                     }
                 }
             }

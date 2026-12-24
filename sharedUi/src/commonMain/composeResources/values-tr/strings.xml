@@ -223,4 +223,18 @@
     <string name="mixes_yours">Mikslerin</string>
     <string name="mixes_none">Henüz miks yok. Dinlemeye devam et, YouTube Music senin için miksler oluşturacak.</string>
     <string name="home_chip_empty">Şu anda burada bir şey yok.</string>
+    <string name="library_search_in">%1$s içinde ara</string>
+    <string name="library_search_no_matches">\"%1$s\" için sonuç yok</string>
+    <string name="library_search_no_matches_hint">Farklı bir yazım veya anahtar kelimeyle yeniden aramayı deneyin.</string>
+    <string name="library_view_list">Liste görünümü</string>
+    <string name="library_view_grid">Izgara görünümü</string>
+    <string name="library_sort_recents">Son kullanılanlar</string>
+    <string name="library_sort_alphabetical">Alfabetik</string>
+    <string name="library_sort_alphabetical_desc">Alfabetik (Z–A)</string>
+    <string name="library_kind_playlist">Çalma listesi</string>
+    <string name="library_kind_album">Albüm</string>
+    <plurals name="library_item_count">
+        <item quantity="one">%1$d öğe</item>
+        <item quantity="other">%1$d öğe</item>
+    </plurals>
 </resources>

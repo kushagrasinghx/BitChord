@@ -211,6 +211,8 @@
     <string name="skip_silence">Pular silêncio</string>
     <string name="skip_silence_subtitle">Corta pausas maiores que um segundo</string>
     <string name="skip_silence_float_subtitle">Indisponível com saída float de 32 bits</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Equalizador</string>
     <string name="equalizer_subtitle">O painel do sistema do seu dispositivo</string>
     <string name="show_nerd_stats">Mostrar estatísticas técnicas</string>
@@ -224,6 +226,28 @@
     <string name="disable_blend_effects_subtitle">Mostra ícones, texto e menus escuros do player em branco, sem tingi-los com a capa</string>
     <string name="full_screen_cover_art">Capa em tela cheia</string>
     <string name="animated_cover_art">Capa animada</string>
+    <string name="lock_screen_player">Player na tela de bloqueio</string>
+    <string name="lock_screen_player_subtitle">Mostra a música em tela cheia sobre a tela de bloqueio enquanto ela toca. Deslize para cima para desbloquear</string>
+    <string name="lock_screen_player_permission">Permitir acesso</string>
+    <string name="lock_screen_player_permission_subtitle">Precisa de \"Sobrepor a outros apps\" para aparecer quando a tela desliga</string>
+    <string name="lock_screen_flashlight">Lanterna</string>
+    <string name="lock_screen_open_app">Abrir o BitChord</string>
+    <string name="lock_screen">Tela de bloqueio</string>
+    <string name="lock_screen_footer">O player fica sobre a tela de bloqueio do seu celular em vez de substituí-la, então seu PIN, padrão e digital continuam protegendo o aparelho. Deslize para cima ou toque em Voltar para chegar a ela.</string>
+    <string name="lock_screen_when_paused">Mostrar quando pausado</string>
+    <string name="lock_screen_when_paused_subtitle">Também aparece quando uma música está pausada, não só enquanto toca</string>
+    <string name="lock_screen_clock">Relógio</string>
+    <string name="lock_screen_clock_subtitle">Uma linha compacta ao lado da data ou o relógio grande acima da capa</string>
+    <string name="lock_screen_clock_compact">Compacto</string>
+    <string name="lock_screen_clock_large">Grande</string>
+    <string name="lock_screen_animated_artwork">Capa animada</string>
+    <string name="lock_screen_animated_artwork_subtitle">Reproduz Canvas e capas animadas na tela de bloqueio. O Spotify Canvas ocupa a tela inteira</string>
+    <string name="lock_screen_tall_artwork">Capa alta</string>
+    <string name="lock_screen_tall_artwork_subtitle">Recorta capas estáticas em um quadro alto 3:4 em vez de quadrado</string>
+    <string name="lock_screen_quick_actions">Botões de lanterna e BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">Os dois botões redondos abaixo do player: a lanterna e um que desbloqueia e abre o app</string>
+    <string name="lock_screen_keep_awake">Manter a tela ligada</string>
+    <string name="lock_screen_keep_awake_subtitle">Impede que a tela apague enquanto o player é exibido. Usa mais bateria</string>
     <string name="synced_lyrics">Letras sincronizadas</string>
     <string name="synced_lyrics_subtitle">Destaca as palavras no player conforme são cantadas</string>
     <string name="lyrics_sources">Fontes de letras</string>
@@ -334,6 +358,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Dados móveis</string>
     <string name="couldnt_load_tracks">Não foi possível carregar essas faixas</string>
+    <string name="christmas_playlist">Sucessos de Natal</string>
     <string name="wifi_only_download_refusal">Os downloads são limitados ao Wi-Fi. Desligue isso nas Configurações para usar dados móveis.</string>
     <string name="pinned_playlist_limit">Apenas %1$d playlists podem ser fixadas</string>
     <string name="downloaded_playlist">Playlist baixada</string>
@@ -636,6 +661,13 @@
     <string name="karaoke_setting">Karaokê</string>
     <string name="karaoke_setting_subtitle">Um microfone na letra aumenta ou diminui vocais, bateria, baixo e instrumentos</string>
     <string name="karaoke_setting_unsupported">Este celular não é rápido o suficiente para o karaokê</string>
+    <string name="karaoke_setting_vocals_only">Um microfone na letra aumenta ou diminui a voz. Bateria, baixo e instrumentos precisam de um celular mais rápido</string>
+    <string name="karaoke_reason_low_ram">O Android marca este celular como de pouca memória</string>
+    <string name="karaoke_reason_memory">Memória: %1$s GB (precisa de %2$d GB)</string>
+    <string name="karaoke_reason_cores">Núcleos de CPU: %1$d (precisa de %2$d)</string>
+    <string name="karaoke_reason_32bit">Só 32 bits (precisa de 64 bits)</string>
+    <string name="karaoke_reason_too_slow">Velocidade: %1$s× a reprodução com %2$d threads (precisa de %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Lento demais para acompanhar a reprodução</string>
     <string name="karaoke_enable_title">Ativar o karaokê?</string>
     <string name="karaoke_enable_warning">O Automix para enquanto o karaokê está ativado. O karaokê separa cada música no seu celular enquanto toca, então ele pode esquentar, e pode não funcionar em celulares intermediários ou básicos.</string>
     <string name="karaoke_enable">Ativar</string>
@@ -866,6 +898,8 @@
     <string name="automix_performance">Desempenho do Automix</string>
 
     <string name="automix_performance_subtitle">Define quanto uso de CPU a análise em segundo plano pode usar</string>
+    <string name="automix_same_album">Mixar faixas do álbum</string>
+    <string name="automix_same_album_subtitle">Mixar também músicas seguidas do mesmo álbum em vez de tocá-las sem pausas</string>
 
     <string name="automix_performance_warning">Maior desempenho analisa mais rápido, mas gasta mais bateria e aquece o dispositivo.</string>
 
@@ -1748,4 +1782,6 @@
     <string name="connect_addon_already">%1$s já está aqui</string>
     <string name="connect_addon_failed">Não foi possível adicionar %1$s</string>
     <string name="connect_footer">Funciona na mesma rede Wi-Fi ou Ethernet, no hotspot deste celular e por ancoragem USB. Um PC pareado se reconecta sozinho, mesmo após reiniciar ou mudar de endereço IP.</string>
+    <string name="connect_download_pc">Baixar o BitChord para PC</string>
+    <string name="connect_download_pc_subtitle">O app para computador, grátis no GitHub</string>
 </resources>

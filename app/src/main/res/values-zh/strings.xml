@@ -204,6 +204,8 @@
     <string name="skip_silence">跳过静音</string>
     <string name="skip_silence_subtitle">裁剪超过一秒的静音间隙</string>
     <string name="skip_silence_float_subtitle">32 位浮点输出时不可用</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">均衡器</string>
     <string name="equalizer_subtitle">设备的系统面板</string>
     <string name="show_nerd_stats">显示技术统计信息</string>
@@ -217,6 +219,28 @@
     <string name="disable_blend_effects_subtitle">播放器图标、文字和深色菜单以纯白显示，不再混入封面颜色</string>
     <string name="full_screen_cover_art">全屏封面</string>
     <string name="animated_cover_art">动态封面</string>
+    <string name="lock_screen_player">锁屏播放器</string>
+    <string name="lock_screen_player_subtitle">播放音乐时，在锁屏上全屏显示歌曲。向上滑动即可解锁</string>
+    <string name="lock_screen_player_permission">允许访问</string>
+    <string name="lock_screen_player_permission_subtitle">需要“显示在其他应用的上层”权限，才能在屏幕关闭时显示</string>
+    <string name="lock_screen_flashlight">手电筒</string>
+    <string name="lock_screen_open_app">打开 BitChord</string>
+    <string name="lock_screen">锁屏</string>
+    <string name="lock_screen_footer">播放器显示在手机自带的锁屏之上，而不是取代它，因此 PIN 码、图案和指纹仍会保护你的手机。向上滑动或按返回键即可回到锁屏。</string>
+    <string name="lock_screen_when_paused">暂停时也显示</string>
+    <string name="lock_screen_when_paused_subtitle">歌曲暂停时也会显示，而不只是在播放音乐时</string>
+    <string name="lock_screen_clock">时钟</string>
+    <string name="lock_screen_clock_subtitle">日期旁的紧凑一行，或封面上方的大时钟</string>
+    <string name="lock_screen_clock_compact">紧凑</string>
+    <string name="lock_screen_clock_large">大</string>
+    <string name="lock_screen_animated_artwork">动态封面</string>
+    <string name="lock_screen_animated_artwork_subtitle">在锁屏上播放 Canvas 和动态封面。Spotify Canvas 会铺满屏幕</string>
+    <string name="lock_screen_tall_artwork">竖版封面</string>
+    <string name="lock_screen_tall_artwork_subtitle">将静态封面裁剪为竖长的 3:4 画面，而不是正方形</string>
+    <string name="lock_screen_quick_actions">手电筒和 BitChord 按钮</string>
+    <string name="lock_screen_quick_actions_subtitle">播放器下方的两个圆形按钮：手电筒，以及解锁后进入应用的按钮</string>
+    <string name="lock_screen_keep_awake">保持屏幕常亮</string>
+    <string name="lock_screen_keep_awake_subtitle">显示播放器时防止屏幕自动关闭。会消耗更多电量</string>
     <string name="synced_lyrics">同步歌词</string>
     <string name="synced_lyrics_subtitle">随着演唱在播放器上高亮显示歌词</string>
     <string name="lyrics_sources">歌词来源</string>
@@ -327,6 +351,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">移动数据</string>
     <string name="couldnt_load_tracks">无法加载这些曲目</string>
+    <string name="christmas_playlist">圣诞金曲</string>
     <string name="wifi_only_download_refusal">下载已限制为仅使用 Wi-Fi。请在设置中关闭此项以使用移动数据。</string>
     <string name="pinned_playlist_limit">最多只能固定 %1$d 个播放列表</string>
     <string name="downloaded_playlist">已下载的播放列表</string>
@@ -664,6 +689,13 @@
     <string name="karaoke_setting">卡拉 OK</string>
     <string name="karaoke_setting_subtitle">歌词界面中的麦克风可调高或调低人声、鼓、贝斯和乐器</string>
     <string name="karaoke_setting_unsupported">这台手机速度不够，无法运行卡拉 OK</string>
+    <string name="karaoke_setting_vocals_only">歌词中的麦克风可调高或调低人声。鼓、贝斯和乐器需要更快的手机</string>
+    <string name="karaoke_reason_low_ram">Android 将这台手机标记为低内存设备</string>
+    <string name="karaoke_reason_memory">内存：%1$s GB（需要 %2$d GB）</string>
+    <string name="karaoke_reason_cores">CPU 核心：%1$d（需要 %2$d）</string>
+    <string name="karaoke_reason_32bit">仅支持 32 位（需要 64 位）</string>
+    <string name="karaoke_reason_too_slow">速度：%2$d 个线程下为播放速度的 %1$s 倍（需要 %3$s 倍）</string>
+    <string name="karaoke_reason_too_slow_untimed">太慢，跟不上播放</string>
     <string name="karaoke_enable_title">要开启卡拉 OK 吗？</string>
     <string name="karaoke_enable_warning">开启卡拉 OK 时 Automix 会停止。卡拉 OK 会在播放时于手机上分离每首歌，因此手机可能发热，在中端或入门手机上可能无法使用。</string>
     <string name="karaoke_enable">开启</string>
@@ -840,6 +872,8 @@
     <string name="automix_performance">Automix 性能</string>
 
     <string name="automix_performance_subtitle">设置后台分析可使用的 CPU 上限</string>
+    <string name="automix_same_album">混音同专辑曲目</string>
+    <string name="automix_same_album_subtitle">同一专辑的连续歌曲也进行混音，而不是无缝播放</string>
 
     <string name="automix_performance_warning">性能越高分析越快，但可能会更耗电并使设备发热。</string>
 
@@ -1709,4 +1743,6 @@
     <string name="connect_addon_already">%1$s已存在</string>
     <string name="connect_addon_failed">无法添加%1$s</string>
     <string name="connect_footer">适用于同一 Wi-Fi 或以太网、本手机的热点以及 USB 网络共享。已配对的电脑会自动重新连接，即使重启或 IP 地址变更后也一样。</string>
+    <string name="connect_download_pc">下载电脑版 BitChord</string>
+    <string name="connect_download_pc_subtitle">桌面应用，在 GitHub 上免费获取</string>
 </resources>

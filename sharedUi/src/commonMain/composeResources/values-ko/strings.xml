@@ -306,4 +306,17 @@
     <string name="best_part_description">베스트 파트로 건너뛰기</string>
     <string name="automix_overview_unavailable">예정된 Automix 전환 없음</string>
     <string name="home_chip_empty">지금은 여기에 아무것도 없어요.</string>
+    <string name="library_search_in">%1$s에서 검색</string>
+    <string name="library_search_no_matches">\'%1$s\'에 대한 결과 없음</string>
+    <string name="library_search_no_matches_hint">다른 철자나 키워드로 다시 검색해 보세요.</string>
+    <string name="library_view_list">목록 보기</string>
+    <string name="library_view_grid">격자 보기</string>
+    <string name="library_sort_recents">최근 항목</string>
+    <string name="library_sort_alphabetical">가나다순</string>
+    <string name="library_sort_alphabetical_desc">가나다 역순</string>
+    <string name="library_kind_playlist">플레이리스트</string>
+    <string name="library_kind_album">앨범</string>
+    <plurals name="library_item_count">
+        <item quantity="other">%1$d개 항목</item>
+    </plurals>
 </resources>

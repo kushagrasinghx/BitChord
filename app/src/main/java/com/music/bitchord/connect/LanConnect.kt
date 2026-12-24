@@ -91,6 +91,9 @@ object LanConnect {
     /** How far the computer's idea of the playhead may stray before it is corrected. */
     private const val DRIFT_MS = 250L
 
+    /** How long after a desktop is found playing before this phone follows it. */
+    private const val FOLLOW_DELAY_MS = 400L
+
     /** A desktop that is connected right now. */
     data class Peer(
         val id: String,
@@ -142,7 +145,11 @@ object LanConnect {
 
     private lateinit var app: Context
     private var store: ConnectStore? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Logged rather than thrown: nothing Connect does is worth the app.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> Log.w(TAG, "connect: ${e.message}", e) },
+    )
     private val main = Handler(Looper.getMainLooper())
 
     private var server: EmbeddedServer<*, *>? = null
@@ -245,6 +252,38 @@ object LanConnect {
             return
         }
         s.start(id)
+    }
+
+    /**
+     * A desktop playing music of its own while this phone is idle: the phone
+     * becomes its remote by itself, showing the desktop's track and queue,
+     * with nothing sent to it. A moment late, so the queue that follows the
+     * report has arrived too.
+     */
+    private fun followPeerSoon(id: String) {
+        main.postDelayed({ followPeer(id) }, FOLLOW_DELAY_MS)
+    }
+
+    private fun followPeer(id: String) {
+        val peer = _peers.value.firstOrNull { it.id == id } ?: return
+        val state = peer.state?.takeIf { it.active && it.playing } ?: return
+        if (speaker?.active == true) return
+        if (CastController.state.value.casting || WearBridge.watchOutput.value.active) return
+        if (com.music.bitchord.data.listentogether.ListenTogether.state.value.inParty) return
+        val s = speaker
+        if (s == null) {
+            // Nothing has played here yet: wake the playback service, and
+            // follow once its speaker exists, if the desktop still plays.
+            withController {
+                main.post {
+                    val now = _peers.value.firstOrNull { it.id == id }
+                    val st = now?.state?.takeIf { it.active && it.playing } ?: return@post
+                    if (speaker?.active != true) speaker?.attach(id, st, now.queue)
+                }
+            }
+            return
+        }
+        s.attach(id, state, peer.queue)
     }
 
     /** Take the music back from the desktop onto this phone. */
@@ -380,7 +419,13 @@ object LanConnect {
         if (server != null) return
         _enabled.value = true
         scope.launch {
-            val started = listOf(ConnectProtocol.DEFAULT_PORT, 0).firstNotNullOfOrNull { candidate ->
+            // The default port only if nothing holds it — another BitChord on
+            // this phone, say the installed build beside a dev one. CIO binds
+            // in a coroutine of its own after start() returns, so a taken port
+            // never reaches the runCatching below: it crashed the app instead
+            // of falling back to a port of the system's choosing.
+            val candidates = listOf(ConnectProtocol.DEFAULT_PORT).filter(::portFree) + 0
+            val started = candidates.firstNotNullOfOrNull { candidate ->
                 runCatching {
                     embeddedServer(CIO, port = candidate, host = "0.0.0.0") {
                         install(WebSockets) {
@@ -409,6 +454,11 @@ object LanConnect {
             withContext(Dispatchers.Main) { registerNsd() }
         }
     }
+
+    /** Whether [port] can be listened on right now. */
+    private fun portFree(port: Int): Boolean = runCatching {
+        java.net.ServerSocket().use { it.bind(java.net.InetSocketAddress(port)) }
+    }.isSuccess
 
     private fun stop() {
         _enabled.value = false
@@ -631,6 +681,10 @@ object LanConnect {
         val name = store?.find(hello.id)?.name ?: hello.name
         _peers.update { list -> list.filterNot { it.id == hello.id } + Peer(hello.id, name, hello.platform, hello.form) }
         sessions[hello.id]?.send(AddonsRequest)
+        // The desktop reports its state only when it changes (or every 15 s),
+        // and its queue only when that changes: asked now, so a phone that
+        // just connected can follow what plays there straight away.
+        sessions[hello.id]?.send(Control("sync"))
         startPublishing()
     }
 
@@ -647,8 +701,14 @@ object LanConnect {
     private fun dispatch(from: String, message: ConnectMessage) {
         when (message) {
             is State -> {
+                val before = _peers.value.firstOrNull { it.id == from }?.state
                 updatePeer(from) { it.copy(state = message, stateAt = android.os.SystemClock.elapsedRealtime()) }
                 speaker?.takeIf { it.peerId == from }?.onState(message)
+                // Just found playing, or just started: follow it. Only on the
+                // change, so taking the music back here isn't undone by the
+                // desktop's next report.
+                val wasPlaying = before?.active == true && before.playing
+                if (message.active && message.playing && !wasPlaying) followPeerSoon(from)
             }
             is Queue -> {
                 updatePeer(from) { it.copy(queue = message) }

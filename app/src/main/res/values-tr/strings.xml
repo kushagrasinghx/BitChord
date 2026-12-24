@@ -221,6 +221,8 @@
     <string name="automix_overview">Automix genel bakışı</string>
     <string name="automix_performance">Automix performansı</string>
     <string name="automix_performance_subtitle">Arka plan analizinin ne kadar CPU kullanabileceğini ayarlar</string>
+    <string name="automix_same_album">Albüm parçalarını miksle</string>
+    <string name="automix_same_album_subtitle">Aynı albümden art arda gelen şarkıları da boşluksuz çalmak yerine miksle</string>
     <string name="automix_performance_warning">Daha yüksek performans, parçaları daha hızlı analiz eder ancak daha fazla pil kullanabilir ve telefonu ısıtabilir.</string>
     <string name="automix_mode_efficient">Verimli</string>
     <string name="automix_mode_efficient_subtitle">1 iş parçacığı · en düşük ısı ve pil kullanımı · analiz daha uzun sürebilir</string>
@@ -231,6 +233,8 @@
     <string name="skip_silence">Sessizliği atla</string>
     <string name="skip_silence_subtitle">Bir saniyeden uzun boşlukları kırp</string>
     <string name="skip_silence_float_subtitle">32 bit float çıkışta kullanılamaz</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Ekolayzır</string>
     <string name="equalizer_subtitle">Cihazınızın sistem paneli</string>
     <string name="show_nerd_stats">Meraklılar için istatistikleri göster</string>
@@ -247,6 +251,28 @@
     <string name="liquid_glass_unavailable">Android 12 veya daha yenisini gerektirir</string>
     <string name="full_screen_cover_art">Tam ekran kapak resmi</string>
     <string name="animated_cover_art">Hareketli kapak resmi</string>
+    <string name="lock_screen_player">Kilit ekranı oynatıcısı</string>
+    <string name="lock_screen_player_subtitle">Müzik çalarken şarkıyı kilit ekranının üzerinde tam ekran gösterir. Kilidi açmak için yukarı kaydırın</string>
+    <string name="lock_screen_player_permission">Erişime izin ver</string>
+    <string name="lock_screen_player_permission_subtitle">Ekran kapandığında görünmesi için \"Diğer uygulamaların üzerinde göster\" izni gerekir</string>
+    <string name="lock_screen_flashlight">El feneri</string>
+    <string name="lock_screen_open_app">BitChord\'u aç</string>
+    <string name="lock_screen">Kilit Ekranı</string>
+    <string name="lock_screen_footer">Oynatıcı telefonunuzun kendi kilit ekranının yerini almaz, onun üzerinde durur; bu yüzden PIN, desen ve parmak iziniz telefonu korumaya devam eder. Ona ulaşmak için yukarı kaydırın veya Geri\'ye basın.</string>
+    <string name="lock_screen_when_paused">Duraklatıldığında da göster</string>
+    <string name="lock_screen_when_paused_subtitle">Yalnızca müzik çalarken değil, şarkı duraklatıldığında da görünür</string>
+    <string name="lock_screen_clock">Saat</string>
+    <string name="lock_screen_clock_subtitle">Tarihin yanında kompakt bir satır veya kapağın üstünde büyük saat</string>
+    <string name="lock_screen_clock_compact">Kompakt</string>
+    <string name="lock_screen_clock_large">Büyük</string>
+    <string name="lock_screen_animated_artwork">Hareketli kapak</string>
+    <string name="lock_screen_animated_artwork_subtitle">Kilit ekranında Canvas ve hareketli kapakları oynatır. Spotify Canvas ekranı kaplar</string>
+    <string name="lock_screen_tall_artwork">Uzun kapak</string>
+    <string name="lock_screen_tall_artwork_subtitle">Sabit kapakları kare yerine uzun 3:4 çerçeveye kırpar</string>
+    <string name="lock_screen_quick_actions">El feneri ve BitChord düğmeleri</string>
+    <string name="lock_screen_quick_actions_subtitle">Oynatıcının altındaki iki yuvarlak düğme: el feneri ve kilidi açıp uygulamayı açan düğme</string>
+    <string name="lock_screen_keep_awake">Ekranı açık tut</string>
+    <string name="lock_screen_keep_awake_subtitle">Oynatıcı gösterilirken ekranın kapanmasını engeller. Daha fazla pil kullanır</string>
     <string name="synced_lyrics">Senkronize sözler</string>
     <string name="synced_lyrics_subtitle">Söylenirken oynatıcıdaki kelimeleri aydınlatır</string>
     <string name="lyrics_sources">Söz kaynakları</string>
@@ -357,6 +383,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Mobil veri</string>
     <string name="couldnt_load_tracks">Bu parçalar yüklenemedi</string>
+    <string name="christmas_playlist">Noel Hitleri</string>
     <string name="wifi_only_download_refusal">İndirmeler yalnızca Wi-Fi ile sınırlıdır. Mobil veri kullanmak için Ayarlar\'dan bunu kapatın.</string>
     <string name="pinned_playlist_limit">Yalnızca %1$d çalma listesi sabitlenebilir</string>
     <string name="downloaded_playlist">İndirilen çalma listesi</string>
@@ -713,6 +740,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Şarkı sözlerindeki mikrofon vokali, davulu, bası ve enstrümanları açar veya kısar</string>
     <string name="karaoke_setting_unsupported">Bu telefon Karaoke için yeterince hızlı değil</string>
+    <string name="karaoke_setting_vocals_only">Şarkı sözlerindeki mikrofon vokali açar veya kısar. Davul, bas ve enstrümanlar için daha hızlı bir telefon gerekir</string>
+    <string name="karaoke_reason_low_ram">Android bu telefonu düşük bellekli olarak işaretliyor</string>
+    <string name="karaoke_reason_memory">Bellek: %1$s GB (%2$d GB gerekir)</string>
+    <string name="karaoke_reason_cores">CPU çekirdeği: %1$d (%2$d gerekir)</string>
+    <string name="karaoke_reason_32bit">Yalnızca 32 bit (64 bit gerekir)</string>
+    <string name="karaoke_reason_too_slow">Hız: %2$d iş parçacığıyla oynatmanın %1$s katı (%3$s kat gerekir)</string>
+    <string name="karaoke_reason_too_slow_untimed">Oynatmaya yetişemeyecek kadar yavaş</string>
     <string name="karaoke_enable_title">Karaoke açılsın mı?</string>
     <string name="karaoke_enable_warning">Karaoke açıkken Automix durur. Karaoke her şarkıyı çalarken telefonunuzda ayırır; bu yüzden telefon ısınabilir ve orta seviye ya da giriş seviyesi telefonlarda çalışmayabilir.</string>
     <string name="karaoke_enable">Aç</string>
@@ -1695,4 +1729,6 @@
     <string name="connect_addon_already">%1$s zaten burada</string>
     <string name="connect_addon_failed">%1$s eklenemedi</string>
     <string name="connect_footer">Aynı Wi-Fi veya Ethernet ağında, bu telefonun erişim noktasında ve USB üzerinden internet paylaşımında çalışır. Eşleştirilen bilgisayar, yeniden başlatma veya IP adresi değişikliğinden sonra bile kendiliğinden yeniden bağlanır.</string>
+    <string name="connect_download_pc">Bilgisayar için BitChord\'u indir</string>
+    <string name="connect_download_pc_subtitle">Masaüstü uygulaması, GitHub\'da ücretsiz</string>
 </resources>

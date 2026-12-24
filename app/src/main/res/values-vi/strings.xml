@@ -226,6 +226,8 @@
     <string name="automix_overview">Tổng quan Automix</string>
     <string name="automix_performance">Hiệu năng Automix</string>
     <string name="automix_performance_subtitle">Đặt mức sử dụng CPU cho phân tích nền</string>
+    <string name="automix_same_album">Mix bài trong album</string>
+    <string name="automix_same_album_subtitle">Mix cả các bài liên tiếp cùng album thay vì phát liền mạch</string>
     <string name="automix_performance_warning">Hiệu năng cao hơn phân tích nhanh hơn, nhưng có thể tốn pin hơn và làm máy ấm lên.</string>
     <string name="automix_mode_efficient">Tiết kiệm</string>
     <string name="automix_mode_efficient_subtitle">1 luồng · ít nóng và tốn ít pin nhất · phân tích có thể lâu hơn</string>
@@ -236,6 +238,8 @@
     <string name="skip_silence">Bỏ qua đoạn im lặng</string>
     <string name="skip_silence_subtitle">Cắt bớt các khoảng lặng dài hơn 1 giây</string>
     <string name="skip_silence_float_subtitle">Không khả dụng với đầu ra float 32-bit</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">Bộ chỉnh âm</string>
     <string name="equalizer_subtitle">Bảng điều khiển hệ thống của thiết bị</string>
     <string name="show_nerd_stats">Thống kê chi tiết</string>
@@ -259,6 +263,28 @@
     <string name="player_theme_simple_subtitle">Ảnh bìa làm mờ phía sau toàn bộ trình phát</string>
     <string name="player_theme_legacy_subtitle">Mang lại các đốm màu chuyển động phía sau trình phát từ phiên bản 1.5</string>
     <string name="animated_cover_art">Ảnh bìa động</string>
+    <string name="lock_screen_player">Trình phát trên màn hình khóa</string>
+    <string name="lock_screen_player_subtitle">Hiển thị bài hát toàn màn hình trên màn hình khóa khi đang phát nhạc. Vuốt lên để mở khóa</string>
+    <string name="lock_screen_player_permission">Cho phép truy cập</string>
+    <string name="lock_screen_player_permission_subtitle">Cần quyền \"Hiển thị trên các ứng dụng khác\" để xuất hiện khi màn hình tắt</string>
+    <string name="lock_screen_flashlight">Đèn pin</string>
+    <string name="lock_screen_open_app">Mở BitChord</string>
+    <string name="lock_screen">Màn hình khóa</string>
+    <string name="lock_screen_footer">Trình phát hiển thị bên trên màn hình khóa của điện thoại chứ không thay thế nó, nên mã PIN, hình mở khóa và vân tay vẫn bảo vệ điện thoại của bạn. Vuốt lên hoặc nhấn Quay lại để về màn hình khóa.</string>
+    <string name="lock_screen_when_paused">Hiển thị khi tạm dừng</string>
+    <string name="lock_screen_when_paused_subtitle">Cũng xuất hiện khi bài hát tạm dừng, không chỉ khi đang phát nhạc</string>
+    <string name="lock_screen_clock">Đồng hồ</string>
+    <string name="lock_screen_clock_subtitle">Một dòng gọn bên cạnh ngày, hoặc đồng hồ lớn phía trên ảnh bìa</string>
+    <string name="lock_screen_clock_compact">Gọn</string>
+    <string name="lock_screen_clock_large">Lớn</string>
+    <string name="lock_screen_animated_artwork">Ảnh bìa động</string>
+    <string name="lock_screen_animated_artwork_subtitle">Phát Canvas và ảnh bìa chuyển động trên màn hình khóa. Spotify Canvas phủ kín màn hình</string>
+    <string name="lock_screen_tall_artwork">Ảnh bìa dọc</string>
+    <string name="lock_screen_tall_artwork_subtitle">Cắt ảnh bìa tĩnh thành khung dọc 3:4 thay vì hình vuông</string>
+    <string name="lock_screen_quick_actions">Nút đèn pin và BitChord</string>
+    <string name="lock_screen_quick_actions_subtitle">Hai nút tròn bên dưới trình phát: đèn pin và nút mở khóa vào ứng dụng</string>
+    <string name="lock_screen_keep_awake">Giữ màn hình luôn bật</string>
+    <string name="lock_screen_keep_awake_subtitle">Ngăn màn hình tắt khi trình phát đang hiển thị. Tốn pin hơn</string>
     <string name="synced_lyrics">Lời bài hát đồng bộ</string>
     <string name="synced_lyrics_subtitle">Làm sáng các từ trên trình phát khi đang được hát</string>
     <string name="lyrics_sources">Nguồn lời bài hát</string>
@@ -372,6 +398,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">Dữ liệu di động</string>
     <string name="couldnt_load_tracks">Không thể tải các bài hát này</string>
+    <string name="christmas_playlist">Hit Giáng sinh</string>
     <string name="wifi_only_download_refusal">Tải xuống đang bị giới hạn chỉ qua Wi-Fi. Hãy tắt tùy chọn đó trong Cài đặt để sử dụng dữ liệu di động.</string>
     <string name="pinned_playlist_limit">Chỉ có thể ghim tối đa %1$d danh sách phát</string>
     <string name="downloaded_playlist">Danh sách phát đã tải</string>
@@ -714,6 +741,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Micro trong lời bài hát giúp tăng hoặc giảm giọng hát, trống, bass và nhạc cụ</string>
     <string name="karaoke_setting_unsupported">Điện thoại này không đủ nhanh để chạy Karaoke</string>
+    <string name="karaoke_setting_vocals_only">Micrô trong lời bài hát giúp tăng hoặc giảm giọng hát. Trống, bass và nhạc cụ cần điện thoại nhanh hơn</string>
+    <string name="karaoke_reason_low_ram">Android đánh dấu điện thoại này là thiết bị ít bộ nhớ</string>
+    <string name="karaoke_reason_memory">Bộ nhớ: %1$s GB (cần %2$d GB)</string>
+    <string name="karaoke_reason_cores">Nhân CPU: %1$d (cần %2$d)</string>
+    <string name="karaoke_reason_32bit">Chỉ 32-bit (cần 64-bit)</string>
+    <string name="karaoke_reason_too_slow">Tốc độ: %1$s× tốc độ phát trên %2$d luồng (cần %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Quá chậm để theo kịp khi phát</string>
     <string name="karaoke_enable_title">Bật Karaoke?</string>
     <string name="karaoke_enable_warning">Automix sẽ dừng khi Karaoke đang bật. Karaoke tách từng bài hát ngay trên điện thoại khi phát, nên điện thoại có thể nóng lên và có thể không hoạt động trên điện thoại tầm trung hoặc giá rẻ.</string>
     <string name="karaoke_enable">Bật</string>
@@ -1649,4 +1683,6 @@
     <string name="connect_addon_already">%1$s đã có ở đây</string>
     <string name="connect_addon_failed">Không thể thêm %1$s</string>
     <string name="connect_footer">Hoạt động trên cùng mạng Wi-Fi hoặc Ethernet, qua điểm phát sóng của điện thoại này và chia sẻ kết nối qua USB. Máy tính đã ghép đôi sẽ tự kết nối lại, kể cả sau khi khởi động lại hoặc đổi địa chỉ IP.</string>
+    <string name="connect_download_pc">Tải BitChord cho máy tính</string>
+    <string name="connect_download_pc_subtitle">Ứng dụng máy tính, miễn phí trên GitHub</string>
 </resources>

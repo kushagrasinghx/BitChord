@@ -223,4 +223,20 @@
     <string name="mixes_yours">Ваши миксы</string>
     <string name="mixes_none">Миксов пока нет. Продолжайте слушать, и YouTube Music создаст их для вас.</string>
     <string name="home_chip_empty">Здесь пока ничего нет.</string>
+    <string name="library_search_in">Поиск: %1$s</string>
+    <string name="library_search_no_matches">Ничего не найдено по запросу «%1$s»</string>
+    <string name="library_search_no_matches_hint">Попробуйте другое написание или другое ключевое слово.</string>
+    <string name="library_view_list">Список</string>
+    <string name="library_view_grid">Сетка</string>
+    <string name="library_sort_recents">Недавние</string>
+    <string name="library_sort_alphabetical">По алфавиту</string>
+    <string name="library_sort_alphabetical_desc">По алфавиту (Я–А)</string>
+    <string name="library_kind_playlist">Плейлист</string>
+    <string name="library_kind_album">Альбом</string>
+    <plurals name="library_item_count">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элемента</item>
+    </plurals>
 </resources>

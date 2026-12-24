@@ -257,6 +257,8 @@
     <string name="automix_overview">Automix 개요</string>
     <string name="automix_performance">Automix 성능</string>
     <string name="automix_performance_subtitle">백그라운드 분석에 사용할 CPU 자원을 설정합니다</string>
+    <string name="automix_same_album">앨범 트랙 믹스</string>
+    <string name="automix_same_album_subtitle">같은 앨범의 연속된 곡도 갭리스 재생 대신 믹스합니다</string>
     <string name="automix_performance_warning">성능이 높을수록 곡을 빠르게 분석하지만, 배터리를 더 사용하고 휴대전화가 뜨거워질 수 있습니다.</string>
     <string name="automix_mode_efficient">효율</string>
     <string name="automix_mode_efficient_subtitle">스레드 1개 · 발열 및 배터리 소모 최소화 · 분석이 오래 걸릴 수 있음</string>
@@ -267,6 +269,8 @@
     <string name="skip_silence">무음 건너뛰기</string>
     <string name="skip_silence_subtitle">1초를 초과하는 무음 구간 건너뛰기</string>
     <string name="skip_silence_float_subtitle">32비트 부동소수점 출력에서는 이용 불가</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="content_preferences">콘텐츠 설정</string>
     <string name="hide_recents">최근 항목 숨기기</string>
     <string name="hide_home_videos">홈에서 동영상 숨기기</string>
@@ -363,6 +367,28 @@
     <string name="player_theme_simple_subtitle">플레이어 전체 뒤에 흐린 커버를 표시합니다</string>
     <string name="player_theme_legacy_subtitle">v1.5 버전의 플레이어 뒤에서 떠다니던 색상 거품을 다시 표시합니다</string>
     <string name="animated_cover_art">움직이는 앨범 아트</string>
+    <string name="lock_screen_player">잠금 화면 플레이어</string>
+    <string name="lock_screen_player_subtitle">음악이 재생되는 동안 잠금 화면 위에 곡을 전체 화면으로 표시합니다. 위로 스와이프하면 잠금이 해제됩니다</string>
+    <string name="lock_screen_player_permission">접근 허용</string>
+    <string name="lock_screen_player_permission_subtitle">화면이 꺼질 때 표시하려면 \'다른 앱 위에 표시\' 권한이 필요합니다</string>
+    <string name="lock_screen_flashlight">손전등</string>
+    <string name="lock_screen_open_app">BitChord 열기</string>
+    <string name="lock_screen">잠금 화면</string>
+    <string name="lock_screen_footer">플레이어는 휴대전화의 잠금 화면을 대체하지 않고 그 위에 표시되므로 PIN, 패턴, 지문이 계속 휴대전화를 보호합니다. 위로 스와이프하거나 뒤로를 누르면 잠금 화면으로 이동합니다.</string>
+    <string name="lock_screen_when_paused">일시정지 중에도 표시</string>
+    <string name="lock_screen_when_paused_subtitle">음악이 재생될 때뿐 아니라 곡이 일시정지되었을 때도 표시됩니다</string>
+    <string name="lock_screen_clock">시계</string>
+    <string name="lock_screen_clock_subtitle">날짜 옆의 간결한 한 줄 또는 아트워크 위의 큰 시계</string>
+    <string name="lock_screen_clock_compact">간결하게</string>
+    <string name="lock_screen_clock_large">크게</string>
+    <string name="lock_screen_animated_artwork">움직이는 아트워크</string>
+    <string name="lock_screen_animated_artwork_subtitle">잠금 화면에서 Canvas와 움직이는 커버를 재생합니다. Spotify Canvas는 화면을 가득 채웁니다</string>
+    <string name="lock_screen_tall_artwork">세로형 아트워크</string>
+    <string name="lock_screen_tall_artwork_subtitle">정지된 커버를 정사각형 대신 세로로 긴 3:4 비율로 자릅니다</string>
+    <string name="lock_screen_quick_actions">손전등 및 BitChord 버튼</string>
+    <string name="lock_screen_quick_actions_subtitle">플레이어 아래의 둥근 버튼 두 개: 손전등, 그리고 잠금을 해제하고 앱을 여는 버튼</string>
+    <string name="lock_screen_keep_awake">화면 켜짐 유지</string>
+    <string name="lock_screen_keep_awake_subtitle">플레이어가 표시되는 동안 화면이 꺼지지 않게 합니다. 배터리를 더 많이 사용합니다</string>
     <string name="artist_signatures">아티스트 서명</string>
     <string name="artist_signatures_subtitle">Apple Music에 타이틀 로고가 없으면 자필 서명을 표시합니다</string>
     <string name="artist_signatures_url">서명 API URL</string>
@@ -523,6 +549,7 @@
     <string name="wifi">Wi-Fi</string>
     <string name="mobile_data">모바일 데이터</string>
     <string name="couldnt_load_tracks">음악을 불러올 수 없습니다</string>
+    <string name="christmas_playlist">크리스마스 히트곡</string>
     <string name="wifi_only_download_refusal">Wi-Fi에서만 다운로드하도록 제한되었습니다. 모바일 데이터를 사용하려면 제한 설정을 끄세요.</string>
     <string name="pinned_playlist_limit">재생목록은 %1$d개만 고정할 수 있습니다</string>
     <string name="downloaded_playlist">다운로드한 재생목록</string>
@@ -905,6 +932,13 @@
     <string name="karaoke_setting">노래방</string>
     <string name="karaoke_setting_subtitle">가사 화면의 마이크로 보컬, 드럼, 베이스, 악기 볼륨을 조절합니다</string>
     <string name="karaoke_setting_unsupported">이 휴대전화는 노래방을 실행하기에 충분히 빠르지 않습니다</string>
+    <string name="karaoke_setting_vocals_only">가사의 마이크로 보컬을 키우거나 줄입니다. 드럼, 베이스, 악기는 더 빠른 휴대전화가 필요합니다</string>
+    <string name="karaoke_reason_low_ram">Android가 이 휴대전화를 저메모리 기기로 분류합니다</string>
+    <string name="karaoke_reason_memory">메모리: %1$s GB(%2$d GB 필요)</string>
+    <string name="karaoke_reason_cores">CPU 코어: %1$d개(%2$d개 필요)</string>
+    <string name="karaoke_reason_32bit">32비트 전용(64비트 필요)</string>
+    <string name="karaoke_reason_too_slow">속도: 스레드 %2$d개로 재생 속도의 %1$s배(%3$s배 필요)</string>
+    <string name="karaoke_reason_too_slow_untimed">재생을 따라가기에는 너무 느림</string>
     <string name="karaoke_enable_title">노래방을 켤까요?</string>
     <string name="karaoke_enable_warning">노래방이 켜져 있는 동안 Automix가 멈춥니다. 노래방은 재생 중인 곡을 휴대전화에서 직접 분리하므로 기기가 뜨거워질 수 있으며, 중급형이나 보급형 휴대전화에서는 작동하지 않을 수 있습니다.</string>
     <string name="karaoke_enable">켜기</string>
@@ -1585,4 +1619,6 @@
     <string name="connect_addon_already">%1$s은(는) 이미 있습니다</string>
     <string name="connect_addon_failed">%1$s을(를) 추가할 수 없습니다</string>
     <string name="connect_footer">같은 Wi-Fi 또는 이더넷 네트워크, 이 휴대전화의 핫스팟, USB 테더링에서 작동합니다. 페어링한 PC는 다시 시작하거나 IP 주소가 바뀌어도 자동으로 다시 연결됩니다.</string>
+    <string name="connect_download_pc">PC용 BitChord 다운로드</string>
+    <string name="connect_download_pc_subtitle">데스크톱 앱, GitHub에서 무료</string>
 </resources>

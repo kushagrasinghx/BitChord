@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -139,7 +140,9 @@ internal fun SpotifyStyleLibraryPage(
             state = gridState,
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(if (gridView) LIBRARY_GRID_SPACING else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(if (gridView) 20.dp else 0.dp),
+            // No vertical arrangement: it would space the search field and the
+            // sort row too, so they jumped by its gap on every view switch.
+            // Grid cards carry their row gap themselves (GRID_ROW_GAP).
             modifier = Modifier.padding(horizontal = if (gridView) PAGE_GUTTER else 0.dp),
         ) {
             val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
@@ -167,13 +170,15 @@ internal fun SpotifyStyleLibraryPage(
             if (onNewPlaylist != null && query.isBlank()) {
                 item(key = "leading", span = if (gridView) null else full) {
                     if (gridView) {
-                        NewShelfCard(
-                            icon = BitChordIcons.Plus,
-                            label = stringResource(Res.string.new_playlist),
-                            subtitle = stringResource(Res.string.saved_to_youtube_music),
-                            onClick = onNewPlaylist,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Box(Modifier.padding(top = GRID_ROW_GAP)) {
+                            NewShelfCard(
+                                icon = BitChordIcons.Plus,
+                                label = stringResource(Res.string.new_playlist),
+                                subtitle = stringResource(Res.string.saved_to_youtube_music),
+                                onClick = onNewPlaylist,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     } else {
                         SpotifyNewPlaylistRow(onClick = onNewPlaylist)
                     }
@@ -187,13 +192,15 @@ internal fun SpotifyStyleLibraryPage(
             items(filtered, key = { "item:" + (it.browseId ?: it.title) }) { item ->
                 val pinned = item.browseId != null && item.browseId in pinnedPlaylists
                 if (gridView) {
-                    ShelfCard(
-                        item = item,
-                        onClick = { onItemClick(item) },
-                        onLongPress = { onItemLongPress(item) },
-                        modifier = Modifier.fillMaxWidth(),
-                        isPinned = pinned,
-                    )
+                    Box(Modifier.padding(top = GRID_ROW_GAP)) {
+                        ShelfCard(
+                            item = item,
+                            onClick = { onItemClick(item) },
+                            onLongPress = { onItemLongPress(item) },
+                            modifier = Modifier.fillMaxWidth(),
+                            isPinned = pinned,
+                        )
+                    }
                 } else {
                     SpotifyLibraryRow(
                         item = item,
@@ -327,7 +334,16 @@ private fun LibrarySortViewRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onToggleView) {
+        // Padded like the sort control on the left rather than as an
+        // IconButton, whose 48dp box left a wider gap after the icon than the
+        // gutter before the sort icon.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(role = Role.Button, onClick = onToggleView)
+                .padding(vertical = 6.dp, horizontal = 2.dp),
+        ) {
             Icon(
                 imageVector = if (gridView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                 contentDescription = stringResource(
@@ -348,6 +364,9 @@ private fun LibrarySort.spotifyLabel(): String = when (this) {
 }
 
 private val ROW_ART = 64.dp
+
+/** The gap above each row of grid cards, which the grid itself no longer adds. */
+private val GRID_ROW_GAP = 20.dp
 
 /** One Spotify-style library row: square art, bold title, "Playlist • owner" beneath. */
 @Composable

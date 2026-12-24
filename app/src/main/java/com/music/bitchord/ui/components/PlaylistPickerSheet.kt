@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,8 +79,15 @@ import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.needsPlaylistMembershipFallback
+import com.music.bitchord.ui.togglePlaylistMembershipDraft
 import java.util.Locale
 import kotlinx.coroutines.launch
+
+sealed interface PlaylistPickerMode {
+    class Membership(val onSave: (List<UserPlaylist>, List<UserPlaylist>) -> Unit) : PlaylistPickerMode
+    class Batch(val onAdd: (List<UserPlaylist>) -> Unit) : PlaylistPickerMode
+}
 
 /**
  * Where a track goes: one of the account's playlists, or a new one.
@@ -99,7 +107,8 @@ import kotlinx.coroutines.launch
  *
  * Playlists are ticked rather than picked: one track often belongs in more
  * than one list, and a sheet that closed on the first tap meant opening it
- * again for each. [onAdd] gets every ticked playlist at once.
+ * again for each. Membership saves contain only changed playlists; batch
+ * selection passes the selected destinations to its own callback.
  *
  * [offline] is the same sheet over the device's own playlists, for a track
  * that is a file on it: nothing is saved to the account, so the new-playlist
@@ -110,9 +119,15 @@ import kotlinx.coroutines.launch
 fun PlaylistPickerSheet(
     playlists: List<UserPlaylist>,
     loading: Boolean,
-    onAdd: (List<UserPlaylist>) -> Unit,
+    mode: PlaylistPickerMode,
     onCreate: (String, PlaylistPrivacy) -> Unit,
     onDismiss: () -> Unit,
+    loadMembership: suspend (UserPlaylist, Song) -> Result<Boolean> = { _, _ -> Result.failure(IllegalStateException("No membership source")) },
+    initialMembership: Map<String, Boolean> = emptyMap(),
+    loadInitialMembership: (suspend (Song) -> Map<String, Boolean>)? = null,
+    membershipRevision: Long = 0L,
+    discoveryError: Boolean = false,
+    onRetryDiscovery: () -> Unit = {},
     song: Song? = null,
     startCreating: Boolean = false,
     offline: Boolean = false,
@@ -120,16 +135,28 @@ fun PlaylistPickerSheet(
     songs: List<Song> = emptyList(),
 ) {
     var creating by remember { mutableStateOf(startCreating) }
-    // By id rather than by value: the list is re-fetched under an open sheet,
-    // and a refreshed row must stay ticked.
+    // An edit refreshes the answers, not the user's draft. Unresolved rows have no draft.
+    var bulkAnswers by remember(membershipRevision) { mutableStateOf<Map<String, Boolean>?>(null) }
+    var rowAnswers by remember(membershipRevision) { mutableStateOf(emptyMap<String, Boolean>()) }
+    var draft by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    var failed by remember(membershipRevision) { mutableStateOf(emptySet<String>()) }
+    var retries by remember(membershipRevision) { mutableStateOf(emptyMap<String, Int>()) }
+    val onlineMembership = mode is PlaylistPickerMode.Membership && !offline && song != null
+    LaunchedEffect(onlineMembership, song?.videoId, membershipRevision, creating) {
+        if (onlineMembership && song != null && !creating && bulkAnswers == null) {
+            bulkAnswers = loadInitialMembership?.invoke(song).orEmpty()
+        }
+    }
+    // Batch selection and membership drafts both survive filtering and refreshes.
     var selected by remember { mutableStateOf(emptySet<String>()) }
-    // Find a playlist: narrows the list as it's typed. Ticks on playlists it
-    // hides are kept, so a search can't quietly drop one already chosen.
+    // A progressive refresh may temporarily omit a touched row. Keep the
+    // actual destination so confirmation cannot silently discard its edit.
+    var touched by remember { mutableStateOf(emptyMap<String, UserPlaylist>()) }
     var query by remember { mutableStateOf("") }
-    // A keyed list holds on to the row it was showing, so narrowing or clearing
-    // the search left the list wherever that row now sits — mid-way down the
-    // full list after a clear. Each new query starts the list from its top.
     val listState = rememberLazyListState()
+    val visiblePlaylistIds by remember(listState) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key } }
+    }
     LaunchedEffect(query) { listState.scrollToItem(0) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -146,7 +173,7 @@ fun PlaylistPickerSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!closing) onDismiss() },
         sheetState = sheetState,
         // It reaches the top of the screen, where corners would only cut two
         // notches out of the status bar's background.
@@ -159,7 +186,9 @@ fun PlaylistPickerSheet(
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
         BackHandler {
-            if (creating && !startCreating) creating = false else closeAfter {}
+            if (!closing) {
+                if (creating && !startCreating) creating = false else closeAfter {}
+            }
         }
 
         Column(
@@ -181,13 +210,28 @@ fun PlaylistPickerSheet(
                     leadingIcon = SfIcons.Close,
                     leadingDescription = stringResource(R.string.close),
                     onLeading = { closeAfter {} },
-                    confirmDescription = if (selected.isEmpty()) {
+                    confirmDescription = if (mode is PlaylistPickerMode.Membership) {
+                        stringResource(R.string.save)
+                    } else if (selected.isEmpty()) {
                         stringResource(R.string.add_to_playlist)
                     } else {
                         pluralStringResource(R.plurals.add_to_playlists_count, selected.size, selected.size)
                     },
-                    confirmEnabled = selected.isNotEmpty(),
-                    onConfirm = { closeAfter { onAdd(playlists.filter { it.playlistId in selected }) } },
+                    confirmEnabled = !closing && (mode is PlaylistPickerMode.Membership || selected.isNotEmpty()),
+                    onConfirm = {
+                        if (!closing) {
+                            val targets = (playlists + touched.values).distinctBy { it.playlistId }
+                            closeAfter {
+                                when (mode) {
+                                    is PlaylistPickerMode.Batch -> mode.onAdd(targets.filter { it.playlistId in selected })
+                                    is PlaylistPickerMode.Membership -> mode.onSave(
+                                        targets.filter { draft[it.playlistId] == true },
+                                        targets.filter { draft[it.playlistId] == false },
+                                    )
+                                }
+                            }
+                        }
+                    },
                 )
                 if (songs.isNotEmpty()) {
                     Text(
@@ -209,8 +253,17 @@ fun PlaylistPickerSheet(
                 ActionRow(
                     icon = BitChordIcons.Plus,
                     label = stringResource(R.string.new_playlist),
-                    onClick = { creating = true },
+                    onClick = { if (!closing) creating = true },
                 )
+
+                if (discoveryError) {
+                    Text(
+                        text = stringResource(R.string.retry),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.clickable(onClick = onRetryDiscovery)
+                            .padding(horizontal = 22.dp, vertical = 8.dp),
+                    )
+                }
 
                 when {
                     // Only while there is nothing to show: re-fetching under a
@@ -252,12 +305,47 @@ fun PlaylistPickerSheet(
                             contentPadding = WindowInsets.navigationBars.asPaddingValues(),
                         ) {
                             items(shown, key = { it.playlistId }) { playlist ->
-                                val ticked = playlist.playlistId in selected
+                                val id = playlist.playlistId
+                                val confirmed = initialMembership[id] ?: bulkAnswers?.get(id) ?: rowAnswers[id]
+                                val retry = retries[id] ?: 0
+                                val needsFallback = onlineMembership && needsPlaylistMembershipFallback(
+                                    visible = id in visiblePlaylistIds,
+                                    bulkComplete = bulkAnswers != null,
+                                    confirmed = confirmed,
+                                )
+                                LaunchedEffect(id, song?.videoId, membershipRevision, needsFallback, retry) {
+                                    if (onlineMembership && song != null && needsFallback && id !in failed) {
+                                        loadMembership(playlist, song).fold(
+                                            onSuccess = { present -> rowAnswers = rowAnswers + (id to present) },
+                                            onFailure = { failed = failed + id },
+                                        )
+                                    }
+                                }
+                                val ticked = if (mode is PlaylistPickerMode.Batch) id in selected else draft[id] ?: confirmed
+                                val retryable = onlineMembership && confirmed == null && id in failed
                                 PlaylistRow(
                                     playlist = playlist,
                                     selected = ticked,
+                                    failed = retryable && ticked == null,
+                                    enabled = !closing && (ticked != null || retryable),
                                     onClick = {
-                                        selected = if (ticked) selected - playlist.playlistId else selected + playlist.playlistId
+                                        if (!closing) {
+                                            if (mode is PlaylistPickerMode.Batch) {
+                                                touched = touched + (id to playlist)
+                                                selected = if (id in selected) selected - id else selected + id
+                                            } else if (ticked == null && retryable) {
+                                                failed = failed - id
+                                                retries = retries + (id to retry + 1)
+                                            } else {
+                                                val choice = togglePlaylistMembershipDraft(confirmed, draft[id])
+                                                if (choice == null) {
+                                                    draft = draft - id
+                                                } else {
+                                                    touched = touched + (id to playlist)
+                                                    draft = draft + (id to choice)
+                                                }
+                                            }
+                                        }
                                     },
                                 )
                             }
@@ -362,11 +450,11 @@ private fun SheetTopBar(
 }
 
 @Composable
-private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -> Unit) {
+private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean?, failed: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -399,12 +487,16 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
             }
         }
         Spacer(Modifier.width(12.dp))
-        Icon(
-            imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
-        )
+        when {
+            failed -> Text(stringResource(R.string.retry), color = MaterialTheme.colorScheme.error)
+            selected == null -> Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> Icon(
+                imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+        }
     }
 }
 

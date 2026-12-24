@@ -108,6 +108,13 @@ object KaraokeDevice {
         }
         mayRun = hardware.isEmpty()
         val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { prefs = it }
+        // A verdict reached under older rules is forgotten once, whatever the version code: a
+        // phone turned away by them (before the second try on more threads, or with the
+        // session's opening counted against it) is timed afresh, and only fails on these.
+        if (stored.getInt(KEY_RULES, 0) < RULES) {
+            stored.edit().clear().putInt(KEY_RULES, RULES).apply()
+            Log.i(TAG, "verdict from older rules dropped: timing again")
+        }
         // Timed again when the app or the model changes: either may run faster.
         val timedHere = stored.getInt(KEY_VERSION, -1) == BuildConfig.VERSION_CODE &&
             stored.getString(KEY_MODEL, null) == AutomixModels.STEMS.fileName
@@ -192,6 +199,10 @@ object KaraokeDevice {
     private const val KEY_SPEED_THREADS = "speed_threads"
     private const val KEY_VERSION = "version"
     private const val KEY_MODEL = "model"
+    private const val KEY_RULES = "rules"
+
+    /** The rules a stored verdict was reached by; raise it to have every phone timed again. */
+    private const val RULES = 2
 
     /** An 8 GB phone reports a little under 8e9 bytes, what the system keeps for itself taken off. */
     private const val MIN_MEMORY_BYTES = 7_000_000_000L

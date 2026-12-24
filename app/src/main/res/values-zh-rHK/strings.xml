@@ -1703,6 +1703,10 @@
     <string name="source_proxy_test">測試此來源的代理</string>
     <string name="auto_play_on_bluetooth_connection">連接藍牙時自動播放</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">藍牙耳機或喇叭連接時繼續播放，除非是你自己暫停的</string>
+    <string name="set_custom_cover">設定自訂封面</string>
+    <string name="change_custom_cover">更換自訂封面</string>
+    <string name="remove_custom_cover">移除自訂封面</string>
+    <string name="custom_cover_failed">無法更新封面</string>
     <string name="disable_artist_video">關閉藝人循環影片</string>
     <string name="disable_artist_video_subtitle">在藝人頁面和首頁精選推薦中顯示靜態相片，而非循環影片</string>
     <string name="keep_screen_on">保持螢幕開啟</string>

@@ -1643,6 +1643,10 @@
     <string name="source_proxy_test">Kiểm tra proxy của nguồn này</string>
     <string name="auto_play_on_bluetooth_connection">Tự động phát khi kết nối Bluetooth</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Tiếp tục phát khi tai nghe hoặc loa Bluetooth kết nối, trừ khi bạn tự tạm dừng</string>
+    <string name="set_custom_cover">Đặt ảnh bìa tùy chỉnh</string>
+    <string name="change_custom_cover">Đổi ảnh bìa tùy chỉnh</string>
+    <string name="remove_custom_cover">Xóa ảnh bìa tùy chỉnh</string>
+    <string name="custom_cover_failed">Không thể cập nhật ảnh bìa</string>
     <string name="disable_artist_video">Tắt video lặp của nghệ sĩ</string>
     <string name="disable_artist_video_subtitle">Hiển thị ảnh tĩnh thay cho video lặp trên trang nghệ sĩ và mục đề xuất hàng đầu ở Trang chủ</string>
     <string name="keep_screen_on">Giữ màn hình luôn bật</string>

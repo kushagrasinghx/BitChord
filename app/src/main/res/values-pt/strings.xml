@@ -661,6 +661,13 @@
     <string name="karaoke_setting">Karaokê</string>
     <string name="karaoke_setting_subtitle">Um microfone na letra aumenta ou diminui vocais, bateria, baixo e instrumentos</string>
     <string name="karaoke_setting_unsupported">Este celular não é rápido o suficiente para o karaokê</string>
+    <string name="karaoke_setting_vocals_only">Um microfone na letra aumenta ou diminui a voz. Bateria, baixo e instrumentos precisam de um celular mais rápido</string>
+    <string name="karaoke_reason_low_ram">O Android marca este celular como de pouca memória</string>
+    <string name="karaoke_reason_memory">Memória: %1$s GB (precisa de %2$d GB)</string>
+    <string name="karaoke_reason_cores">Núcleos de CPU: %1$d (precisa de %2$d)</string>
+    <string name="karaoke_reason_32bit">Só 32 bits (precisa de 64 bits)</string>
+    <string name="karaoke_reason_too_slow">Velocidade: %1$s× a reprodução com %2$d threads (precisa de %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Lento demais para acompanhar a reprodução</string>
     <string name="karaoke_enable_title">Ativar o karaokê?</string>
     <string name="karaoke_enable_warning">O Automix para enquanto o karaokê está ativado. O karaokê separa cada música no seu celular enquanto toca, então ele pode esquentar, e pode não funcionar em celulares intermediários ou básicos.</string>
     <string name="karaoke_enable">Ativar</string>

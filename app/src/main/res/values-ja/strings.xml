@@ -689,6 +689,13 @@
     <string name="karaoke_setting">カラオケ</string>
     <string name="karaoke_setting_subtitle">歌詞画面のマイクで、ボーカル・ドラム・ベース・楽器の音量を調整できます</string>
     <string name="karaoke_setting_unsupported">この端末はカラオケを動かすには性能が足りません</string>
+    <string name="karaoke_setting_vocals_only">歌詞のマイクでボーカルの音量を上げ下げできます。ドラム、ベース、楽器にはより高速な端末が必要です</string>
+    <string name="karaoke_reason_low_ram">Android がこの端末を低メモリ端末と判定しています</string>
+    <string name="karaoke_reason_memory">メモリ：%1$s GB（%2$d GB 必要）</string>
+    <string name="karaoke_reason_cores">CPU コア：%1$d（%2$d 必要）</string>
+    <string name="karaoke_reason_32bit">32 ビットのみ（64 ビットが必要）</string>
+    <string name="karaoke_reason_too_slow">速度：%2$d スレッドで再生の %1$s 倍（%3$s 倍が必要）</string>
+    <string name="karaoke_reason_too_slow_untimed">再生に追いつけないほど遅い</string>
     <string name="karaoke_enable_title">カラオケをオンにしますか？</string>
     <string name="karaoke_enable_warning">カラオケがオンの間、Automix は停止します。カラオケは再生中の曲を端末上で分離するため、端末が熱くなることがあり、ミドルレンジやエントリー向けの端末では動作しない場合があります。</string>
     <string name="karaoke_enable">オンにする</string>

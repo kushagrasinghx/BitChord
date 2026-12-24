@@ -689,6 +689,13 @@
     <string name="karaoke_setting">卡拉 OK</string>
     <string name="karaoke_setting_subtitle">歌詞畫面中的咪高峰可調高或調低人聲、鼓、低音結他和樂器</string>
     <string name="karaoke_setting_unsupported">這部手機速度不夠，未能運行卡拉 OK</string>
+    <string name="karaoke_setting_vocals_only">歌詞中的咪高峰可調高或調低人聲。鼓、低音結他和樂器需要更快的手機</string>
+    <string name="karaoke_reason_low_ram">Android 將這部手機標示為記憶體不足</string>
+    <string name="karaoke_reason_memory">記憶體：%1$s GB（需要 %2$d GB）</string>
+    <string name="karaoke_reason_cores">CPU 核心：%1$d（需要 %2$d）</string>
+    <string name="karaoke_reason_32bit">只支援 32 位元（需要 64 位元）</string>
+    <string name="karaoke_reason_too_slow">速度：%2$d 條執行緒下為播放速度的 %1$s 倍（需要 %3$s 倍）</string>
+    <string name="karaoke_reason_too_slow_untimed">速度太慢，追不上播放</string>
     <string name="karaoke_enable_title">要開啟卡拉 OK 嗎？</string>
     <string name="karaoke_enable_warning">開啟卡拉 OK 時 Automix 會停止。卡拉 OK 會在播放時於手機上分離每首歌，因此手機可能發熱，在中階或入門手機上可能無法使用。</string>
     <string name="karaoke_enable">開啟</string>

@@ -689,6 +689,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Mikrofon di lirik mengeraskan atau mengecilkan vokal, drum, bas, dan instrumen</string>
     <string name="karaoke_setting_unsupported">Ponsel ini tidak cukup cepat untuk menjalankan Karaoke</string>
+    <string name="karaoke_setting_vocals_only">Mikrofon di lirik mengeraskan atau mengecilkan vokal. Drum, bas, dan instrumen butuh ponsel yang lebih cepat</string>
+    <string name="karaoke_reason_low_ram">Android menandai ponsel ini sebagai bermemori rendah</string>
+    <string name="karaoke_reason_memory">Memori: %1$s GB (perlu %2$d GB)</string>
+    <string name="karaoke_reason_cores">Inti CPU: %1$d (perlu %2$d)</string>
+    <string name="karaoke_reason_32bit">Hanya 32-bit (perlu 64-bit)</string>
+    <string name="karaoke_reason_too_slow">Kecepatan: %1$s× pemutaran dengan %2$d thread (perlu %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Terlalu lambat untuk mengikuti pemutaran</string>
     <string name="karaoke_enable_title">Aktifkan Karaoke?</string>
     <string name="karaoke_enable_warning">Automix berhenti selama Karaoke aktif. Karaoke memisahkan setiap lagu di ponsel Anda saat diputar, jadi ponsel bisa panas, dan mungkin tidak berfungsi di ponsel kelas menengah atau murah.</string>
     <string name="karaoke_enable">Aktifkan</string>

@@ -723,6 +723,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Un micrófono en la letra sube o baja las voces, la batería, el bajo y los instrumentos</string>
     <string name="karaoke_setting_unsupported">Este teléfono no es lo bastante rápido para el karaoke</string>
+    <string name="karaoke_setting_vocals_only">Un micrófono en la letra sube o baja la voz. La batería, el bajo y los instrumentos necesitan un teléfono más rápido</string>
+    <string name="karaoke_reason_low_ram">Android marca este teléfono como de poca memoria</string>
+    <string name="karaoke_reason_memory">Memoria: %1$s GB (necesita %2$d GB)</string>
+    <string name="karaoke_reason_cores">Núcleos de CPU: %1$d (necesita %2$d)</string>
+    <string name="karaoke_reason_32bit">Solo 32 bits (necesita 64 bits)</string>
+    <string name="karaoke_reason_too_slow">Velocidad: %1$s× la reproducción con %2$d hilos (necesita %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Demasiado lento para seguir la reproducción</string>
     <string name="karaoke_enable_title">¿Activar el karaoke?</string>
     <string name="karaoke_enable_warning">Automix se detiene mientras el karaoke está activado. El karaoke separa cada canción en tu teléfono mientras suena, así que puede calentarse, y es posible que no funcione en teléfonos de gama media o básica.</string>
     <string name="karaoke_enable">Activar</string>

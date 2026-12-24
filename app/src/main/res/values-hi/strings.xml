@@ -708,6 +708,13 @@
     <string name="karaoke_setting">कराओके</string>
     <string name="karaoke_setting_subtitle">लिरिक्स में माइक से आवाज़, ड्रम, बेस और वाद्य की आवाज़ कम-ज़्यादा करें</string>
     <string name="karaoke_setting_unsupported">यह फ़ोन कराओके चलाने के लिए काफ़ी तेज़ नहीं है</string>
+    <string name="karaoke_setting_vocals_only">बोल में एक माइक आवाज़ को कम या ज़्यादा करता है। ड्रम, बेस और वाद्यों के लिए ज़्यादा तेज़ फ़ोन चाहिए</string>
+    <string name="karaoke_reason_low_ram">Android इस फ़ोन को कम मेमोरी वाला मानता है</string>
+    <string name="karaoke_reason_memory">मेमोरी: %1$s GB (चाहिए %2$d GB)</string>
+    <string name="karaoke_reason_cores">CPU कोर: %1$d (चाहिए %2$d)</string>
+    <string name="karaoke_reason_32bit">सिर्फ़ 32-बिट (चाहिए 64-बिट)</string>
+    <string name="karaoke_reason_too_slow">रफ़्तार: %2$d थ्रेड पर प्लेबैक की %1$s× (चाहिए %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">प्लेबैक के साथ चलने के लिए बहुत धीमा</string>
     <string name="karaoke_enable_title">कराओके चालू करें?</string>
     <string name="karaoke_enable_warning">कराओके चालू रहने पर Automix रुक जाता है। कराओके हर गाने को बजते समय आपके फ़ोन पर ही अलग करता है, इसलिए फ़ोन गर्म हो सकता है, और मिड-रेंज या बजट फ़ोन पर यह शायद काम न करे।</string>
     <string name="karaoke_enable">चालू करें</string>

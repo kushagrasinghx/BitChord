@@ -660,6 +660,13 @@
     <string name="karaoke_setting">קריוקי</string>
     <string name="karaoke_setting_subtitle">מיקרופון במסך המילים מגביר או מנמיך שירה, תופים, בס וכלים</string>
     <string name="karaoke_setting_unsupported">הטלפון הזה לא מהיר מספיק לקריוקי</string>
+    <string name="karaoke_setting_vocals_only">מיקרופון במילים מגביר או מחליש את השירה. תופים, בס וכלים דורשים טלפון מהיר יותר</string>
+    <string name="karaoke_reason_low_ram">Android מסמן את הטלפון הזה כדל זיכרון</string>
+    <string name="karaoke_reason_memory">זיכרון: %1$s GB (נדרש %2$d GB)</string>
+    <string name="karaoke_reason_cores">ליבות מעבד: %1$d (נדרש %2$d)</string>
+    <string name="karaoke_reason_32bit">‏32 סיביות בלבד (נדרש 64 סיביות)</string>
+    <string name="karaoke_reason_too_slow">מהירות: פי %1$s מההשמעה ב-%2$d תהליכונים (נדרש פי %3$s)</string>
+    <string name="karaoke_reason_too_slow_untimed">איטי מדי כדי לעמוד בקצב ההשמעה</string>
     <string name="karaoke_enable_title">להפעיל קריוקי?</string>
     <string name="karaoke_enable_warning">Automix מושהה כל עוד הקריוקי פועל. הקריוקי מפריד כל שיר בטלפון בזמן הניגון, ולכן הטלפון עלול להתחמם, וייתכן שהוא לא יעבוד בטלפונים מהביניים או בסיסיים.</string>
     <string name="karaoke_enable">הפעלה</string>

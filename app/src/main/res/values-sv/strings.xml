@@ -1407,6 +1407,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">En mikrofon i låttexten skruvar upp eller ner sång, trummor, bas och instrument</string>
     <string name="karaoke_setting_unsupported">Den här telefonen är inte snabb nog för Karaoke</string>
+    <string name="karaoke_setting_vocals_only">En mikrofon i låttexten höjer eller sänker sången. Trummor, bas och instrument kräver en snabbare telefon</string>
+    <string name="karaoke_reason_low_ram">Android klassar den här telefonen som lågminnesenhet</string>
+    <string name="karaoke_reason_memory">Minne: %1$s GB (kräver %2$d GB)</string>
+    <string name="karaoke_reason_cores">CPU-kärnor: %1$d (kräver %2$d)</string>
+    <string name="karaoke_reason_32bit">Endast 32-bitars (kräver 64-bitars)</string>
+    <string name="karaoke_reason_too_slow">Hastighet: %1$s× uppspelningen på %2$d trådar (kräver %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">För långsam för att hänga med uppspelningen</string>
     <string name="karaoke_enable_title">Slå på Karaoke?</string>
     <string name="karaoke_enable_warning">Automix stoppas medan Karaoke är på. Karaoke separerar varje låt på telefonen medan den spelas, så telefonen kan bli varm, och det kanske inte fungerar på mellanklass- eller budgettelefoner.</string>
     <string name="karaoke_enable">Slå på</string>

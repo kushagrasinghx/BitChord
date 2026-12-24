@@ -741,6 +741,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Micro trong lời bài hát giúp tăng hoặc giảm giọng hát, trống, bass và nhạc cụ</string>
     <string name="karaoke_setting_unsupported">Điện thoại này không đủ nhanh để chạy Karaoke</string>
+    <string name="karaoke_setting_vocals_only">Micrô trong lời bài hát giúp tăng hoặc giảm giọng hát. Trống, bass và nhạc cụ cần điện thoại nhanh hơn</string>
+    <string name="karaoke_reason_low_ram">Android đánh dấu điện thoại này là thiết bị ít bộ nhớ</string>
+    <string name="karaoke_reason_memory">Bộ nhớ: %1$s GB (cần %2$d GB)</string>
+    <string name="karaoke_reason_cores">Nhân CPU: %1$d (cần %2$d)</string>
+    <string name="karaoke_reason_32bit">Chỉ 32-bit (cần 64-bit)</string>
+    <string name="karaoke_reason_too_slow">Tốc độ: %1$s× tốc độ phát trên %2$d luồng (cần %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Quá chậm để theo kịp khi phát</string>
     <string name="karaoke_enable_title">Bật Karaoke?</string>
     <string name="karaoke_enable_warning">Automix sẽ dừng khi Karaoke đang bật. Karaoke tách từng bài hát ngay trên điện thoại khi phát, nên điện thoại có thể nóng lên và có thể không hoạt động trên điện thoại tầm trung hoặc giá rẻ.</string>
     <string name="karaoke_enable">Bật</string>

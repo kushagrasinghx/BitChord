@@ -740,6 +740,13 @@
     <string name="karaoke_setting">Karaoke</string>
     <string name="karaoke_setting_subtitle">Şarkı sözlerindeki mikrofon vokali, davulu, bası ve enstrümanları açar veya kısar</string>
     <string name="karaoke_setting_unsupported">Bu telefon Karaoke için yeterince hızlı değil</string>
+    <string name="karaoke_setting_vocals_only">Şarkı sözlerindeki mikrofon vokali açar veya kısar. Davul, bas ve enstrümanlar için daha hızlı bir telefon gerekir</string>
+    <string name="karaoke_reason_low_ram">Android bu telefonu düşük bellekli olarak işaretliyor</string>
+    <string name="karaoke_reason_memory">Bellek: %1$s GB (%2$d GB gerekir)</string>
+    <string name="karaoke_reason_cores">CPU çekirdeği: %1$d (%2$d gerekir)</string>
+    <string name="karaoke_reason_32bit">Yalnızca 32 bit (64 bit gerekir)</string>
+    <string name="karaoke_reason_too_slow">Hız: %2$d iş parçacığıyla oynatmanın %1$s katı (%3$s kat gerekir)</string>
+    <string name="karaoke_reason_too_slow_untimed">Oynatmaya yetişemeyecek kadar yavaş</string>
     <string name="karaoke_enable_title">Karaoke açılsın mı?</string>
     <string name="karaoke_enable_warning">Karaoke açıkken Automix durur. Karaoke her şarkıyı çalarken telefonunuzda ayırır; bu yüzden telefon ısınabilir ve orta seviye ya da giriş seviyesi telefonlarda çalışmayabilir.</string>
     <string name="karaoke_enable">Aç</string>

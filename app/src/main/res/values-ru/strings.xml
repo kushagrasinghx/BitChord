@@ -733,6 +733,13 @@
     <string name="karaoke_setting">Караоке</string>
     <string name="karaoke_setting_subtitle">Микрофон в тексте песни делает вокал, ударные, бас и инструменты громче или тише</string>
     <string name="karaoke_setting_unsupported">Этот телефон недостаточно быстрый для караоке</string>
+    <string name="karaoke_setting_vocals_only">Микрофон в тексте песни делает вокал громче или тише. Для ударных, баса и инструментов нужен более быстрый телефон</string>
+    <string name="karaoke_reason_low_ram">Android считает этот телефон устройством с малым объёмом памяти</string>
+    <string name="karaoke_reason_memory">Память: %1$s ГБ (нужно %2$d ГБ)</string>
+    <string name="karaoke_reason_cores">Ядра CPU: %1$d (нужно %2$d)</string>
+    <string name="karaoke_reason_32bit">Только 32 бита (нужно 64 бита)</string>
+    <string name="karaoke_reason_too_slow">Скорость: %1$s× от воспроизведения на %2$d потоках (нужно %3$s×)</string>
+    <string name="karaoke_reason_too_slow_untimed">Слишком медленно, чтобы успевать за воспроизведением</string>
     <string name="karaoke_enable_title">Включить караоке?</string>
     <string name="karaoke_enable_warning">Пока караоке включено, Automix не работает. Караоке разделяет каждую песню прямо на телефоне во время воспроизведения, поэтому телефон может нагреваться, а на телефонах среднего и бюджетного класса караоке может не работать.</string>
     <string name="karaoke_enable">Включить</string>

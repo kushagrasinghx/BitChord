@@ -411,10 +411,16 @@ internal class PlayerContainerMorph(
                         expandedLayer.record { this@drawWithContent.drawContent() }
                         if (!expandedReady) expandedReady = expandedLayer.size.width > 0 && expandedLayer.size.height > 0
                         if (overlayPose() == null && progress > 0f) {
-                            expandedLayer.compositingStrategy = CompositingStrategy.Auto
                             expandedLayer.alpha = 1f
                             // Grow upward from the bottom without exposing the page.
                             val stretch = position.value.coerceAtLeast(1f)
+                            // Progress clamps at one before the spring finishes. Resolve the
+                            // mask before scaling until the last subpixel stretch is gone.
+                            expandedLayer.compositingStrategy = if (stretch > 1f) {
+                                CompositingStrategy.Offscreen
+                            } else {
+                                CompositingStrategy.Auto
+                            }
                             scale(stretch, pivot = Offset(size.width / 2f, size.height)) { drawLayer(expandedLayer) }
                         }
                     },

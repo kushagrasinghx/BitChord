@@ -929,6 +929,12 @@ private fun SweptLyricLine(
     }
 
     val right = alignsRight(line.text, alignEnd, laneLocked)
+    // Cursive joins across scripts can share ink. Fade the composed glyphs once
+    // rather than accumulating text-paint alpha at the overlap.
+    val groupDimAlpha = dimAlpha < 1f
+    val dimLayer = if (groupDimAlpha) {
+        Modifier.alphaLayerWithOutset(alpha = { dimAlpha }, outset = GLOW_ROOM)
+    } else Modifier
     Box(
         modifier.lyricParticles(layout, translationProgress, glowRoom),
         contentAlignment = if (right) AbsoluteAlignment.TopRight else AbsoluteAlignment.TopLeft,
@@ -936,11 +942,11 @@ private fun SweptLyricLine(
         Text(
             text = line.text,
             style = style,
-            color = color.copy(alpha = dimAlpha),
+            color = color.copy(alpha = if (groupDimAlpha) 1f else dimAlpha),
             maxLines = maxLines,
             overflow = overflow,
             onTextLayout = { layout = it },
-            modifier = riseAgainst(room),
+            modifier = dimLayer.then(riseAgainst(room)),
         )
         if (glowAlpha > 0.01f) {
             val glowAlphaLayer = if (glowLayerOutset > 0.dp) {
@@ -2686,12 +2692,18 @@ private fun PanelVoice(
             label = "lyricLit",
         )
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
+        val groupLitAlpha = lit < 1f
+        val litLayer = if (groupLitAlpha) {
+            Modifier.alphaLayerWithOutset(alpha = { lit }, outset = GLOW_ROOM)
+        } else Modifier
         Text(
             text = line.text,
             style = lyricStyle,
-            color = Color.White.copy(alpha = lit),
+            color = Color.White.copy(alpha = if (groupLitAlpha) 1f else lit),
             onTextLayout = { layout = it },
-            modifier = modifier.lyricParticles(layout, translationProgress, room).padding(room),
+            modifier = modifier.lyricParticles(layout, translationProgress, room)
+                .padding(room)
+                .then(litLayer),
         )
     }
 }

@@ -1,0 +1,164 @@
+# BitChord local desktop setup
+
+The app is installed from a `.deb` at `/usr/bin/bitchord` (`bitchord 1.10.2`,
+built from `web/desktop`). Two things the packaged Electron app doesn't do for
+itself live here instead of in the app bundle, so a package update can't remove
+them:
+
+| File | Job |
+| --- | --- |
+| `launch.py` | starts BitChord: copies the Chrome sign-in in when the app is signed out, then checks the repo for a newer release and offers to install it |
+| `chrome_cookies.py` | reads Chrome's `Cookies` DB (values decrypted with the login-keyring key) and writes the YouTube/Google rows into BitChord's own profile |
+
+## Sign-in
+
+BitChord's cookie jar is separate from Chrome's, so signing in inside Chrome
+used to leave the app signed out. On launch, `launch.py` asks the app's profile
+whether it still holds a live `SAPISID`/`SID`:
+
+* signed in → nothing is touched (the app's own refreshed session wins);
+* signed out → `chrome_cookies.py` exports Chrome's YouTube/Google cookies and
+  writes them into `~/.config/@bitchord/desktop/Cookies` before the app opens.
+
+The profile stores cookies as plain values (Chromium's unencrypted fallback),
+which is why writing them the same way is enough — no login screen, no "browser
+or app may not be secure" block, no OAuth hand-off.
+
+Run it by hand to refresh the session at any time (with BitChord closed):
+
+```bash
+/usr/bin/python3 ~/bitchord-tools/chrome_cookies.py
+```
+
+It needs Chrome's "Chrome Safe Storage" entry in the login keyring, which is
+unlocked with your session; if the keyring is locked it skips quietly and the
+app starts with whatever session it has.
+
+Signing out of YouTube inside BitChord clears the app's cookies, so the next
+launch copies Chrome's session back in. Sign out of Chrome too if you want to
+stay signed out.
+
+## Updates
+
+`launch.py` asks GitHub for the repo's latest release
+(`kushagrasinghx/BitChord`), compares its tag with the installed
+`dpkg` version, and — only when a newer release carries a Linux `.deb` — shows
+a GTK dialog with the version and release notes. Accepting it downloads the
+package to `~/.cache/bitchord-tools`, checks GitHub's published SHA-256 and
+that the `.deb` really is `bitchord`/that version, stops the app, installs with
+`pkexec apt-get install -y`, and restarts it.
+
+Notes:
+
+* Only releases with desktop installers can update the desktop app. Android-only
+  releases (e.g. v1.10.1) are ignored.
+* The check is best effort: offline, rate-limited or missing `zenity`/`pkexec`
+  leaves the app untouched; failures are logged, not shown.
+* `BITCHORD_NO_UPDATE=1 bitchord` skips the check for one launch.
+
+## Icons and launcher entries
+
+* `~/.local/share/applications/bitchord-desktop.desktop` is the visible entry.
+  Its ID matches the app's Wayland `app_id` (`bitchord-desktop`, seen via
+  `WAYLAND_DEBUG=1`), so GNOME groups the window with this entry and draws the
+  BitChord logo in the dock; `StartupWMClass` covers X11.
+  `Exec` points at `launch.py`, so starting from the app grid gets the Chrome
+  sign-in and update check.
+* `~/.local/share/applications/bitchord.desktop` is a `Hidden=true` stub that
+  hides the package's own entry, so there is one BitChord icon, not two.
+* `~/.local/share/icons/hicolor/<size>/apps/bitchord.png` are the logo at
+  16–512 px (the `.deb` only ships 1024).
+* `~/.local/bin/bitchord` points at `launch.py`, so the `bitchord` command in a
+  terminal gets the same behaviour.
+
+## Logs
+
+`~/.local/state/bitchord-tools/launch.log` records sign-in imports, update
+checks, downloads and installs (rotated at 512 kB); the app's own output goes to
+`~/.local/state/bitchord-tools/app.log`.
+
+## Rebuilding the app from source
+
+The build [used here](https://github.com/kushagrasinghx/BitChord) is
+`web/desktop` at commit `06b6585` (a shallow clone is in `~/bitchord-src`):
+
+```bash
+cd ~/bitchord-src/web
+VITE_PARTY_SERVER_URL=https://api.bitchord.kushagrasingh.in \
+  pnpm --filter @bitchord/desktop build:app
+cd desktop && CSC_IDENTITY_AUTO_DISCOVERY=false \
+  pnpm exec electron-builder --linux --publish never
+sudo apt install release/BitChord-*-linux-amd64.deb
+```
+
+**Windows build** (same source, different platform):
+
+```bash
+cd ~/bitchord-src/web
+VITE_PARTY_SERVER_URL=https://api.bitchord.kushagrasingh.in \
+  pnpm --filter @bitchord/desktop build:app
+cd desktop && CSC_IDENTITY_AUTO_DISCOVERY=false \
+  pnpm exec electron-builder --win --publish never
+# The NSIS installer will appear at release/BitChord-<ver>-win-x64.exe
+```
+
+The app bundle itself is unmodified: sign-in and updates live in this folder,
+so rebuilding or updating the package keeps them working.
+
+## Contributing
+
+This project welcomes contributions. Typical ways to contribute:
+
+1. **Bug reports** — use the GitHub issue tracker; include OS, Electron version,
+   steps to reproduce, and relevant logs.
+2. **Feature requests** — open an issue describing the desired feature, use
+   `kind: feature` template if available, or describe the problem it solves.
+3. **Code improvements** — fork the repo, make a branch, commit your change,
+   and open a Pull Request. Follow the existing coding style (see
+   `coding-style.md` at the repo root). Keep changes focused; large refactors
+   are better split into smaller PRs.
+4. **Documentation** — update `README.md`, add inline comments, or write a
+   how-to guide (like this file). Documentation PRs are reviewed quickly.
+5. **CI/workflow tweaks** — the `.github/workflows/desktop.yml` file controls
+   builds for Windows, macOS, and Linux. If you have ideas for improving the
+   build pipeline (faster builds, better artifact naming, additional checks),
+   contribute a workflow change.
+6. **Testing** — add or improve unit/integration tests under
+   `web/desktop/src/`. Tests should run via `pnpm test` and aim for 80%+
+   coverage.
+
+### Pull Request checklist
+
+* [ ] The change is focused (one bug, one feature, one doc section).
+* [ ] Tests pass (`pnpm test` in `web/desktop`).
+* [ ] Type checks pass (`pnpm --filter @bitchord/desktop typecheck`).
+* [ ] No new `console.log` statements; use `console.error` or a logger instead.
+* [ ] Commit message follows conventional commits (e.g. `feat:`, `fix:`, `doc:`).
+* [ ] PR description describes what was changed and why.
+* [ ] Screenshots or logs are included for UI or behavior changes.
+
+### Development setup (for contributors)
+
+```bash
+# Clone and shallow checkout
+git clone --depth 1 https://github.com/kushagrasinghx/BitChord.git
+cd BitChord/web
+
+# Install deps and type-check
+pnpm install --frozen-lockfile
+pnpm --filter @bitchord/desktop typecheck
+
+# Build the desktop app (Linux)
+VITE_PARTY_SERVER_URL=https://api.bitchord.kushagrasingh.in \
+  pnpm --filter @bitchord/desktop build:app
+cd desktop && CSC_IDENTITY_AUTO_DISCOVERY=false \
+  pnpm exec electron-builder --linux --publish never
+
+# Build for Windows (requires GitHub Actions or a Windows host)
+# On Linux with Wine available:
+pnpm exec electron-builder --win --publish never
+# The .exe will appear at release/BitChord-<ver>-win-x64.exe
+
+# Run the local launcher scripts
+/usr/bin/python3 ~/bitchord-tools/launch.py
+```

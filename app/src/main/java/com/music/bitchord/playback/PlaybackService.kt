@@ -8589,8 +8589,9 @@ class PlaybackService : MediaLibraryService() {
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
             val dspChain = DspChain(spatial, equalizer, transition, loudness, karaoke)
+            val baseSink = PlaybackServiceHooks.wrapAudioSink?.invoke(context, defaultSink) ?: defaultSink
             val precision = PrecisionAudioSink(
-                delegate = defaultSink,
+                delegate = baseSink,
                 dspChain = dspChain,
                 enableFloatOutput = enableFloatOutput,
                 preferredOutputEncodingProvider = { format -> resolvePreferredOutputEncoding(format) },
@@ -9022,6 +9023,11 @@ class PlaybackService : MediaLibraryService() {
         }
         scope.launch {
             AppSettings.bitPerfectMode.drop(1).collect { requestOutputReconfiguration(rebuild = true) }
+        }
+        PlaybackServiceHooks.outputReconfigFlow?.let { flow ->
+            scope.launch {
+                flow.drop(1).collect { requestOutputReconfiguration(rebuild = true) }
+            }
         }
         scope.launch {
             AppSettings.usbAllowFixedVolume.drop(1).collect {
@@ -12641,7 +12647,13 @@ private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRen
  */
 private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
     MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-        if (mimeType == MimeTypes.AUDIO_ALAC && ffmpegDecodesAlac) {
+        val ffmpegFirst = when (mimeType) {
+            MimeTypes.AUDIO_ALAC -> ffmpegDecodesAlac
+            else -> mimeType != null &&
+                PlaybackServiceHooks.preferFfmpegAudioMime?.invoke(mimeType) == true &&
+                FfmpegLibrary.supportsFormat(mimeType)
+        }
+        if (ffmpegFirst) {
             emptyList()
         } else {
             selector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
@@ -12654,6 +12666,21 @@ private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
  * than on the main thread while a player is built.
  */
 private val ffmpegDecodesAlac by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }
+
+/**
+ * Optional process-wide playback hooks installed at TV startup ([TvStartup]).
+ * All fields stay `null` in the phone build so mobile behaviour is unchanged.
+ */
+internal object PlaybackServiceHooks {
+    @Volatile
+    var wrapAudioSink: ((Context, AudioSink) -> AudioSink)? = null
+
+    @Volatile
+    var preferFfmpegAudioMime: ((String?) -> Boolean)? = null
+
+    @Volatile
+    var outputReconfigFlow: Flow<Any?>? = null
+}
 
 /**
  * Every lyric setting the service's lyrics depend on, emitting once per real

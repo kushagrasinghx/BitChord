@@ -27,13 +27,16 @@ object TvUsbMusic {
 
     /** [found] (what MediaStore knows) plus any audio files on mounted storage it missed. */
     private fun withUsbDrives(context: Context, found: List<Song>): List<Song> {
-        val songs = found.toMutableList()
-        val knownPaths = found.mapNotNullTo(mutableSetOf()) { it.localPath }
+        val enriched = found.mapTo(mutableListOf()) { song ->
+            val url = TvLocalArtwork.resolveLocalArtworkSync(context, song)
+            if (url != null && url != song.thumbnailUrl) song.copy(thumbnailUrl = url) else song
+        }
+        val knownPaths = enriched.mapNotNullTo(mutableSetOf()) { it.localPath }
 
         runCatching {
             File("/storage").takeIf { it.isDirectory }?.listFiles()?.forEach { volume ->
                 if (volume.isDirectory && volume.canRead()) {
-                    scan(context, volume, songs, knownPaths, MAX_DEPTH)
+                    scan(context, volume, enriched, knownPaths, MAX_DEPTH)
                 }
             }
         }.onFailure { Log.w(TAG, "Failed scanning /storage/ for USB drives: ${it.message}") }
@@ -48,11 +51,11 @@ object TvUsbMusic {
                 ) {
                     root = root.parentFile ?: break
                 }
-                if (root.canRead()) scan(context, root, songs, knownPaths, MAX_DEPTH)
+                if (root.canRead()) scan(context, root, enriched, knownPaths, MAX_DEPTH)
             }
         }
 
-        return songs.distinctBy { it.localPath ?: it.localUri ?: it.videoId }
+        return enriched.distinctBy { it.localPath ?: it.localUri ?: it.videoId }
     }
 
     private fun scan(
@@ -99,10 +102,17 @@ object TvUsbMusic {
             }
         }
 
+        val thumbnailUrl = TvLocalArtwork.extractAndCache(
+            context = context,
+            localPath = file.absolutePath,
+            localUri = uri,
+            key = file.absolutePath,
+        )
+
         return Song(
             videoId = uri,
             title = title,
-            thumbnailUrl = null,
+            thumbnailUrl = thumbnailUrl,
             artist = artist,
             durationText = durationText,
             albumName = albumName,

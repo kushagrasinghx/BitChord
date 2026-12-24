@@ -50,3 +50,7 @@ AGENTS.md
 
 # Claude Code session files (launch configs, worktrees)
 .claude/
+
+# TV AC3 encoder static FFmpeg prebuilts (built by tools/build_ffmpeg_ac3_tv.sh)
+tv/src/main/cpp/ac3enc/prebuilt/
+

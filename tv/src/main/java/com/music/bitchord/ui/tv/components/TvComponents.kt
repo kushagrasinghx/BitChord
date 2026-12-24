@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.tv.components
 
 import android.graphics.Bitmap
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -371,6 +373,47 @@ fun TvEmptyState(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Guards a newly opened [TvDialog] against stray repeat/release events from the
+ * confirm key press that opened it (for example, releasing OK after long-pressing
+ * a song to open its action menu).
+ *
+ * Only a confirm key that received a fresh non-repeated ACTION_DOWN inside this
+ * dialog is allowed through to trigger controls.
+ */
+internal class ConfirmKeyReleaseGuard {
+    private val armedKeys = mutableSetOf<Int>()
+
+    /** Returns `true` if the key event should be consumed before reaching dialog controls. */
+    fun shouldConsume(keyCode: Int, isDown: Boolean, isUp: Boolean, repeatCount: Int): Boolean {
+        if (keyCode !in ConfirmKeyCodes) return false
+        return when {
+            isDown && repeatCount == 0 -> {
+                armedKeys.add(keyCode)
+                false
+            }
+            isDown -> keyCode !in armedKeys
+            isUp -> !armedKeys.remove(keyCode)
+            else -> false
+        }
+    }
+
+    companion object {
+        // Raw Android KeyEvent codes so this guard stays JVM-testable without Robolectric.
+        const val KEYCODE_DPAD_CENTER = 23
+        const val KEYCODE_SPACE = 62
+        const val KEYCODE_ENTER = 66
+        const val KEYCODE_NUMPAD_ENTER = 160
+
+        private val ConfirmKeyCodes = setOf(
+            KEYCODE_DPAD_CENTER,
+            KEYCODE_ENTER,
+            KEYCODE_NUMPAD_ENTER,
+            KEYCODE_SPACE,
+        )
+    }
+}
+
+/**
  * The tvOS alert: the app dims away and the alert's content floats centred
  * over it — title, an optional message, then its controls. No card, no border.
  * Back dismisses it.
@@ -384,6 +427,7 @@ fun TvDialog(
     width: Dp = 448.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val keyGuard = remember { ConfirmKeyReleaseGuard() }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val progress by animateFloatAsState(
@@ -404,6 +448,15 @@ fun TvDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onPreviewKeyEvent { event ->
+                    val native = event.nativeKeyEvent
+                    keyGuard.shouldConsume(
+                        keyCode = native.keyCode,
+                        isDown = native.action == AndroidKeyEvent.ACTION_DOWN,
+                        isUp = native.action == AndroidKeyEvent.ACTION_UP,
+                        repeatCount = native.repeatCount,
+                    )
+                }
                 .graphicsLayer { alpha = progress }
                 .background(Color(0xF2111113)),
             contentAlignment = Alignment.Center,

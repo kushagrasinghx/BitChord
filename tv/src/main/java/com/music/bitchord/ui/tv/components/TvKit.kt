@@ -789,7 +789,7 @@ fun TvSongRow(
     ) {
         if (showArtwork) {
             TvArtwork(
-                url = song.thumbnailUrl,
+                url = com.music.bitchord.data.rememberTvSongArtwork(song),
                 px = 160,
                 shape = RoundedCornerShape(5.dp),
                 modifier = Modifier.size(34.dp),

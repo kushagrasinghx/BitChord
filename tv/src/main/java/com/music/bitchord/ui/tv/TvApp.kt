@@ -186,10 +186,11 @@ fun TvApp(
     }
 
 
+    val nowPlayingArt = com.music.bitchord.data.rememberTvSongArtwork(playerState.song)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .tvCanvas(playerState.song?.thumbnailUrl),
+            .tvCanvas(nowPlayingArt),
     ) {
         AnimatedContent(
             targetState = isRunningSetup,

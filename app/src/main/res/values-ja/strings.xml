@@ -204,6 +204,8 @@
     <string name="skip_silence">無音をスキップ</string>
     <string name="skip_silence_subtitle">1秒より長い無音部分をカットします</string>
     <string name="skip_silence_float_subtitle">32ビット浮動小数点出力では使用できません</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">イコライザー</string>
     <string name="equalizer_subtitle">デバイスのシステムパネル</string>
     <string name="show_nerd_stats">技術情報を表示</string>
@@ -986,6 +988,8 @@
     <string name="automix_performance">Automix パフォーマンス</string>
 
     <string name="automix_performance_subtitle">バックグラウンド分析で使用できる CPU 使用量を設定します</string>
+    <string name="automix_same_album">アルバム曲をミックス</string>
+    <string name="automix_same_album_subtitle">同じアルバムの連続した曲もギャップレス再生せずにミックスします</string>
 
     <string name="automix_performance_warning">高いパフォーマンスを設定すると分析が速くなりますが、バッテリーを多く消費し端末が温かくなる可能性があります。</string>
 
@@ -1710,4 +1714,6 @@
     <string name="connect_addon_already">%1$sはすでに追加されています</string>
     <string name="connect_addon_failed">%1$sを追加できませんでした</string>
     <string name="connect_footer">同じWi-FiまたはEthernetネットワーク、このスマートフォンのテザリング、USBテザリングで利用できます。ペア設定したPCは、再起動やIPアドレスの変更後も自動で再接続します。</string>
+    <string name="connect_download_pc">PC版BitChordをダウンロード</string>
+    <string name="connect_download_pc_subtitle">デスクトップアプリ（GitHubで無料）</string>
 </resources>

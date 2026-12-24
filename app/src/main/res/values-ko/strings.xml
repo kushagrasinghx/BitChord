@@ -257,6 +257,8 @@
     <string name="automix_overview">Automix 개요</string>
     <string name="automix_performance">Automix 성능</string>
     <string name="automix_performance_subtitle">백그라운드 분석에 사용할 CPU 자원을 설정합니다</string>
+    <string name="automix_same_album">앨범 트랙 믹스</string>
+    <string name="automix_same_album_subtitle">같은 앨범의 연속된 곡도 갭리스 재생 대신 믹스합니다</string>
     <string name="automix_performance_warning">성능이 높을수록 곡을 빠르게 분석하지만, 배터리를 더 사용하고 휴대전화가 뜨거워질 수 있습니다.</string>
     <string name="automix_mode_efficient">효율</string>
     <string name="automix_mode_efficient_subtitle">스레드 1개 · 발열 및 배터리 소모 최소화 · 분석이 오래 걸릴 수 있음</string>
@@ -267,6 +269,8 @@
     <string name="skip_silence">무음 건너뛰기</string>
     <string name="skip_silence_subtitle">1초를 초과하는 무음 구간 건너뛰기</string>
     <string name="skip_silence_float_subtitle">32비트 부동소수점 출력에서는 이용 불가</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="content_preferences">콘텐츠 설정</string>
     <string name="hide_recents">최근 항목 숨기기</string>
     <string name="hide_home_videos">홈에서 동영상 숨기기</string>
@@ -1585,4 +1589,6 @@
     <string name="connect_addon_already">%1$s은(는) 이미 있습니다</string>
     <string name="connect_addon_failed">%1$s을(를) 추가할 수 없습니다</string>
     <string name="connect_footer">같은 Wi-Fi 또는 이더넷 네트워크, 이 휴대전화의 핫스팟, USB 테더링에서 작동합니다. 페어링한 PC는 다시 시작하거나 IP 주소가 바뀌어도 자동으로 다시 연결됩니다.</string>
+    <string name="connect_download_pc">PC용 BitChord 다운로드</string>
+    <string name="connect_download_pc_subtitle">데스크톱 앱, GitHub에서 무료</string>
 </resources>

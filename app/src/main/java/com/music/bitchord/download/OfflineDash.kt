@@ -120,11 +120,59 @@ internal object OfflineDash {
     private fun localName(index: Int) = "segment-${index.toString().padStart(5, '0')}.m4s"
 
     /** One audio rendition's segments, resolved from the template into plain URLs. */
-    internal class Plan(
+    internal data class Plan(
         val initialization: String,
         val media: List<String>,
         val seconds: List<Double>,
+        /** Representation metadata, when the manifest states it. */
+        val id: String? = null,
+        val codecs: String? = null,
+        val bandwidth: Long = 0L,
     )
+
+    /** The first codec word of a DASH `codecs` attribute, lowercased. */
+    internal fun codecName(codecs: String?): String? =
+        codecs?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
+
+    /**
+     * Every audio representation's segment list, in manifest order.
+     *
+     * The player chooses a representation itself; keeping each plan separate
+     * lets the buffer follow whichever one is actually opened rather than
+     * guessing with [best] and possibly prefetching another quality.
+     */
+    internal fun plans(manifest: String): List<Plan> {
+        if (Regex("<ContentProtection", RegexOption.IGNORE_CASE).containsMatchIn(manifest)) {
+            error("Encrypted DASH cannot be saved")
+        }
+        if (Regex("<Period[\\s>]").findAll(manifest).count() > 1) {
+            error("Multi-period DASH cannot be saved")
+        }
+        // Tidal lists every rendition of the track in one manifest — HE-AAC,
+        // then AAC-LC, then FLAC. Each representation carries its own template,
+        // including its own final SegmentTimeline entry.
+        val templateRegex = Regex("<SegmentTemplate([^>]*)>", RegexOption.IGNORE_CASE)
+        // One representation this reader cannot follow (a `$Time$` template,
+        // a missing duration) must not take the others with it: a download
+        // only ever needs the best one, and it used to succeed whenever that
+        // one was readable.
+        var firstFailure: Throwable? = null
+        val parsed = renditions(manifest).mapNotNull { rendition ->
+            val template = templateRegex.find(rendition.body)?.groupValues?.get(1)
+                ?: return@mapNotNull null
+            runCatching { buildPlan(manifest, rendition.body, template, rendition) }
+                .onFailure { if (firstFailure == null) firstFailure = it }
+                .getOrNull()
+        }
+        if (parsed.isNotEmpty()) return parsed
+        firstFailure?.let { throw it }
+
+        // A minimal manifest with no Representation at all may put the template
+        // directly under AdaptationSet/Period; keep supporting that fallback.
+        val template = templateRegex.find(manifest)?.groupValues?.get(1)
+            ?: error("DASH manifest has no segment template")
+        return listOf(buildPlan(manifest, manifest, template, rendition = null))
+    }
 
     /**
      * The segment list a manifest describes.
@@ -137,21 +185,21 @@ internal object OfflineDash {
      * be right about the manifests that reach a download.
      */
     internal fun parse(manifest: String): Plan {
-        if (Regex("<ContentProtection", RegexOption.IGNORE_CASE).containsMatchIn(manifest)) {
-            error("Encrypted DASH cannot be saved")
-        }
-        if (Regex("<Period[\\s>]").findAll(manifest).count() > 1) {
-            error("Multi-period DASH cannot be saved")
-        }
         // Tidal lists every rendition of the track in one manifest — HE-AAC,
         // then AAC-LC, then FLAC — and reading the first SegmentTemplate in the
         // file took HE-AAC every time: 97kbps saved under a FLAC badge. The
         // player never showed it because Media3 picks the best one itself.
-        val rendition = best(manifest)
-        val scope = rendition?.body?.takeIf { Regex("<SegmentTemplate", RegexOption.IGNORE_CASE).containsMatchIn(it) }
-            ?: manifest
-        val template = Regex("<SegmentTemplate([^>]*)>", RegexOption.IGNORE_CASE).find(scope)?.groupValues?.get(1)
-            ?: error("DASH manifest has no segment template")
+        return plans(manifest).maxWithOrNull(
+            compareBy<Plan>({ plan -> plan.codecs.isLossless() }, { it.bandwidth }),
+        ) ?: error("DASH manifest has no segments")
+    }
+
+    private fun buildPlan(
+        manifest: String,
+        scope: String,
+        template: String,
+        rendition: Rendition?,
+    ): Plan {
         fun attr(name: String) =
             Regex("""\b$name\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE).find(template)?.groupValues?.get(1)
 
@@ -200,36 +248,49 @@ internal object OfflineDash {
             mediaTemplate.replace("\$Number\$", (startNumber + at).toString())
         }
         if (media.isEmpty()) error("DASH manifest has no segments")
-        return Plan(initialization, media, ticks.map { it / timescale })
-    }
-
-    private class Rendition(val bandwidth: Long, val codecs: String, val body: String)
-
-    /**
-     * The rendition to keep: lossless if there is one, else the highest
-     * bandwidth. Null for a manifest with no `Representation` at all, which
-     * leaves the template wherever the manifest put it.
-     */
-    private fun best(manifest: String): Rendition? {
-        val renditions = Regex(
-            """<Representation\b([^>]*?)(?:/>|>(.*?)</Representation>)""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        ).findAll(manifest).map { match ->
-            val attrs = match.groupValues[1]
-            fun attr(name: String) =
-                Regex("""\b$name\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)
-            Rendition(
-                bandwidth = attr("bandwidth")?.toLongOrNull() ?: 0L,
-                codecs = attr("codecs").orEmpty().lowercase(Locale.ROOT),
-                body = match.groupValues[2],
-            )
-        }.toList()
-        return renditions.maxWithOrNull(
-            compareBy<Rendition>({ it.codecs.isLossless() }, { it.bandwidth }),
+        return Plan(
+            initialization = initialization,
+            media = media,
+            seconds = ticks.map { it / timescale },
+            id = rendition?.id,
+            codecs = rendition?.codecs ?: attr("codecs"),
+            bandwidth = rendition?.bandwidth ?: 0L,
         )
     }
 
-    private fun String.isLossless() = startsWith("flac") || startsWith("alac")
+    /** Resolves a parsed plan's URLs against the manifest's final URL. */
+    internal fun resolvePlan(plan: Plan, manifestUrl: String): Plan {
+        val base = manifestUrl.toHttpUrlOrNull() ?: return plan
+        val initialization = base.resolve(plan.initialization)?.toString() ?: plan.initialization
+        val media = plan.media.map { url -> base.resolve(url)?.toString() ?: url }
+        return plan.copy(initialization = initialization, media = media)
+    }
+
+    private class Rendition(
+        val id: String?,
+        val bandwidth: Long,
+        val codecs: String?,
+        val body: String,
+    )
+
+    private fun renditions(manifest: String): List<Rendition> = Regex(
+        """<Representation\b([^>]*?)(?:/>|>(.*?)</Representation>)""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    ).findAll(manifest).map { match ->
+        val attrs = match.groupValues[1]
+        fun attr(name: String) =
+            Regex("""\b$name\s*=\s*"([^"]*)"""", RegexOption.IGNORE_CASE).find(attrs)?.groupValues?.get(1)
+        Rendition(
+            id = attr("id"),
+            bandwidth = attr("bandwidth")?.toLongOrNull() ?: 0L,
+            codecs = attr("codecs"),
+            body = match.groupValues[2],
+        )
+    }.toList()
+
+    private fun String?.isLossless() = codecName(this)?.let { codec ->
+        codec.startsWith("flac") || codec.startsWith("alac")
+    } == true
 
     /** The playlist Media3 will read back, pointing at the files just written. */
     internal fun playlist(plan: Plan): String = buildString {

@@ -204,6 +204,8 @@
     <string name="skip_silence">跳過靜音</string>
     <string name="skip_silence_subtitle">裁剪超過一秒的靜音間隙</string>
     <string name="skip_silence_float_subtitle">32 位浮點輸出時不可用</string>
+    <string name="smart_track_buffering">Smart track buffering</string>
+    <string name="smart_track_buffering_subtitle">Stores the full track temporarily to prevent playback interruptions. Uses extra storage and data</string>
     <string name="equalizer">均衡器</string>
     <string name="equalizer_subtitle">裝置的系統面板</string>
     <string name="show_nerd_stats">顯示技術統計資訊</string>
@@ -840,6 +842,8 @@
     <string name="automix_performance">Automix 效能</string>
 
     <string name="automix_performance_subtitle">設定後臺分析可使用的 CPU 上限</string>
+    <string name="automix_same_album">混音同專輯曲目</string>
+    <string name="automix_same_album_subtitle">同一專輯的連續歌曲也進行混音，而不是無縫播放</string>
 
     <string name="automix_performance_warning">效能越高分析越快，但可能會更耗電並使裝置發熱。</string>
 
@@ -1709,4 +1713,6 @@
     <string name="connect_addon_already">%1$s已經存在</string>
     <string name="connect_addon_failed">無法新增%1$s</string>
     <string name="connect_footer">適用於相同的 Wi-Fi 或乙太網路、這支手機的熱點，以及 USB 網路共用。已配對的電腦會自動重新連線，即使重新啟動或 IP 位址變更後也一樣。</string>
+    <string name="connect_download_pc">下載電腦版 BitChord</string>
+    <string name="connect_download_pc_subtitle">桌面應用程式，在 GitHub 上免費取得</string>
 </resources>

@@ -524,7 +524,7 @@
     <string name="shuffle_off">پخش تصادفی خاموش</string>
     <string name="audio_pipeline">مسیر پردازش صدا</string>
     <string name="cast_dialog_title">کست (Cast)</string>
-    <string name="cast_dialog_subtitle">پخش در بلندگوی کروم‌کست یا گوگل کست</string>
+    <string name="cast_dialog_subtitle">Google Cast · Sonos · DLNA</string>
     <string name="cast_searching">در حال جست‌وجوی دستگاه‌ها…</string>
     <string name="cast_searching_hint">گوشی و گیرندهٔ شما باید به یک شبکهٔ وای‌فای متصل باشند.</string>
     <string name="cast_device_connecting">در حال اتصال…</string>

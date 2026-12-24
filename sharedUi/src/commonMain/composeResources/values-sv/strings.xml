@@ -23,7 +23,7 @@
     <string name="cast">Casta</string>
     <string name="cast_casting">Castar</string>
     <string name="cast_connecting">Ansluter…</string>
-    <string name="cast_row_subtitle">Chromecast och Google Cast-högtalare</string>
+    <string name="cast_row_subtitle">Google Cast · Sonos · DLNA</string>
     <string name="watch_output">Klocka</string>
     <string name="watch_output_subtitle">Spela upp i klockans högtalare eller hörlurar</string>
     <string name="channel_count">%1$d kan</string>

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.playback.dlna.DlnaOutput
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -59,6 +61,10 @@ fun CastDialog(
     modifier: Modifier = Modifier,
 ) {
     val cast by CastController.state.collectAsStateWithLifecycle()
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    remember(appContext) { DlnaOutput.bindSettings(appContext) }
+    val network by DlnaOutput.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { DlnaOutput.refresh() }
     val haptics = rememberHaptics()
     // Set by tapping a receiver, so the popup closes itself when that receiver
     // connects — but not when somebody opens it while already casting.
@@ -82,7 +88,24 @@ fun CastDialog(
     ) {
         Column(Modifier.fillMaxWidth()) {
             PipelineRule(Modifier)
-            if (cast.devices.isEmpty()) {
+            network.devices.forEach { room ->
+                CastDeviceRow(
+                    sonos = room.id.contains("RINCON_", true),
+                    name = room.name, connecting = false, connected = room.id == network.activeId,
+                    onClick = {
+                        if (network.activeId != room.id) {
+                            haptics.play(Haptic.Select)
+                            if (cast.casting) CastController.disconnect(resumeHere = true)
+                            com.music.bitchord.wear.WearBridge.leaveWatchOutput()
+                            com.music.bitchord.connect.LanConnect.leavePeer(resumeHere = true)
+                            DlnaOutput.select(room.id)
+                            onDismiss()
+                        }
+                    },
+                )
+                PipelineRule(Modifier.padding(start = 56.dp))
+            }
+            if (cast.devices.isEmpty() && network.devices.isEmpty()) {
                 SearchingRow()
             } else {
                 cast.devices.forEach { device ->
@@ -94,6 +117,7 @@ fun CastDialog(
                             if (!device.connected) {
                                 haptics.play(Haptic.Select)
                                 picked = true
+                                DlnaOutput.leave(resumeHere = true)
                                 CastController.connect(device.id)
                             }
                         },
@@ -101,12 +125,18 @@ fun CastDialog(
                     PipelineRule(Modifier.padding(start = 56.dp))
                 }
             }
-            if (cast.casting) {
+            PipelineRule(Modifier)
+            val ko = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ko"
+            SonosOption("auto", if (ko) "첫 재생 시 마지막으로 사용한 스피커에 연결" else "Reconnect to the last speaker on first play")
+            SonosOption("flac", if (ko) "FLAC 음원 우선 시도" else "Prefer FLAC when available")
+            SonosOption("full", if (ko) "AAC 전체 로딩 후 재생" else "Fully buffer AAC before playing")
+            if (cast.casting || network.active) {
                 CastActionRow(
                     label = stringResource(R.string.cast_stop),
                     onClick = {
                         haptics.play(Haptic.Select)
-                        CastController.disconnect(resumeHere = true)
+                        if (network.active) DlnaOutput.leave(resumeHere = true)
+                        else CastController.disconnect(resumeHere = true)
                         onDismiss()
                     },
                 )
@@ -118,6 +148,7 @@ fun CastDialog(
 @Composable
 private fun CastDeviceRow(
     name: String,
+    sonos: Boolean = false,
     connecting: Boolean,
     connected: Boolean,
     onClick: () -> Unit,
@@ -133,7 +164,22 @@ private fun CastDeviceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            Icon(
+            if (sonos) {
+                Canvas(Modifier.size(22.dp)) {
+                    val w = size.width
+                    val tint = if (connected) Color(0xFF98E2C4) else Color.White
+                    drawRoundRect(tint, androidx.compose.ui.geometry.Offset(w*.14f, w*.09f),
+                        androidx.compose.ui.geometry.Size(w*.72f, w*.82f),
+                        androidx.compose.ui.geometry.CornerRadius(w*.22f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(w*.07f))
+                    for (i in -2..2) {
+                        val x = w * (.5f + i * .105f)
+                        val dy = w * (.21f - kotlin.math.abs(i)*.06f)
+                        drawLine(tint, androidx.compose.ui.geometry.Offset(x,w*.5f-dy),
+                            androidx.compose.ui.geometry.Offset(x,w*.5f+dy), w*.054f)
+                    }
+                }
+            } else Icon(
                 imageVector = if (connected) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = if (connected) 1f else 0.8f),
@@ -229,5 +275,29 @@ private fun CastActionRow(label: String, onClick: () -> Unit) {
             ),
             color = Color(0xFFFF6B63),
         )
+    }
+}
+
+@Composable
+private fun SonosOption(key: String, title: String) {
+    var enabled by remember(key) { mutableStateOf(DlnaOutput.option(key)) }
+    Row(Modifier.fillMaxWidth().clickable {
+        enabled = !enabled
+        DlnaOutput.change(key, enabled)
+    }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, modifier = Modifier.weight(1f), color = Color.White, fontSize = 13.sp)
+        androidx.compose.material3.Switch(checked = enabled,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = Color(0xFF50545C),
+                uncheckedBorderColor = Color(0xFF9298A2),
+                checkedThumbColor = Color(0xFF14392D),
+                checkedTrackColor = Color(0xFF98E2C4),
+                checkedBorderColor = Color.Transparent,
+            ),
+            onCheckedChange = {
+            enabled = it
+            DlnaOutput.change(key, it)
+        })
     }
 }

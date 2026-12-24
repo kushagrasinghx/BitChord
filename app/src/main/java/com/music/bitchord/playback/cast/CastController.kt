@@ -5,6 +5,8 @@ import android.util.Log
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.Cast
+import com.google.android.gms.cast.CastDevice
+import com.music.bitchord.playback.dlna.DlnaOutput
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -132,6 +134,7 @@ object CastController {
     }
 
     private fun onReady(app: Context, ctx: CastContext) {
+        DlnaOutput.bindSettings(app)
         castContext = ctx
         router = MediaRouter.getInstance(app)
         selector = ctx.mergedSelector
@@ -187,6 +190,38 @@ object CastController {
         return { router.removeCallback(callback) }
     }
 
+    // A route ID belongs to this discovery session. Match the receiver ID first.
+    internal suspend fun reconnectLast(receiverId: String, allowed: () -> Boolean) {
+        if (receiverId.isBlank()) return
+        repeat(12) {
+            if (router == null || selector == null) kotlinx.coroutines.delay(200)
+        }
+        val currentRouter = router ?: return
+        val filter = selector ?: return
+        val stopScan = discover(active = true)
+        try {
+            repeat(24) {
+                if (!allowed() || state.value.casting || state.value.connecting) return
+                val matches = currentRouter.routes.filter { route ->
+                    !route.isDefault && route.isEnabled && route.matchesSelector(filter) &&
+                        route.extras?.let { extras ->
+                            CastDevice.getFromBundle(extras)?.deviceId
+                        } == receiverId
+                }
+                if (matches.size > 1) return
+                val route = matches.singleOrNull()
+                if (route != null) {
+                    if (route.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_DISCONNECTED &&
+                        !route.isSelected && allowed()) connect(route.id)
+                    return
+                }
+                kotlinx.coroutines.delay(250)
+            }
+        } finally {
+            stopScan()
+        }
+    }
+
     fun connect(deviceId: String) {
         val router = router ?: return
         val route = router.routes.firstOrNull { it.id == deviceId } ?: return
@@ -217,6 +252,7 @@ object CastController {
 
     private fun began(session: CastSession, resumed: Boolean) {
         watch(session)
+        DlnaOutput.rememberCast(session.castDevice?.deviceId)
         update {
             it.copy(
                 connecting = false,

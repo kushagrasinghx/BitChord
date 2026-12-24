@@ -21,7 +21,7 @@
     <string name="cast">کست (Cast)</string>
     <string name="cast_casting">در حال کست</string>
     <string name="cast_connecting">در حال اتصال…</string>
-    <string name="cast_row_subtitle">بلندگوهای کروم‌کست و گوگل کست</string>
+    <string name="cast_row_subtitle">Google Cast · Sonos · DLNA</string>
     <string name="watch_output">ساعت</string>
     <string name="watch_output_subtitle">پخش از بلندگو یا هدفون ساعت</string>
     <string name="channel_count">%1$d کانال</string>

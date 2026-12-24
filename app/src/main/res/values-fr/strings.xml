@@ -1272,7 +1272,7 @@
 
     <string name="audio_pipeline">Pipeline audio</string>
     <string name="cast_dialog_title">Caster</string>
-    <string name="cast_dialog_subtitle">Lire sur un Chromecast ou une enceinte Google Cast</string>
+    <string name="cast_dialog_subtitle">Google Cast · Sonos · DLNA</string>
     <string name="cast_searching">Recherche d\'appareils…</string>
     <string name="cast_searching_hint">Votre téléphone et le récepteur doivent être connectés au même réseau Wi-Fi.</string>
     <string name="cast_device_connecting">Connexion en cours…</string>

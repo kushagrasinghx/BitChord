@@ -215,6 +215,8 @@
     <string name="automix_overview">ภาพรวม Automix</string>
     <string name="automix_performance">ประสิทธิภาพ Automix</string>
     <string name="automix_performance_subtitle">กำหนดปริมาณ CPU ที่ใช้วิเคราะห์ในพื้นหลัง</string>
+    <string name="automix_same_album">มิกซ์เพลงในอัลบั้ม</string>
+    <string name="automix_same_album_subtitle">มิกซ์เพลงที่ต่อกันจากอัลบั้มเดียวกันด้วย แทนการเล่นแบบไม่มีช่องว่าง</string>
     <string name="automix_performance_warning">ประสิทธิภาพที่สูงขึ้นจะวิเคราะห์แทร็กได้เร็วขึ้น แต่อาจใช้แบตเตอรี่มากขึ้นและทำให้เครื่องร้อนขึ้น</string>
     <string name="automix_mode_efficient">ประหยัด</string>
     <string name="automix_mode_efficient_subtitle">1 เธรด · ใช้ความร้อนและแบตเตอรี่น้อยที่สุด · การวิเคราะห์อาจใช้เวลานานขึ้น</string>
@@ -1717,4 +1719,6 @@
     <string name="connect_addon_already">มี %1$s อยู่แล้ว</string>
     <string name="connect_addon_failed">เพิ่ม %1$s ไม่ได้</string>
     <string name="connect_footer">ใช้งานได้บนเครือข่าย Wi-Fi หรือ Ethernet เดียวกัน บนฮอตสปอตของโทรศัพท์เครื่องนี้ และผ่านการแชร์อินเทอร์เน็ตทาง USB PC ที่จับคู่แล้วจะเชื่อมต่อใหม่เอง แม้หลังรีสตาร์ตหรือเปลี่ยนที่อยู่ IP</string>
+    <string name="connect_download_pc">ดาวน์โหลด BitChord สำหรับ PC</string>
+    <string name="connect_download_pc_subtitle">แอปเดสก์ท็อป ฟรีบน GitHub</string>
 </resources>

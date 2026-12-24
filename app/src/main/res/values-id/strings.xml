@@ -842,6 +842,8 @@
     <string name="automix_performance">Performa Automix</string>
 
     <string name="automix_performance_subtitle">Mengatur seberapa banyak CPU yang dapat digunakan analisis latar belakang</string>
+    <string name="automix_same_album">Mix lagu album</string>
+    <string name="automix_same_album_subtitle">Mix juga lagu berurutan dari album yang sama, bukan memutarnya tanpa jeda</string>
 
     <string name="automix_performance_warning">Performa lebih tinggi menganalisis lebih cepat tetapi menggunakan lebih banyak baterai.</string>
 
@@ -1711,4 +1713,6 @@
     <string name="connect_addon_already">%1$s sudah ada di sini</string>
     <string name="connect_addon_failed">Tidak bisa menambahkan %1$s</string>
     <string name="connect_footer">Berfungsi di jaringan Wi-Fi atau Ethernet yang sama, di hotspot ponsel ini, dan lewat tethering USB. PC yang sudah tersambung akan terhubung kembali sendiri, bahkan setelah dimulai ulang atau berganti alamat IP.</string>
+    <string name="connect_download_pc">Unduh BitChord untuk PC</string>
+    <string name="connect_download_pc_subtitle">Aplikasi desktop, gratis di GitHub</string>
 </resources>

@@ -863,6 +863,8 @@
     <string name="automix_performance">Automix प्रदर्शन</string>
 
     <string name="automix_performance_subtitle">तय करें कि बैकग्राउंड विश्लेषण कितना CPU उपयोग कर सकता है</string>
+    <string name="automix_same_album">एल्बम ट्रैक मिक्स करें</string>
+    <string name="automix_same_album_subtitle">एक ही एल्बम के लगातार गानों को भी बिना अंतराल चलाने के बजाय मिक्स करें</string>
 
     <string name="automix_performance_warning">उच्च प्रदर्शन तेजी से विश्लेषण करता है लेकिन अधिक बैटरी की खपत करता है।</string>
 
@@ -1740,4 +1742,6 @@
     <string name="connect_addon_already">%1$s पहले से यहाँ है</string>
     <string name="connect_addon_failed">%1$s नहीं जोड़ा जा सका</string>
     <string name="connect_footer">यह उसी Wi-Fi या Ethernet नेटवर्क पर, इस फ़ोन के हॉटस्पॉट पर और USB टेदरिंग से काम करता है। पेयर किया गया PC रीस्टार्ट या IP पता बदलने के बाद भी अपने-आप दोबारा कनेक्ट हो जाता है।</string>
+    <string name="connect_download_pc">PC के लिए BitChord डाउनलोड करें</string>
+    <string name="connect_download_pc_subtitle">डेस्कटॉप ऐप, GitHub पर मुफ़्त</string>
 </resources>

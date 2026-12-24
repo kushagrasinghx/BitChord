@@ -271,6 +271,8 @@
     <string name="automix_mini_art_transition_subtitle">گذار تصاویر جلد را در طول اتومیکس در پخش‌کنندهٔ کوچک نمایش می‌دهد.</string>
     <string name="automix_performance">عملکرد اتومیکس</string>
     <string name="automix_performance_subtitle">تعیین می‌کند تحلیل پس‌زمینه تا چه حد از پردازنده استفاده کند</string>
+    <string name="automix_same_album">میکس قطعه‌های آلبوم</string>
+    <string name="automix_same_album_subtitle">آهنگ‌های پشت‌سرهم از یک آلبوم را هم میکس کن، به‌جای پخش بدون فاصله</string>
     <string name="automix_performance_warning">عملکرد بالاتر قطعات را سریع‌تر تحلیل می‌کند، اما ممکن است باتری بیشتری مصرف کند و گوشی را گرم‌تر کند.</string>
     <string name="automix_mode_efficient">کم‌مصرف</string>
     <string name="automix_mode_efficient_subtitle">۱ رشته · کمترین گرما و مصرف باتری · تحلیل ممکن است بیشتر طول بکشد</string>
@@ -1509,4 +1511,6 @@
     <string name="connect_footer">در همان شبکهٔ Wi-Fi یا اترنت، روی هات‌اسپات این گوشی و از طریق اشتراک اینترنت USB کار می‌کند. رایانهٔ جفت‌شده خودش دوباره وصل می‌شود، حتی پس از راه‌اندازی مجدد یا تغییر نشانی IP.</string>
     <string name="smart_track_buffering">بافر هوشمند آهنگ</string>
     <string name="smart_track_buffering_subtitle">ذخیره موقت کل آهنگ برای جلوگیری از قطع پخش. فضای ذخیره‌سازی و داده بیشتری مصرف می‌کند</string>
+    <string name="connect_download_pc">دانلود BitChord برای رایانه</string>
+    <string name="connect_download_pc_subtitle">برنامهٔ دسکتاپ، رایگان در GitHub</string>
 </resources>

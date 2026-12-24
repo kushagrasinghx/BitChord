@@ -226,6 +226,8 @@
     <string name="automix_overview">Tổng quan Automix</string>
     <string name="automix_performance">Hiệu năng Automix</string>
     <string name="automix_performance_subtitle">Đặt mức sử dụng CPU cho phân tích nền</string>
+    <string name="automix_same_album">Mix bài trong album</string>
+    <string name="automix_same_album_subtitle">Mix cả các bài liên tiếp cùng album thay vì phát liền mạch</string>
     <string name="automix_performance_warning">Hiệu năng cao hơn phân tích nhanh hơn, nhưng có thể tốn pin hơn và làm máy ấm lên.</string>
     <string name="automix_mode_efficient">Tiết kiệm</string>
     <string name="automix_mode_efficient_subtitle">1 luồng · ít nóng và tốn ít pin nhất · phân tích có thể lâu hơn</string>
@@ -1651,4 +1653,6 @@
     <string name="connect_addon_already">%1$s đã có ở đây</string>
     <string name="connect_addon_failed">Không thể thêm %1$s</string>
     <string name="connect_footer">Hoạt động trên cùng mạng Wi-Fi hoặc Ethernet, qua điểm phát sóng của điện thoại này và chia sẻ kết nối qua USB. Máy tính đã ghép đôi sẽ tự kết nối lại, kể cả sau khi khởi động lại hoặc đổi địa chỉ IP.</string>
+    <string name="connect_download_pc">Tải BitChord cho máy tính</string>
+    <string name="connect_download_pc_subtitle">Ứng dụng máy tính, miễn phí trên GitHub</string>
 </resources>

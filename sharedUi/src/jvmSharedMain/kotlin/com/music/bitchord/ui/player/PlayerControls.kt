@@ -71,6 +71,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Person
@@ -1148,7 +1150,7 @@ private const val SCRUBBER_LABELS_DODGED = true
 /** The volume bar's two speakers, drawn as the bottom row's glyphs are. */
 @Composable
 @ReadOnlyComposable
-private fun brightRowInk(): Color = when {
+internal fun brightRowInk(): Color = when {
     !BOTTOM_ROW_BRIGHT -> VibrantChromeInk
     LocalChromeSoftened.current -> SoftenedChromeInk
     else -> BrightChromeInk
@@ -1157,7 +1159,7 @@ private fun brightRowInk(): Color = when {
 /** [BrightChromeInk] a touch down, about 2.75x, for [LocalChromeSoftened]. */
 private val SoftenedChromeInk = Color(0xFFA2A2A2)
 
-private fun Modifier.brightRowChrome(chrome: Boolean): Modifier = vibrantChrome(chrome)
+internal fun Modifier.brightRowChrome(chrome: Boolean): Modifier = vibrantChrome(chrome)
 
 /**
  * The seek and volume bars dodged as the bottom row's glyphs are, rather than
@@ -1183,11 +1185,11 @@ private fun sliderChromeInk(): Color =
 private const val SLIDER_TRACK_ALPHA = 0.6f
 
 /** Played, unplayed and the Automix window, in the bars' ink. */
-private data class SliderInk(val active: Color, val inactive: Color, val marker: Color)
+internal data class SliderInk(val active: Color, val inactive: Color, val marker: Color)
 
 /** Null where the bars are drawn as they always were. */
 @Composable
-private fun sliderInk(): SliderInk? =
+internal fun sliderInk(): SliderInk? =
     if (LocalPlayerChrome.current && SLIDERS_DODGED) {
         SliderInk(
             active = sliderChromeInk(),
@@ -1322,7 +1324,7 @@ internal fun Modifier.glassRim(shape: Shape): Modifier = border(
  * glyphs like fast-forward and the queue list.
  */
 @Composable
-private fun TransportGlyph(
+internal fun TransportGlyph(
     icon: DrawableResource,
     contentDescription: String,
     size: androidx.compose.ui.unit.Dp,
@@ -1408,7 +1410,7 @@ private fun TransportGlyph(
 }
 
 /** The skip glyphs' width, and their touch box, beside the larger play button. */
-private val PLAYER_SKIP_ICON_SIZE = 53.dp
+internal val PLAYER_SKIP_ICON_SIZE = 53.dp
 private val PLAYER_SKIP_TOUCH_SIZE = 53.dp
 
 /** Draw-only diameter shared by expanded playback controls; hit targets stay unchanged. */
@@ -1418,7 +1420,7 @@ private val PLAYER_PRESS_CIRCLE_DIAMETER = 60.dp
  * The skip glyphs are drawn a little flatter than they are wide, so the pair
  * reads lower and longer next to the play button without losing any width.
  */
-private const val PLAYER_SKIP_HEIGHT_SCALE = 0.85f
+internal const val PLAYER_SKIP_HEIGHT_SCALE = 0.85f
 
 private val BOTTOM_ACTION_SIZE = 44.dp
 
@@ -1600,10 +1602,16 @@ private fun OutputPartyPill(
 private fun rememberOutputGlyph(): OutputGlyph {
     val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
     val watch by PlayerPlatform.host.watchOutput.collectAsStateWithLifecycle()
+    val pcs by PlayerPlatform.host.connectOutputs.collectAsStateWithLifecycle()
+    val pc = pcs.firstOrNull { it.active }
     val active = rememberAudioOutputs().firstOrNull { it.isActive }
     return when {
         cast.connectedName != null -> OutputGlyph(Icons.Rounded.CastConnected, PILL_OUTPUT_WIDE_SIZE)
         watch.active -> OutputGlyph(Icons.Rounded.Watch, PILL_OUTPUT_TALL_SIZE)
+        pc != null -> OutputGlyph(
+            if (pc.form == "desktop") Icons.Rounded.Computer else Icons.Rounded.Laptop,
+            PILL_OUTPUT_WIDE_SIZE,
+        )
         else -> when (active?.kind) {
             // No active row is the phone too — the caption under the pill
             // says "This phone" in the same case. AirPlay rather than a phone:
@@ -1753,6 +1761,8 @@ internal fun OutputCaption(
 ) {
     val badge = rememberPartyBadge()
     val outputName = rememberAudioOutputName(accountName)
+    val pcs by PlayerPlatform.host.connectOutputs.collectAsStateWithLifecycle()
+    val pc = pcs.firstOrNull { it.active }
     val outputFormat by PlayerPlatform.host.outputFormat.collectAsStateWithLifecycle()
     // The shine means one thing: the DAC has this track to itself, bit-perfect
     // or at the most the DAC can take. Anything weaker — a hi-res stream on a
@@ -1767,7 +1777,7 @@ internal fun OutputCaption(
         .fillMaxWidth(0.65f)
         .additiveChrome(LocalPlayerChrome.current)
         .clickable { if (badge.inParty) onOpenMembers() else onOpenOutput() }
-    if (!badge.inParty && (outputFormat.bitPerfect || outputFormat.dacLimited)) {
+    if (!badge.inParty && pc == null && (outputFormat.bitPerfect || outputFormat.dacLimited)) {
         ShimmerText(
             text = outputName,
             style = MaterialTheme.typography.labelSmall.copy(
@@ -1845,7 +1855,7 @@ private fun rememberPartyBadge(): PartyBadge {
 }
 
 @Composable
-private fun BottomGlyph(
+internal fun BottomGlyph(
     icon: ImageVector?,
     contentDescription: String,
     onClick: () -> Unit,

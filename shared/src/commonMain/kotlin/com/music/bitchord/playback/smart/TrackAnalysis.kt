@@ -27,16 +27,15 @@ import kotlin.math.pow
 /**
  * Stored offline analysis for one track, in that track's own timeline seconds.
  *
- * This is the contract between [TrackAnalyzer] and the transition policy.
- * Nothing here is PCM: the policy and planner read these fields and their
- * confidences, and never touch audio. Every field is optional, because the
- * ladder in [assessTransitionTier] is built to degrade on missing evidence
- * rather than to require it; an all-defaults instance is a legitimate input
- * that simply lands on the bottom rung.
+ * This is the contract between [TrackAnalyzer] and [MixPlanner]. Nothing
+ * here is PCM: the planner reads these fields and their confidences, and
+ * never touches audio. Every field is optional, because the planner degrades
+ * on missing evidence rather than requiring it; an all-defaults instance is a
+ * legitimate input that simply plans a plain crossfade.
  *
  * Phase 1 fills every field from DSP alone (see native/analyzer/), so
  * [beatConfidence] and [vocalActivityMask] are heuristics rather than a
- * trained model's output — the policy already treats them with the same
+ * trained model's output — the planner already treats them with the same
  * scrutiny it would a model that failed to load.
  */
 data class TrackAnalysis(
@@ -106,7 +105,7 @@ data class TrackAnalysis(
     /**
      * The open-unmix model's own output over each window it ran on, unresampled.
      * Unlike [vocalActivityMask] this says where nothing was measured, which is
-     * what a loop must not be cut from. See [LoopMix.maskStats].
+     * what Automix must not read as instrumental. See [MixPlanner.sungShare].
      */
     val vocalWindows: List<CurveWindow> = emptyList(),
     /**
@@ -123,7 +122,7 @@ data class TrackAnalysis(
      * track nothing has looked at yet has a blank [status], while one whose
      * decode failed is recorded [STATUS_READY] with every field at its default
      * so it is not retried forever. A zero [bpm] is what separates the second
-     * from a real result — and it is also the threshold the policy uses, since
+     * from a real result — and it is also the threshold the planner uses, since
      * a tempo outside 40–220 drops a pairing to a plain crossfade anyway.
      */
     val isUsable: Boolean get() = status == STATUS_READY && bpm > 0
@@ -143,51 +142,6 @@ data class EnergySample(val time: Double, val energy: Double)
  */
 data class MixCandidate(val time: Double, val score: Double, val type: String)
 
-/** A ranked [MixCandidate], carrying the score the policy actually ordered it by. */
-data class RankedMixCandidate(
-    val time: Double,
-    val score: Double,
-    val type: String,
-    val rankScore: Double,
-    /**
-     * Seconds of audible music this candidate would skip by ending the
-     * transition before the content does. Mix-out only; always 0 for mix-in.
-     */
-    val discardedMusicSeconds: Double = 0.0,
-    /** False when there was no energy curve and [discardedMusicSeconds] is the raw gap instead. */
-    val measured: Boolean = true,
-)
-
-/** Where a transition should end on the outgoing track, and what it costs to end there. */
-data class MixOutAnchor(
-    val time: Double,
-    val type: String,
-    val discardedMusicSeconds: Double,
-)
-
-/** The verdict on how ambitious a transition the stored evidence supports. */
-data class TransitionPolicyVerdict(
-    val tier: TransitionTier,
-    /** Ordered most-disqualifying first, so `reasons.first()` is the routing verdict. */
-    val reasons: List<String>,
-    val beatConfidence: Double,
-)
-
-/**
- * The degradation ladder. Ambition falls in explicit steps as certainty does,
- * rather than letting one engine quietly do beat math on junk data.
- */
-enum class TransitionTier {
-    /** Both grids trusted and the tempi sit within the transparent stretch window. */
-    BEATMATCHED,
-
-    /** Beat-quantized anchors and EQ handoffs are allowed; time-stretching is not. */
-    DJ_ASSISTED,
-
-    /** The evidence supports nothing beyond an equal-power fade at the analyzed anchor. */
-    PLAIN_CROSSFADE,
-}
-
 /**
  * The model's beats over one stretch of a track, in its own seconds.
  * [bpm] is the tempo across them; [confidence] the grid's, 0..1.
@@ -198,6 +152,41 @@ data class BeatSide(
     val bpm: Double,
     val confidence: Double,
 )
+
+/**
+ * A vocal-activity mask value at or above this counts as singing.
+ *
+ * Measured on the open-unmix mask (Hymn for the Weekend, 2026-10-23): a clear
+ * chorus reads 0.57–0.71, a soft verse over the music 0.2–0.4, an instrumental
+ * break 0.02–0.15. The old 0.6 called a soft verse instrumental. The DSP
+ * fallback mask is rescaled onto this scale when it is stored (see
+ * [heuristicVocalOnModelScale]), and unmeasured instants are stored just under
+ * it, so neither trips vocal logic on its own.
+ */
+const val VOCAL_ACTIVE_THRESHOLD = 0.25
+
+/**
+ * The DSP heuristic's vocal value, moved onto the model's scale: its own
+ * decision boundary (0.6, where it was tuned) lands on [VOCAL_ACTIVE_THRESHOLD],
+ * linearly on either side, so it decides exactly what it used to.
+ */
+fun heuristicVocalOnModelScale(value: Double): Double {
+    if (!value.isFinite()) return value
+    val v = value.coerceIn(0.0, 1.0)
+    return if (v < HEURISTIC_VOCAL_THRESHOLD) {
+        v / HEURISTIC_VOCAL_THRESHOLD * VOCAL_ACTIVE_THRESHOLD
+    } else {
+        VOCAL_ACTIVE_THRESHOLD + (v - HEURISTIC_VOCAL_THRESHOLD) / (1 - HEURISTIC_VOCAL_THRESHOLD) * (1 - VOCAL_ACTIVE_THRESHOLD)
+    }
+}
+
+/** Where the DSP heuristic was tuned to call a frame sung. */
+private const val HEURISTIC_VOCAL_THRESHOLD = 0.6
+
+/** Non-finite guards: `NaN` and `Infinity` read as zero. */
+fun Double.orZero(): Double = if (isFinite()) this else 0.0
+
+fun Double?.orZero(): Double = if (this != null && isFinite()) this else 0.0
 
 /** Frames per second of [TrackAnalysis.levelWindows]. */
 const val LEVEL_FRAME_RATE = 10.0

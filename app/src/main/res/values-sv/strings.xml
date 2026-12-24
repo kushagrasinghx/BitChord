@@ -260,6 +260,8 @@
     <string name="automix">Automix [BETA]</string>
     <string name="automix_performance">Automix-prestanda</string>
     <string name="automix_performance_subtitle">Ställer in hur mycket CPU bakgrundsanalys får använda</string>
+    <string name="automix_same_album">Mixa albumspår</string>
+    <string name="automix_same_album_subtitle">Mixa även låtar i följd från samma album i stället för att spela dem utan uppehåll</string>
     <string name="automix_performance_warning">Högre prestanda analyserar spår snabbare, men kan använda mer batteri och göra telefonen varmare.</string>
     <string name="automix_mode_efficient">Effektiv</string>
     <string name="automix_mode_efficient_subtitle">1 tråd · lägst värme och batteriförbrukning · analysen kan ta längre tid</string>
@@ -1605,4 +1607,6 @@
     <string name="connect_addon_already">%1$s finns redan här</string>
     <string name="connect_addon_failed">Det gick inte att lägga till %1$s</string>
     <string name="connect_footer">Fungerar i samma Wi-Fi- eller Ethernet-nätverk, via telefonens surfzon och via USB-internetdelning. En parkopplad dator återansluter själv, även efter omstart eller byte av IP-adress.</string>
+    <string name="connect_download_pc">Ladda ner BitChord för dator</string>
+    <string name="connect_download_pc_subtitle">Datorappen, gratis på GitHub</string>
 </resources>

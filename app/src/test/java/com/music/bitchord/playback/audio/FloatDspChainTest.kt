@@ -276,7 +276,7 @@ class FloatDspChainTest {
 
         transition.process(block)
 
-        // 5 kHz is 10x above 500 Hz cutoff; with 24 dB/octave it should be heavily attenuated
+        // 5 kHz is 10x above 500 Hz cutoff; with 24 dB/reference it should be heavily attenuated
         var peakOut = 0f
         for (f in 512 until frames) {
             val amp = abs(block.samples[f * 2])

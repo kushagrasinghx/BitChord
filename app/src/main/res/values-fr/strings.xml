@@ -864,6 +864,8 @@
     <string name="automix_performance">Performance d\'Automix</string>
 
     <string name="automix_performance_subtitle">Définit la quantité de CPU allouée à l\'analyse en arrière-plan</string>
+    <string name="automix_same_album">Mixer les titres d\'un album</string>
+    <string name="automix_same_album_subtitle">Mixer aussi les titres consécutifs d\'un même album au lieu de les enchaîner sans blanc</string>
 
     <string name="automix_performance_warning">Une performance plus élevée analyse plus vite mais utilise plus de batterie.</string>
 
@@ -1746,4 +1748,6 @@
     <string name="connect_addon_already">%1$s est déjà présente</string>
     <string name="connect_addon_failed">Impossible d’ajouter %1$s</string>
     <string name="connect_footer">Fonctionne sur le même réseau Wi-Fi ou Ethernet, sur le point d’accès de ce téléphone et en partage de connexion USB. Un PC associé se reconnecte tout seul, même après un redémarrage ou un changement d’adresse IP.</string>
+    <string name="connect_download_pc">Télécharger BitChord pour PC</string>
+    <string name="connect_download_pc_subtitle">L’app de bureau, gratuite sur GitHub</string>
 </resources>

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +43,9 @@ import androidx.compose.ui.unit.dp
 
 /** How long one highlight sweep takes to cross a placeholder. */
 private const val SHIMMER_PERIOD_MS = 1400
+
+/** The Home intro keeps placeholder geometry but can defer decorative motion. */
+internal val LocalSkeletonShimmer = compositionLocalOf { true }
 
 private val BlockShape = RoundedCornerShape(6.dp)
 private val LineShape = RoundedCornerShape(4.dp)
@@ -63,16 +67,21 @@ fun ShimmerBox(modifier: Modifier = Modifier, shape: Shape = BlockShape) {
     val highlight = MaterialTheme.colorScheme.onSurfaceVariant
         .copy(alpha = 0.16f)
         .compositeOver(base)
-    val sweep = rememberInfiniteTransition(label = "skeleton").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(SHIMMER_PERIOD_MS, easing = LinearEasing)),
-        label = "sweep",
-    )
+    val sweep = if (LocalSkeletonShimmer.current) {
+        rememberInfiniteTransition(label = "skeleton").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(SHIMMER_PERIOD_MS, easing = LinearEasing)),
+            label = "sweep",
+        )
+    } else {
+        null
+    }
     Box(
         modifier
             .clip(shape)
             .drawWithCache {
+                if (sweep == null) return@drawWithCache onDrawBehind { drawRect(base) }
                 // The band travels from fully off one edge to fully off the
                 // other, which leaves a beat of flat grey between passes rather
                 // than a highlight permanently parked somewhere on the block.
@@ -145,9 +154,9 @@ fun LazyListScope.songListSkeleton(
 }
 
 /** Reserved at the top of Play while Recents loads. */
-fun LazyListScope.recentlyPlayedSkeleton() {
+fun LazyListScope.recentlyPlayedSkeleton(modifier: Modifier = Modifier) {
     item(key = "skeleton:recently-played") {
-        Column(Modifier.padding(bottom = 26.dp)) {
+        Column(modifier.padding(bottom = 26.dp)) {
             RecentsHeaderSkeleton()
             BoxWithConstraints {
                 val columnWidth = trackColumnWidth(maxWidth)
@@ -190,8 +199,8 @@ private fun RecentsHeaderSkeleton() {
  * shelf's is — which is the whole point of a skeleton.
  */
 @Composable
-fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: Dp = 12.dp) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: Dp = 12.dp, modifier: Modifier = Modifier) {
+    Column(modifier.padding(bottom = 26.dp)) {
         SectionHeaderSkeleton(index = index)
         LazyRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -215,15 +224,15 @@ fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: 
 }
 
 /** Home and Explore while the first page of shelves is still loading. */
-fun LazyListScope.feedSkeleton(shelves: Int = 3) {
+fun LazyListScope.feedSkeleton(shelves: Int = 3, modifier: Modifier = Modifier) {
     items(shelves, key = { "skeleton:shelf:$it" }) { index ->
-        ShelfSkeleton(index = index)
+        ShelfSkeleton(index = index, modifier = modifier)
     }
 }
 
 /** Appended to the feed while a further page of shelves is on its way. */
-fun LazyListScope.feedMoreSkeleton() {
-    item(key = "skeleton:more") { ShelfSkeleton() }
+fun LazyListScope.feedMoreSkeleton(modifier: Modifier = Modifier) {
+    item(key = "skeleton:more") { ShelfSkeleton(modifier = modifier) }
 }
 
 /**

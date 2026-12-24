@@ -102,6 +102,7 @@ fun OnboardingScreen(
     onSignIn: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
+    logoModifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(PAGE_NAME) }
     var name by rememberSaveable { mutableStateOf(initialName) }
@@ -169,6 +170,7 @@ fun OnboardingScreen(
                     PAGE_NAME -> NamePage(
                         name = name,
                         onNameChange = { name = it.take(NAME_LIMIT) },
+                        logoModifier = logoModifier,
                         onNext = next@{
                             val chosen = name.trim()
                             if (chosen.isEmpty()) return@next
@@ -208,6 +210,7 @@ private fun ColumnScope.NamePage(
     name: String,
     onNameChange: (String) -> Unit,
     onNext: () -> Unit,
+    logoModifier: Modifier,
 ) {
     // With the keyboard up there is room for the title or the logo, not both;
     // the title is the one that says where you are.
@@ -222,7 +225,7 @@ private fun ColumnScope.NamePage(
             Image(
                 painter = painterResource(Res.drawable.ic_logo),
                 contentDescription = null,
-                modifier = Modifier.size(width = 46.dp, height = 30.dp),
+                modifier = Modifier.size(width = 46.dp, height = 30.dp).then(logoModifier),
             )
         }
     }

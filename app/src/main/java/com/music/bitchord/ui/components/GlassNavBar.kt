@@ -461,6 +461,7 @@ private fun GlassNowPlaying(
                         playPauseMotion.onTap()
                         onPlayPause()
                     },
+                    enabled = morph?.miniTransportEnabled != false,
                     modifier = Modifier.size(glyphSlot),
                 ) {
                     PlayerPlayPauseGlyph(
@@ -487,7 +488,7 @@ private fun GlassNowPlaying(
                         nextMotion.onTap()
                         onNext()
                     },
-                    enabled = !controlsLocked,
+                    enabled = !controlsLocked && morph?.miniTransportEnabled != false,
                     modifier = Modifier.size(glyphSlot),
                 ) {
                     MiniPlayerNextGlyph(

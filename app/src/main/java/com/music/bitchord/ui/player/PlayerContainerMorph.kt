@@ -81,6 +81,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 private const val LAYER_HANDOFF = 0.2f
+private const val MINI_TITLE_END = 0.35f
+private const val MINI_TRANSPORT_END = 0.57f
 private const val FLING_THRESHOLD_PX = 250f
 private const val FLING_DECELERATION = 0.998f
 // From rest: half travel in ~94 ms, then one small (~0.45%) elastic return.
@@ -135,6 +137,7 @@ internal class PlayerContainerMorph(
         dragOwner == DragOwner.Mini || (dragOwner == null && !targetOpen && progress <= LAYER_HANDOFF)
     }
     private val expanded by derivedStateOf { progress >= 1f }
+    val miniTransportEnabled by derivedStateOf { miniOwnsInput && foldFraction() < MINI_TRANSPORT_END }
     val blocksPageInput by derivedStateOf { (shown && !miniOwnsInput) || expanded }
 
     private val backCallback = object : OnBackPressedCallback(false) {
@@ -575,7 +578,7 @@ internal class PlayerContainerMorph(
         alpha = square * square * square * t
     }
 
-    internal fun miniTitleAlpha() = if (drawMiniInPlace()) 1f else 1f - phase(foldFraction(), 0f, 0.4f)
+    internal fun miniTitleAlpha() = if (drawMiniInPlace()) 1f else 1f - phase(foldFraction(), 0f, MINI_TITLE_END)
 
     private fun DrawScope.drawMini(pose: MiniPose, box: Rect, sleeve: Rect?, coverPath: Path) {
         val mini = pose.bounds
@@ -587,6 +590,9 @@ internal class PlayerContainerMorph(
             }
         }
         if (content.size.width <= 0 || content.size.height <= 0) return
+        // Only the transport remains once the title column is transparent. Finish
+        // its fade here, without dimming the separate cover or surface captures.
+        content.alpha = 1f - phase(foldFraction(), MINI_TITLE_END, MINI_TRANSPORT_END)
         val sx = mini.width / content.size.width
         val sy = mini.height / content.size.height
         val thumb = pose.art

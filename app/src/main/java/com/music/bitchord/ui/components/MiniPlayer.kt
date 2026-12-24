@@ -489,6 +489,7 @@ internal fun MiniPlayer(
                         playPauseMotion.onTap()
                         onPlayPause()
                     },
+                    enabled = morph?.miniTransportEnabled != false,
                     modifier = Modifier.size(GLYPH_SLOT),
                 ) {
                     PlayerPlayPauseGlyph(
@@ -512,7 +513,7 @@ internal fun MiniPlayer(
                     nextMotion.onTap()
                     onNext()
                 },
-                enabled = !controlsLocked,
+                enabled = !controlsLocked && morph?.miniTransportEnabled != false,
                 modifier = Modifier.size(GLYPH_SLOT),
             ) {
                 MiniPlayerNextGlyph(

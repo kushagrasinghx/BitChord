@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalMediaFilterTest {
+    @Test
+    fun selectedFolderAcceptsMusicByFileNameBeforeItIsIndexed() {
+        assertTrue(LocalMediaRepository.isSelectedFolderAudio("Track.MP3", "/Music/Artist/Track.MP3", true))
+        assertFalse(LocalMediaRepository.isSelectedFolderAudio("Track.mp3.lrc", "/Music/Track.mp3.lrc", false))
+        assertFalse(LocalMediaRepository.isSelectedFolderAudio("Track.wav", "/Music/Track.wav", true))
+        assertTrue(LocalMediaRepository.isSelectedFolderAudio("Track.wav", "/Music/Track.wav", false))
+    }
+
 
     @Test
     fun rejectsShortAudio() {

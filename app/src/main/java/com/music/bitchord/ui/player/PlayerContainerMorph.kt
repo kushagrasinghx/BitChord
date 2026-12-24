@@ -494,6 +494,13 @@ internal class PlayerContainerMorph(
 
     private fun foldFraction() = (progress / (fullSizeAt ?: 1f)).coerceIn(0f, 1f)
 
+    fun handleAlpha(): Float {
+        if (overlayPose() == null || expandingFrom != null) return 1f
+        // Full-player drags translate at full width until halfway. A short fling
+        // or Back can fold sooner, so also cap visibility by the remaining width.
+        return minOf(phase(progress, 0.78f, 0.98f), phase(foldFraction(), 0.95f, 1f))
+    }
+
     // Measuring relative to the sheet excludes input parking but includes
     // the sleeve's pause scale. Never infer the cover from display dimensions.
     private fun sleeveBounds(): Rect? {

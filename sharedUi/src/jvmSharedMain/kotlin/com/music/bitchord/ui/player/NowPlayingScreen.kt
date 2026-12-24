@@ -1046,6 +1046,7 @@ fun NowPlayingScreen(
     controlsMorph: Modifier = Modifier,
     heroMorph: Modifier = Modifier,
     openingFromMini: () -> Boolean = { false },
+    handleMorphAlpha: () -> Float = { 1f },
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -3487,7 +3488,7 @@ fun NowPlayingScreen(
                                 }
                                 .width(38.dp)
                                 .height(5.dp)
-                                .graphicsLayer { alpha = spotifyChromeAlpha }
+                                .graphicsLayer { alpha = spotifyChromeAlpha * handleMorphAlpha() }
                                 .shadow(2.dp, RoundedCornerShape(3.dp), clip = false)
                                 .clip(RoundedCornerShape(3.dp))
                                 .additiveChrome(LocalPlayerChrome.current)

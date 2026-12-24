@@ -91,6 +91,7 @@ import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 // The "Show all" page for the Library's Playlists and Albums shelves, laid out
@@ -181,7 +182,9 @@ internal fun SpotifyStyleLibraryPage(
             if (filtered.isEmpty() && query.isNotBlank()) {
                 item(key = "empty", span = full) { LibraryNoMatches(query) }
             }
-            items(filtered, key = { it.browseId ?: it.title }) { item ->
+            // Prefixed so no title can collide with the fixed rows above
+            // ("search", "controls", ...): a repeated key crashes the grid.
+            items(filtered, key = { "item:" + (it.browseId ?: it.title) }) { item ->
                 val pinned = item.browseId != null && item.browseId in pinnedPlaylists
                 if (gridView) {
                     ShelfCard(
@@ -319,7 +322,7 @@ private fun LibrarySortViewRow(
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            text = stringResource(Res.string.library_item_count, count),
+            text = pluralStringResource(Res.plurals.library_item_count, count, count),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),

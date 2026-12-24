@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.PlayerClient
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -460,15 +461,17 @@ internal open class SmartBufferFetcher(
     /**
      * Downloads a segment whose length is not known up front.
      *
-     * Fetches the segment as a series of ranged requests (`bytes=N-`) until
-     * the server replies with HTTP 416, which confirms there are no more
-     * bytes and the segment is complete. Each 206 response carries a
-     * `Content-Range` that tells us the exact byte span; bytes are appended
-     * at that offset so the file is built contiguously from byte zero.
+     * Fetches the segment as a series of ranged requests (`bytes=N-`). A 206
+     * carries `Content-Range`, whose start must be exactly the next byte and
+     * whose declared total must stay the same across every response. Its body
+     * must deliver the whole advertised span; a short body is an error and can
+     * be resumed on the next attempt, never accepted as complete.
      *
-     * Completeness is established only by the server's 416 response — never
-     * assumed from a byte count, because no total was ever stated. Partial
-     * data is never reported as complete.
+     * HTTP 416 confirms the end only when it agrees with the total declared by
+     * a prior 206 (or its own unsatisfied-range header): the position and bytes
+     * on disk must equal that total. A 416 before the declared total is an
+     * incomplete copy, not completion. When no total was ever stated and there
+     * are already bytes on disk, 416 remains the only available end signal.
      */
     private suspend fun fetchWhole(
         url: String,
@@ -480,60 +483,138 @@ internal open class SmartBufferFetcher(
         coroutineContext.ensureActive()
         var position = destination.length()
         var totalWritten = position
+        var declaredTotal: Long? = null
+        val describedUrl = SmartBufferProtocol.describeUrl(url)
 
         while (true) {
             coroutineContext.ensureActive()
             callFactory.newCall(request(url, headers, "bytes=$position-")).execute().use { response ->
+                val code = response.code
+                val contentRange = response.header("Content-Range")
                 when {
-                    response.code == 416 -> {
-                        // Server has no more content at this offset: the
-                        // segment is complete if we have any bytes.
-                        if (totalWritten > 0) return totalWritten
-                        throw IOException("segment is empty")
+                    code == 416 -> {
+                        // A 416 may carry `Content-Range: bytes */total`. An
+                        // absent header is allowed; a malformed one is not.
+                        val statedBy416 = if (contentRange != null) {
+                            SmartBufferProtocol.parseContentRangeTotal(contentRange)
+                                ?: throw IOException("invalid Content-Range on 416 at $position")
+                        } else {
+                            null
+                        }
+                        if (statedBy416 != null && declaredTotal != null && statedBy416 != declaredTotal) {
+                            throw IOException(
+                                "416 total $statedBy416 disagrees with declared $declaredTotal at $position",
+                            )
+                        }
+                        val total = declaredTotal ?: statedBy416
+                        TrackLog.d(
+                            TAG,
+                            "segment HTTP 416 at $position ($describedUrl): " +
+                                "Content-Range=${contentRange ?: "none"}, total=${total ?: "unknown"}, " +
+                                "received=$totalWritten",
+                        )
+                        if (total != null) {
+                            if (position != total || totalWritten != total) {
+                                throw IOException(
+                                    "incomplete segment at $position: received $totalWritten of $total bytes",
+                                )
+                            }
+                            if (destination.length() != total) {
+                                throw IOException(
+                                    "incomplete segment file at $position: " +
+                                        "${destination.length()} of $total bytes",
+                                )
+                            }
+                            return totalWritten
+                        }
+                        // No total was ever stated by any response: the 416 at
+                        // the frontier is the server's only end signal.
+                        if (position <= 0 || totalWritten <= 0) {
+                            throw IOException("segment is empty")
+                        }
+                        return totalWritten
                     }
-                    response.code in REFUSAL_CODES -> {
-                        onRefusal(response.code)
-                        throw IOException("range refused at $position (HTTP ${response.code})")
+                    code in REFUSAL_CODES -> {
+                        onRefusal(code)
+                        TrackLog.d(TAG, "segment HTTP $code at $position ($describedUrl)")
+                        throw IOException("range refused at $position (HTTP $code)")
                     }
-                    response.code !in 200..299 -> throw IOException("HTTP ${response.code} at $position")
-                    response.code == 200 -> {
+                    code !in 200..299 -> {
+                        TrackLog.d(TAG, "segment HTTP $code at $position ($describedUrl)")
+                        throw IOException("HTTP $code at $position")
+                    }
+                    code == 200 -> {
                         // Server ignored Range. Only valid at byte zero, where
                         // the whole body starts at the beginning of the file.
                         if (position > 0) {
                             throw IOException("server ignored Range at $position; cannot resume")
                         }
-                        return acceptWholeBody(destination, response, expectedTotal = null, onProgress = onProgress)
+                        val written = acceptWholeBody(
+                            destination = destination,
+                            response = response,
+                            expectedTotal = declaredTotal,
+                            onProgress = onProgress,
+                        )
+                        TrackLog.d(
+                            TAG,
+                            "segment HTTP 200 whole body at 0 ($describedUrl): " +
+                                "Content-Length=${declaredContentLengthOrNull(response) ?: "none"}, " +
+                                "received=$written",
+                        )
+                        return written
                     }
                     else -> {
+                        if (code != 206) {
+                            TrackLog.d(TAG, "segment HTTP $code at $position ($describedUrl)")
+                            throw IOException("unexpected HTTP $code at $position")
+                        }
                         // HTTP 206 with Content-Range: a slice of the segment.
-                        val rawRange = SmartBufferProtocol.parseContentRange(response.header("Content-Range"))
-                            ?: throw IOException("206 without Content-Range at $position")
-                        if (rawRange.start != position) {
-                            throw IOException("server sent ${rawRange.start}, wanted $position")
+                        val range = SmartBufferProtocol.parseContentRange(contentRange)
+                            ?: throw IOException("206 without valid Content-Range at $position")
+                        if (range.start != position) {
+                            throw IOException("server sent ${range.start}, wanted $position")
                         }
-                        val span = rawRange.end - rawRange.start + 1
+                        if (declaredTotal == null) {
+                            declaredTotal = range.total
+                        } else if (range.total != declaredTotal) {
+                            throw IOException("server stated total ${range.total}, expected $declaredTotal at $position")
+                        }
+                        val span = range.end - range.start + 1
                         val declared = declaredContentLength(response)
-                        if (declared != null && declared > span) {
-                            throw IOException("response body $declared longer than its range $span at $position")
+                        if (declared != null && declared != span) {
+                            throw IOException("response body $declared does not match its range $span at $position")
                         }
+                        TrackLog.d(
+                            TAG,
+                            "segment HTTP 206 bytes=${range.start}-${range.end}/${range.total} at $position " +
+                                "($describedUrl): Content-Range=${contentRange ?: "none"}, " +
+                                "Content-Length=${declared ?: "none"}, expected=$span",
+                        )
                         val appended = appendRangeBody(
                             destination = destination,
                             position = position,
                             body = bodyOf(response),
                             maxBytes = span,
                         )
-                        if (appended == 0L) throw IOException("empty range at $position")
+                        if (appended != span) {
+                            throw IOException(
+                                "incomplete 206 at $position: received $appended of $span bytes",
+                            )
+                        }
                         position += appended
                         totalWritten += appended
-                        onProgress(totalWritten, 0)
-                        // If the server sent fewer bytes than the range
-                        // advertised, try the next range — it may return 416
-                        // to confirm end of segment, or more data.
+                        if (totalWritten > range.total) {
+                            throw IOException("segment exceeded declared total $totalWritten of ${range.total}")
+                        }
+                        onProgress(totalWritten, range.total)
                     }
                 }
             }
         }
     }
+
+    private fun declaredContentLengthOrNull(response: Response): Long? =
+        response.header("Content-Length")?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
 
     /**
      * Writes a body that starts at byte zero, replacing anything already there.
@@ -677,6 +758,7 @@ internal open class SmartBufferFetcher(
             .build()
 
     private companion object {
+        const val TAG = "BitChord"
         const val BUFFER_BYTES = 64 * 1024
         const val DEFAULT_CHUNK_BYTES = 2L * 1024 * 1024
         const val MAX_EMPTY_PASSES = 3

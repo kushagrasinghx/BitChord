@@ -77,6 +77,22 @@ internal object SmartBufferProtocol {
     }
 
     /**
+     * The total from an unsatisfied-range header such as `bytes *` followed by
+     * a slash and the total (`bytes` space asterisk slash `20000`), which a
+     * server uses to answer HTTP 416. Returns null when the header does not
+     * state a total in that shape, so callers can distinguish an absent header
+     * from a malformed one by checking the input separately.
+     */
+    fun parseContentRangeTotal(header: String?): Long? {
+        if (header == null) return null
+        val value = header.trim()
+        if (!value.startsWith("bytes ", ignoreCase = true)) return null
+        val rangeAndTotal = value.substringAfter(' ', "").trim()
+        if (!rangeAndTotal.startsWith("*/")) return null
+        return rangeAndTotal.substringAfter("*/", "").toLongOrNull()?.takeIf { it >= 0 }
+    }
+
+    /**
      * What the buffer should be called, given how much of the track is on disk.
      *
      * A total of zero means the provider never stated one: the buffer can still
@@ -145,11 +161,13 @@ internal object SmartBufferProtocol {
      * File extensions alone are never used to identify format — that would
      * violate the requirement that extensions are not authoritative. The only
      * exception is when a query string is present (indicating a parameterised
-     * URL such as a DASH/HLS media segment with a token): in that case the
-     * path extension is used as a conservative hint so segment URLs like
-     * `…/blob/0.mp4?token=…` are logged with a format instead of
-     * `format unknown`. A vanity URL like `https://cdn.example/audio.flac`
-     * with no query string still returns null.
+     * URL such as a DASH/HLS media segment with a token): in that case an
+     * unambiguous path extension is used as a conservative hint so segment URLs
+     * like `…/blob/0.mp3?token=…` are logged with a format instead of
+     * `format unknown`. A container extension such as `.mp4`/`.m4s` never names
+     * a codec — Tidal serves both AAC and FLAC inside one — so it stays unknown
+     * until the manifest or source states the codec. A vanity URL like
+     * `https://cdn.example/audio.flac` with no query string still returns null.
      */
     fun formatFromUrl(url: String): StreamFormat? {
         val withoutFragment = url.substringBefore('#')
@@ -167,7 +185,10 @@ internal object SmartBufferProtocol {
                 when (subtype) {
                     "x-flac" -> "flac"
                     "mpeg", "mp3" -> "mp3"
-                    "mp4", "aac", "x-aac" -> "aac"
+                    // `audio/mp4` names a container, not a codec: Tidal and
+                    // others carry both AAC and FLAC inside it.
+                    "mp4" -> null
+                    "aac", "x-aac" -> "aac"
                     "x-wav", "vnd.wave" -> "wav"
                     "x-dsf" -> "dsf"
                     "x-dff" -> "dff"
@@ -184,21 +205,22 @@ internal object SmartBufferProtocol {
      * Infers a codec hint from a URL's path extension. Used only when a query
      * string is present but no `mime=` parameter, as with DASH/HLS media
      * segment URLs that carry only a token. The extension is a guess, never
-     * authoritative — it exists so segments like `…/blob/0.mp4?token=…` are
+     * authoritative — it exists so segments like `…/blob/0.flac?token=…` are
      * logged with a format instead of `format unknown`.
+     *
+     * Container-only extensions are deliberately absent: `.mp4`, `.m4a`,
+     * `.m4s` and `.m4v` can carry AAC, FLAC, ALAC or video, and `.ts` can carry
+     * several audio codecs. The manifest is the authority for those.
      */
     private fun codecFromExtension(url: String): String? {
         // Strip the query string before reading the extension: a segment URL
-        // like …/blob/0.mp4?token=abc must yield ext "mp4", not "mp4?token=abc".
+        // like …/blob/0.flac?token=abc must yield ext "flac", not "flac?token=abc".
         val path = url.substringBefore('?')
         val ext = path.substringAfterLast('.').lowercase(Locale.ROOT)
         return when (ext) {
-            "mp4", "m4a", "m4s", "m4v" -> "aac"
             "mp3" -> "mp3"
             "flac" -> "flac"
-            "webm" -> "opus"
-            "ts" -> "aac"
-            "ogg", "opus" -> "opus"
+            "webm", "ogg", "opus" -> "opus"
             "wav" -> "wav"
             else -> null
         }

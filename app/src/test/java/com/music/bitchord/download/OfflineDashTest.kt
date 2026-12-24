@@ -36,4 +36,16 @@ class OfflineDashTest {
         val plan = OfflineDash.parse(tidal.replace(Regex("""<Representation id="FLAC.*?</Representation>""", RegexOption.DOT_MATCHES_ALL), ""))
         assertEquals("https://cdn/AACLC/0.mp4?a=1&b=2", plan.initialization)
     }
+
+    @Test
+    fun `each representation keeps its own identity timing and codec`() {
+        val plans = OfflineDash.plans(tidal)
+        assertEquals(listOf("HEAACV1", "AACLC", "FLAC,44100,16"), plans.map { it.id })
+        assertEquals(listOf("mp4a.40.5", "mp4a.40.2", "flac"), plans.map { it.codecs })
+        assertEquals(listOf(97002L, 321819L, 900005L), plans.map { it.bandwidth })
+        // The final segment belongs to each rendition's own timeline.
+        assertEquals(listOf(29960 / 44100.0, 26950 / 44100.0, 24902 / 44100.0), plans.map { it.seconds.last() })
+        assertEquals("https://cdn/HEAACV1/0.mp4?a=1&b=2", plans.first().initialization)
+        assertEquals("https://cdn/FLAC,44100,16/4.mp4?a=1&b=2", plans.last().media.last())
+    }
 }

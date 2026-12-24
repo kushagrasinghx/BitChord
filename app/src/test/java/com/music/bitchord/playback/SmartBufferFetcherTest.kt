@@ -564,6 +564,142 @@ class SmartBufferFetcherTest {
         assertTrue(result.exceptionOrNull() is IOException)
     }
 
+    @Test
+    fun `an unstated length ranged body is complete only after a matching final 416`() = runBlocking {
+        val step = 40_000L
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val range = request.getHeader("Range") ?: throw AssertionError("expected a range request")
+                val start = parseRange(range).first
+                if (start >= payload.size) {
+                    return MockResponse().setResponseCode(416)
+                        .setHeader("Content-Range", "bytes */${payload.size}")
+                }
+                val end = minOf(payload.size - 1L, start + step - 1)
+                val count = (end - start + 1).toInt()
+                return MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes $start-$end/${payload.size}")
+                    .setHeader("Content-Length", count.toString())
+                    .setBody(Buffer().write(payload, start.toInt(), count))
+            }
+        }
+        val destination = file("unknown-ranged.part")
+
+        val total = fetcher().fetch(
+            url = server.url("/a").toString(),
+            headers = emptyMap(),
+            destination = destination,
+            totalHint = null,
+        )
+
+        assertEquals(payload.size.toLong(), total)
+        assertArrayEquals(payload, destination.readBytes())
+    }
+
+    @Test
+    fun `a 416 before the declared total is refused as incomplete`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val start = request.getHeader("Range")!!.removePrefix("bytes=").substringBefore('-').toLong()
+                return if (start == 0L) {
+                    MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes 0-999/${payload.size}")
+                        .setBody(Buffer().write(payload, 0, 1_000))
+                } else {
+                    MockResponse().setResponseCode(416)
+                        .setHeader("Content-Range", "bytes */${payload.size}")
+                }
+            }
+        }
+        val destination = file("early-416.part")
+
+        val result = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = destination,
+                totalHint = null,
+            )
+        }
+
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertTrue(destination.length() < payload.size)
+    }
+
+    @Test
+    fun `a changed or malformed 416 total is refused`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val start = request.getHeader("Range")!!.removePrefix("bytes=").substringBefore('-').toLong()
+                return when (start) {
+                    0L -> MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes 0-999/${payload.size}")
+                        .setBody(Buffer().write(payload, 0, 1_000))
+                    1_000L -> MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes 1000-1999/${payload.size + 1}")
+                        .setBody(Buffer().write(payload, 1_000, 1_000))
+                    else -> MockResponse().setResponseCode(416)
+                        .setHeader("Content-Range", "bytes */${payload.size + 1}")
+                }
+            }
+        }
+        val changed = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("changed-total.part"),
+                totalHint = null,
+            )
+        }
+        assertTrue(changed.exceptionOrNull() is IOException)
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val start = request.getHeader("Range")!!.removePrefix("bytes=").substringBefore('-').toLong()
+                return if (start == 0L) {
+                    MockResponse().setResponseCode(206)
+                        .setHeader("Content-Range", "bytes 0-999/${payload.size}")
+                        .setBody(Buffer().write(payload, 0, 1_000))
+                } else {
+                    MockResponse().setResponseCode(416)
+                        .setHeader("Content-Range", "bytes whatever")
+                }
+            }
+        }
+        val malformed = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = file("malformed-416.part"),
+                totalHint = null,
+            )
+        }
+        assertTrue(malformed.exceptionOrNull() is IOException)
+    }
+
+    @Test
+    fun `a short ranged body is refused and never called complete`() = runBlocking {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-${payload.size - 1}/${payload.size}")
+                    .setChunkedBody(Buffer().write(payload, 0, 1_000), 100)
+        }
+        val destination = file("short-206.part")
+
+        val result = runCatching {
+            fetcher().fetch(
+                url = server.url("/a").toString(),
+                headers = emptyMap(),
+                destination = destination,
+                totalHint = null,
+            )
+        }
+
+        assertTrue(result.exceptionOrNull() is IOException)
+        assertTrue(destination.length() < payload.size)
+    }
+
     private fun fetcher() = SmartBufferFetcher(OkHttpClient(), chunkBytes = CHUNK_BYTES)
 
     private fun file(name: String) = File(directory, name)
@@ -585,7 +721,8 @@ class SmartBufferFetcherTest {
 
     private fun parseRange(header: String): Pair<Long, Long> {
         val value = header.removePrefix("bytes=")
-        return value.substringBefore('-').toLong() to value.substringAfter('-').toLong()
+        return value.substringBefore('-').toLong() to
+            (value.substringAfter('-').toLongOrNull() ?: Long.MAX_VALUE)
     }
 
     private data class AskedRange(val start: Long, val end: Long)

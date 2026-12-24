@@ -1,6 +1,8 @@
 package com.music.bitchord.playback
 
 import com.music.bitchord.data.sources.SourceStream
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -371,6 +373,149 @@ class SmartTrackBufferTest {
         SmartTrackBuffer.forget(mediaId)
         assertNull(SmartTrackBuffer.acquirePlaybackBuffer(seg1Url))
         assertNull(SmartTrackBuffer.acquirePlaybackBuffer(seg2Url))
+    }
+
+    @Test
+    fun `concurrent segment downloads are deduplicated and complete copies are not overwritten`() = runBlocking {
+        val segmentBytes = ByteArray(32_000) { index -> ((index * 7) % 251).toByte() }
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val fetcher = object : SmartBufferFetcher(OkHttpClient()) {
+            override suspend fun fetch(
+                url: String,
+                headers: Map<String, String>,
+                destination: File,
+                totalHint: Long?,
+                onRefusal: (Int) -> Unit,
+                onProgress: (written: Long, total: Long) -> Unit,
+                isHolding: () -> Boolean,
+            ): Long {
+                calls.incrementAndGet()
+                destination.parentFile?.mkdirs()
+                destination.writeBytes(segmentBytes)
+                started.complete(Unit)
+                release.await()
+                onProgress(segmentBytes.size.toLong(), segmentBytes.size.toLong())
+                return segmentBytes.size.toLong()
+            }
+        }
+        val segmentUrl = "https://media.example/seg-dedupe.m4s?token=abc"
+        val stream = SmartTrackBuffer.Stream(segmentUrl)
+
+        val first = async {
+            SmartTrackBuffer.downloadSegment(segmentUrl, "dash-dedupe", stream, fetcher = fetcher)
+        }
+        started.await()
+        val second = async {
+            SmartTrackBuffer.downloadSegment(segmentUrl, "dash-dedupe", stream, fetcher = fetcher)
+        }
+        delay(100)
+        release.complete(Unit)
+        val firstFile = first.await()
+        val secondFile = second.await()
+
+        assertNotNull(firstFile)
+        assertEquals(firstFile, secondFile)
+        assertEquals(1, calls.get())
+        assertArrayEquals(segmentBytes, firstFile!!.readBytes())
+
+        // A duplicate call after completion is served from the complete record
+        // and must not start another download or overwrite the file.
+        val third = SmartTrackBuffer.downloadSegment(segmentUrl, "dash-dedupe", stream, fetcher = fetcher)
+        assertEquals(firstFile, third)
+        assertEquals(1, calls.get())
+        assertArrayEquals(segmentBytes, third!!.readBytes())
+    }
+
+    @Test
+    fun `segment authority survives resolved stream eviction and ignores track choices`() = runBlocking {
+        val segmentBytes = ByteArray(20_000) { index -> (index % 199).toByte() }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                rangeAwareFor(segmentBytes).dispatch(request)
+        }
+        val mediaId = "dash-authority"
+        val segmentUrl = server.url("/seg-authority.mp4?clen=${segmentBytes.size}&token=1").toString()
+        val file = SmartTrackBuffer.downloadSegment(
+            playbackUri = segmentUrl,
+            mediaId = mediaId,
+            stream = SmartTrackBuffer.Stream(segmentUrl),
+            fetcher = SmartBufferFetcher(OkHttpClient()),
+        )
+        assertNotNull(file)
+
+        // Evict the segment URL from the resolver seam's LRU and point the
+        // track-level StreamChoice at unrelated bytes. Segment authority must
+        // not consult either.
+        repeat(200) { index ->
+            SmartTrackBuffer.recordResolvedStream(
+                "https://elsewhere.example/stream-$index",
+                "https://elsewhere.example/stream-$index",
+                emptyMap(),
+            )
+        }
+        StreamChoice.remember(mediaId, SourceStream("https://wrong.example/track"), substituted = false)
+
+        val view = SmartTrackBuffer.acquirePlaybackBuffer(segmentUrl)
+        assertNotNull(view)
+        try {
+            assertTrue(view!!.complete)
+            val buffer = ByteArray(segmentBytes.size)
+            assertEquals(segmentBytes.size, view.readAt(0, buffer, 0, buffer.size))
+            assertArrayEquals(segmentBytes, buffer)
+        } finally {
+            view!!.close()
+        }
+        assertNull(SmartTrackBuffer.acquirePlaybackBuffer("https://wrong.example/track"))
+    }
+
+    @Test
+    fun `a rendition change retires stale segment copies and jobs`() = runBlocking {
+        val segmentBytes = ByteArray(24_000) { index -> ((index + 11) % 251).toByte() }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                rangeAwareFor(segmentBytes).dispatch(request)
+        }
+        val mediaId = "dash-rendition"
+        val segmentUrl = server.url("/seg-old.mp4?clen=${segmentBytes.size}&token=old").toString()
+        val file = SmartTrackBuffer.downloadSegment(
+            playbackUri = segmentUrl,
+            mediaId = mediaId,
+            stream = SmartTrackBuffer.Stream(segmentUrl),
+            fetcher = SmartBufferFetcher(OkHttpClient()),
+            renditionKey = "old-rendition",
+        )
+        assertNotNull(file)
+        assertTrue(file!!.exists())
+
+        SmartTrackBuffer.markManifestTracked(
+            mediaId = mediaId,
+            renditionKey = "new-rendition",
+        )
+
+        assertNull(SmartTrackBuffer.acquirePlaybackBuffer(segmentUrl))
+        assertFalse(file.exists())
+        assertNull(SmartTrackBuffer.segmentIdentityFor(segmentUrl))
+    }
+
+    private fun rangeAwareFor(bytes: ByteArray): Dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            val range = request.getHeader("Range")
+            if (range == null) {
+                return MockResponse().setResponseCode(200)
+                    .setHeader("Content-Length", bytes.size.toString())
+                    .setBody(Buffer().write(bytes))
+            }
+            val value = range.removePrefix("bytes=")
+            val start = value.substringBefore('-').toLong()
+            val end = minOf(value.substringAfter('-').toLong(), (bytes.size - 1).toLong())
+            val count = (end - start + 1).toInt()
+            return MockResponse().setResponseCode(206)
+                .setHeader("Content-Range", "bytes $start-$end/${bytes.size}")
+                .setHeader("Content-Length", count.toString())
+                .setBody(Buffer().write(bytes, start.toInt(), count))
+        }
     }
 
     @Test

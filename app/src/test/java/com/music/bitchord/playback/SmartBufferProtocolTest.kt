@@ -206,11 +206,19 @@ class SmartBufferProtocolTest {
 
     @Test
     fun `format from url uses extension hint only when a query string is present`() {
-        // Segment URL with token query: extension hint applies.
-        val segment = SmartBufferProtocol.formatFromUrl(
-            "https://sp-ad-fa.audio.tidal.com/mediatracks/blob/0.mp4?token=abc123",
+        // Container extensions never name a codec: Tidal serves both AAC and
+        // FLAC inside .mp4 segments, so the manifest must decide.
+        assertNull(
+            SmartBufferProtocol.formatFromUrl(
+                "https://sp-ad-fa.audio.tidal.com/mediatracks/blob/0.mp4?token=abc123",
+            ),
         )
-        assertEquals("aac", segment?.codec)
+
+        // An unambiguous audio extension with a token query can supply a hint.
+        val segment = SmartBufferProtocol.formatFromUrl(
+            "https://sp-ad-fa.audio.tidal.com/mediatracks/blob/0.flac?token=abc123",
+        )
+        assertEquals("flac", segment?.codec)
 
         // Vanity URL with extension but no query: extension alone is not enough.
         assertNull(

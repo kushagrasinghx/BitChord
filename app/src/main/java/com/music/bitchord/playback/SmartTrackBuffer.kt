@@ -10,18 +10,26 @@ import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.StreamFormat
+import com.music.bitchord.download.OfflineDash
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -100,6 +108,75 @@ object SmartTrackBuffer {
         internal var pin: TrackRecord? = null
     }
 
+    /** What role a DASH/HLS segment plays in its manifest. */
+    internal enum class SegmentKind(val label: String) {
+        INITIALIZATION("init"),
+        MEDIA("media"),
+        UNKNOWN("unknown"),
+    }
+
+    /**
+     * The exact identity a cached segment belongs to: the track, its active
+     * rendition/manifest, the full signed segment URL, and its role/timing from
+     * the manifest when one has been parsed. Segment authority checks this
+     * directly instead of consulting the track-level resolved-stream LRU.
+     */
+    internal data class SegmentIdentity(
+        val mediaId: String,
+        val renditionKey: String,
+        val manifestUrl: String?,
+        val url: String,
+        val kind: SegmentKind,
+        val ordinal: Int? = null,
+        val durationSec: Double? = null,
+        val codec: String? = null,
+    )
+
+    /** Manifest-derived metadata for one segment URL. */
+    internal data class SegmentDescriptor(
+        val url: String,
+        val kind: SegmentKind,
+        val ordinal: Int? = null,
+        val durationSec: Double? = null,
+        val codec: String? = null,
+        val bandwidth: Long? = null,
+    )
+
+    private data class ActiveSegmentTarget(
+        val renditionKey: String,
+        val manifestUrl: String?,
+    )
+
+    private class ManifestState(
+        val mediaId: String,
+        val renditionKey: String,
+        val stream: Stream,
+        val manifestUrl: String,
+        val headers: Map<String, String>,
+        val dash: Boolean,
+    ) {
+        var plans: List<OfflineDash.Plan> = emptyList()
+        var activePlan: OfflineDash.Plan? = null
+        var descriptors: Map<String, SegmentDescriptor> = emptyMap()
+        val observedUrls = LinkedHashSet<String>()
+        var manifestJob: Job? = null
+        var prefetchJob: Job? = null
+        var prefetchStarted = false
+        @Volatile var loaded = false
+        @Volatile var cancelled = false
+    }
+
+    private class SegmentJob(
+        val identity: SegmentIdentity,
+        val deferred: Deferred<File?>,
+    )
+
+    private data class SegmentHandle(
+        val identity: SegmentIdentity,
+        val existingFile: File? = null,
+        val deferred: Deferred<File?>? = null,
+    )
+
     internal class TrackRecord(
         val mediaId: String,
         val playbackUri: String,
@@ -131,6 +208,13 @@ object SmartTrackBuffer {
 
         /** Starts of priority range fetches currently in flight -> requested end. */
         val inFlight = HashMap<Long, Long>()
+
+        /** Set only for DASH/HLS segment records; null for whole-track copies. */
+        @Volatile
+        var segment: SegmentIdentity? = null
+
+        val isSegment: Boolean
+            get() = segment != null
     }
 
     private const val DIR_NAME = "smart_buffer"
@@ -165,11 +249,31 @@ object SmartTrackBuffer {
     /** Guards records, pins and run publication. */
     private val lock = Any()
 
+    /**
+     * Owns every background segment download and DASH prefetch job. Closing a
+     * [HandoverDataSource] must never cancel this scope: Media3 closes its
+     * DataSource after every initialization/media chunk even when it reuses the
+     * same instance for the rest of the track. Jobs are cancelled by [forget],
+     * a rendition/target change, or [release] instead.
+     */
+    private var segmentScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val segmentSemaphore = Semaphore(MAX_CONCURRENT_SEGMENTS)
+    private val segmentCounter = AtomicLong()
+
     /** Live copies (partial or complete), keyed by exact playback URI. */
     private val recordsByUri = HashMap<String, TrackRecord>()
 
     /** Which URI each track's record is filed under, so a track can be forgotten by id. */
     private val uriByMediaId = HashMap<String, String>()
+
+    /** In-flight segment downloads, keyed by exact signed segment URL. */
+    private val segmentJobsByUrl = HashMap<String, SegmentJob>()
+
+    /** Last decoded representation target per track, from the service or resolver seam. */
+    private val activeSegmentRenditions = HashMap<String, ActiveSegmentTarget>()
+
+    /** DASH manifest state and prefetch jobs per active track. */
+    private val manifestsByMediaId = HashMap<String, ManifestState>()
 
     /** Authoritative resolved stream per exact playback URI, from the resolver seam. */
     private val resolvedStreams = LinkedHashMap<String, Stream>(16, 0.75f, true)
@@ -195,9 +299,6 @@ object SmartTrackBuffer {
     @Volatile
     private var root: File? = null
 
-    /** Number of segment downloads currently in flight, guarded by [lock]. */
-    private var segmentDownloadsInProgress = 0
-
     /**
      * Media ids whose resolved stream is a DASH or HLS manifest. Their audio
      * lives in individual segment files opened through separate
@@ -216,14 +317,93 @@ object SmartTrackBuffer {
      * Whether [mediaId]'s resolved stream is a manifest whose segments are
      * eligible for segment-level caching.
      */
-    fun isManifestTracked(mediaId: String): Boolean = mediaId in manifestTracked
+    internal fun isManifestTracked(mediaId: String): Boolean = mediaId in manifestTracked
+
+    /** Whether an opened HTTP(S) URL should be treated as a manifest segment. */
+    internal fun shouldCacheSegment(mediaId: String, renditionKey: String?): Boolean {
+        if (mediaId.isEmpty()) return false
+        synchronized(lock) {
+            if (mediaId in manifestTracked) return true
+            if (manifestsByMediaId.containsKey(mediaId)) return true
+            if (activeSegmentRenditions.containsKey(mediaId)) return true
+            val key = renditionKey
+            if (key != null && resolvedStreams[key]?.url?.let(::isManifestUrl) == true) return true
+            return resolvedStreams[mediaId]?.url?.let(::isManifestUrl) == true
+        }
+    }
 
     /**
      * Marks [mediaId] as manifest-based so its segments are cached on first
      * read rather than the manifest being downloaded as an audio file.
+     *
+     * [renditionKey] identifies the active rendition (the item's playback URI)
+     * and [manifest] supplies the signed manifest URL/headers used to parse
+     * the DASH representation actually opened. A different rendition or
+     * manifest invalidates the previous target's cached segments and jobs so
+     * an old quality can never be reused.
      */
-    internal fun markManifestTracked(mediaId: String) {
-        manifestTracked += mediaId
+    internal fun markManifestTracked(
+        mediaId: String,
+        renditionKey: String? = null,
+        manifest: Stream? = null,
+    ) {
+        val key = renditionKey ?: mediaId
+        var startState: ManifestState? = null
+        synchronized(lock) {
+            manifestTracked += mediaId
+            val otherRenditions = activeSegmentRenditions[mediaId]?.takeIf { it.renditionKey != key }
+            if (otherRenditions != null) {
+                invalidateRenditionLocked(
+                    mediaId = mediaId,
+                    oldRenditionKey = otherRenditions.renditionKey,
+                    reason = "rendition changed $key",
+                )
+            }
+            val existingState = manifestsByMediaId[mediaId]
+            if (existingState != null && existingState.renditionKey != key) {
+                clearManifestStateLocked(mediaId, existingState, "rendition changed")
+            }
+            val manifestUrl = manifest?.url
+            val active = activeSegmentRenditions[mediaId]
+            if (active != null && manifestUrl != null &&
+                active.manifestUrl != null && active.manifestUrl != manifestUrl
+            ) {
+                invalidateRenditionLocked(
+                    mediaId = mediaId,
+                    oldRenditionKey = active.renditionKey,
+                    reason = "manifest changed",
+                )
+            }
+            activeSegmentRenditions[mediaId] = ActiveSegmentTarget(key, manifestUrl ?: active?.manifestUrl)
+            if (manifest != null) {
+                val current = manifestsByMediaId[mediaId]
+                if (current != null && current.renditionKey == key && current.manifestUrl == manifest.url) {
+                    // Already loading or loaded for this exact target.
+                } else {
+                    if (current != null) clearManifestStateLocked(mediaId, current, "manifest target changed")
+                    val dash = isDashManifest(manifest.url)
+                    val state = ManifestState(
+                        mediaId = mediaId,
+                        renditionKey = key,
+                        stream = manifest,
+                        manifestUrl = manifest.url,
+                        headers = manifest.headers,
+                        dash = dash,
+                    )
+                    manifestsByMediaId[mediaId] = state
+                    startState = state.takeIf { dash }
+                }
+            }
+        }
+        startState?.let { state ->
+            TrackLog.d(
+                TAG,
+                "manifest tracked for $mediaId rendition=${describeRendition(state.renditionKey)} " +
+                    "(${SmartBufferProtocol.describeUrl(state.manifestUrl)})",
+                about = mediaId,
+            )
+            ensureManifestFetch(state)
+        }
     }
 
     /**
@@ -232,6 +412,24 @@ object SmartTrackBuffer {
      */
     internal fun unmarkManifestTracked(mediaId: String) {
         manifestTracked -= mediaId
+    }
+
+    private fun clearManifestStateLocked(
+        mediaId: String,
+        state: ManifestState,
+        reason: String,
+    ) {
+        state.cancelled = true
+        state.manifestJob?.cancel()
+        state.manifestJob = null
+        state.prefetchJob?.cancel()
+        state.prefetchJob = null
+        if (manifestsByMediaId[mediaId] === state) manifestsByMediaId.remove(mediaId)
+        TrackLog.d(
+            TAG,
+            "manifest prefetch stopped for $mediaId rendition=${describeRendition(state.renditionKey)}: $reason",
+            about = mediaId,
+        )
     }
 
     /** Wipes anything a previous process left and claims a fresh directory. */
@@ -243,6 +441,7 @@ object SmartTrackBuffer {
             directory.listFiles()?.forEach { it.deleteRecursively() }
         }
         synchronized(lock) {
+            cancelAllSegmentWorkLocked("prepare")
             recordsByUri.values.forEach { record ->
                 record.retired = true
                 runCatching { record.scope?.cancel() }
@@ -256,6 +455,8 @@ object SmartTrackBuffer {
             recordsByUri.clear()
             uriByMediaId.clear()
             resolvedStreams.clear()
+            manifestTracked.clear()
+            resetSegmentScopeLocked()
             activeRun = runCounter.incrementAndGet()
             activeRunMediaId = null
             holding = false
@@ -413,8 +614,33 @@ object SmartTrackBuffer {
 
     private fun recordUsableLocked(record: TrackRecord): Boolean {
         if (record.retired || record.failed) return false
-        val expected = authoritativeStreamUrlLocked(record.playbackUri, record.mediaId) ?: return false
-        if (expected != record.streamUrl) return false
+        val segment = record.segment
+        if (segment != null) {
+            // Segment authority is explicit and independent of the track-level
+            // resolved-stream LRU: the record must be the exact segment URL
+            // this track/rendition asked for, and the rendition target must
+            // still be the active one.
+            if (record.mediaId != segment.mediaId) return false
+            if (record.playbackUri != segment.url || record.streamUrl != segment.url) return false
+            val active = activeSegmentRenditions[segment.mediaId] ?: return false
+            if (active.renditionKey != segment.renditionKey) return false
+            if (segment.manifestUrl != null && active.manifestUrl != null &&
+                segment.manifestUrl != active.manifestUrl
+            ) {
+                return false
+            }
+            val manifest = manifestsByMediaId[segment.mediaId]
+            if (manifest != null && manifest.renditionKey == segment.renditionKey) {
+                val plan = manifest.activePlan
+                if (plan != null) {
+                    val descriptor = manifest.descriptors[segment.url] ?: return false
+                    if (segment.kind != descriptor.kind) return false
+                }
+            }
+        } else {
+            val expected = authoritativeStreamUrlLocked(record.playbackUri, record.mediaId) ?: return false
+            if (expected != record.streamUrl) return false
+        }
         if (!record.file.isFile) return false
         if (record.complete) {
             if (record.totalBytes <= 0) return false
@@ -776,163 +1002,795 @@ object SmartTrackBuffer {
      * Unlike [download], this does not manage [activeRun], does not touch
      * [uriByMediaId], and does not verify the audio header — segments are raw
      * media fragments, not standalone files. Each segment URI gets its own
-     * [TrackRecord], keyed by the segment URI itself, so
-     * [acquirePlaybackBuffer] can serve it locally on subsequent reads,
-     * including after network loss.
+     * [TrackRecord], keyed by the exact segment URI and tagged with its
+     * [SegmentIdentity], so [acquirePlaybackBuffer] can serve it locally on
+     * subsequent reads, including after network loss.
      *
-     * Segment downloads are bounded: only [MAX_CONCURRENT_SEGMENTS] may be in
-     * flight at once, each segment is limited to [MAX_SEGMENT_BYTES], and a
-     * segment that fails [SEGMENT_MAX_ATTEMPTS] times is given up.
+     * Downloads run on the persistent segment scope, are deduplicated per URL
+     * (and never overwrite a complete record), are bounded by a semaphore, and
+     * are limited to [MAX_SEGMENT_BYTES]. A segment that fails
+     * [SEGMENT_MAX_ATTEMPTS] times is given up and its part file removed.
      */
     internal suspend fun downloadSegment(
         playbackUri: String,
         mediaId: String,
         stream: Stream,
         fetcher: SmartBufferFetcher = SmartBufferFetcher(Http.client),
+        renditionKey: String? = null,
+        kind: SegmentKind? = null,
     ): File? {
         coroutineContext.ensureActive()
+        val handle = prepareSegmentDownload(
+            segmentUrl = playbackUri,
+            mediaId = mediaId,
+            renditionKey = renditionKey,
+            headers = stream.headers,
+            streamOverride = stream,
+            descriptorOverride = null,
+            forcedKind = kind,
+            fetcher = fetcher,
+            fromPrefetch = false,
+        ) ?: return null
+        handle.existingFile?.let { return it }
+        val deferred = handle.deferred ?: return null
+        return deferred.await()
+    }
+
+    /**
+     * Called from [HandoverDataSource.open] for every HTTP(S) media segment.
+     * It records the active rendition, starts/continues the persistent
+     * download without blocking playback, and never cancels anything when the
+     * DataSource closes.
+     */
+    internal fun onSegmentOpened(
+        mediaId: String,
+        renditionKey: String?,
+        segmentUrl: String,
+        headers: Map<String, String>,
+        fetcher: SmartBufferFetcher = SmartBufferFetcher(Http.client),
+    ): SegmentIdentity? = prepareSegmentDownload(
+        segmentUrl = segmentUrl,
+        mediaId = mediaId,
+        renditionKey = renditionKey,
+        headers = headers,
+        streamOverride = null,
+        descriptorOverride = null,
+        forcedKind = null,
+        fetcher = fetcher,
+        fromPrefetch = false,
+    )?.identity
+
+    /** Diagnostic accessor used by tests and logs. */
+    internal fun segmentIdentityFor(url: String): SegmentIdentity? = synchronized(lock) {
+        recordsByUri[url]?.segment
+    }
+
+    private fun prepareSegmentDownload(
+        segmentUrl: String,
+        mediaId: String,
+        renditionKey: String?,
+        headers: Map<String, String>,
+        streamOverride: Stream?,
+        descriptorOverride: SegmentDescriptor?,
+        forcedKind: SegmentKind?,
+        fetcher: SmartBufferFetcher,
+        fromPrefetch: Boolean,
+    ): SegmentHandle? {
+        if (segmentUrl.isEmpty()) return null
         val directory = root ?: return null
-        val startedAt = System.nanoTime()
-        val part = File(directory, "seg-${kotlin.math.abs(mediaId.hashCode())}-$startedAt.part")
-        val hint = SmartBufferProtocol.contentLengthFromQuery(stream.url)
+        val key = renditionKey
+            ?: activeSegmentRenditions[mediaId]?.renditionKey
+            ?: mediaId
+        var stateToFetch: ManifestState? = null
+        var logLine: String? = null
+        var logAbout: String? = mediaId.takeIf { it.isNotEmpty() }
+        var result: SegmentHandle? = null
 
-        // Bound concurrent segment downloads so a burst of segment requests
-        // cannot starve playback or fill disk uncontrollably.
-        while (segmentDownloadsInProgress >= MAX_CONCURRENT_SEGMENTS) {
-            delay(50)
-        }
-        segmentDownloadsInProgress++
+        synchronized(lock) {
+            val existingActive = activeSegmentRenditions[mediaId]
+            val resolvedManifestUrl = resolvedStreams[key]?.url?.takeIf(::isManifestUrl)
+            val existingState = manifestsByMediaId[mediaId]?.takeIf { it.renditionKey == key }
+            val manifestUrl = existingState?.manifestUrl
+                ?: existingActive?.takeIf { it.renditionKey == key }?.manifestUrl
+                ?: resolvedManifestUrl
 
-        var record: TrackRecord? = null
-        try {
-            coroutineContext.ensureActive()
-            runCatching {
-                directory.mkdirs()
-                part.createNewFile()
+            val targetChanged = existingActive != null && (
+                existingActive.renditionKey != key ||
+                    (existingActive.manifestUrl != null && manifestUrl != null &&
+                        existingActive.manifestUrl != manifestUrl)
+                )
+            if (targetChanged) {
+                val oldKey = existingActive.renditionKey
+                invalidateRenditionLocked(
+                    mediaId = mediaId,
+                    oldRenditionKey = oldKey,
+                    reason = "segment target changed to rendition=${describeRendition(key)}",
+                )
             }
-            val newRecord = TrackRecord(
+            val stateOtherRendition = manifestsByMediaId[mediaId]
+            if (stateOtherRendition != null && stateOtherRendition.renditionKey != key) {
+                clearManifestStateLocked(mediaId, stateOtherRendition, "rendition changed")
+            }
+
+            var manifestState = manifestsByMediaId[mediaId]?.takeIf { it.renditionKey == key }
+            if (manifestState == null && manifestUrl != null && isDashManifest(manifestUrl)) {
+                val resolved = resolvedStreams[key]
+                val manifestStream = if (resolved != null && resolved.url == manifestUrl) {
+                    resolved
+                } else {
+                    Stream(url = manifestUrl, headers = headers)
+                }
+                manifestState = ManifestState(
+                    mediaId = mediaId,
+                    renditionKey = key,
+                    stream = manifestStream,
+                    manifestUrl = manifestUrl,
+                    headers = manifestStream.headers,
+                    dash = true,
+                ).also { manifestsByMediaId[mediaId] = it }
+            }
+            activeSegmentRenditions[mediaId] =
+                ActiveSegmentTarget(key, manifestUrl ?: manifestState?.manifestUrl)
+
+            if (manifestState != null) {
+                manifestState.observedUrls += segmentUrl
+                if (!manifestState.loaded && manifestState.manifestJob == null && manifestState.dash) {
+                    stateToFetch = manifestState
+                }
+                if (manifestState.activePlan == null && manifestState.plans.isNotEmpty()) {
+                    selectActivePlanLocked(manifestState)
+                }
+            }
+
+            val descriptor = descriptorOverride
+                ?: manifestState?.descriptors?.get(segmentUrl)
+            val kind = descriptor?.kind ?: forcedKind ?: SegmentKind.UNKNOWN
+            val identity = SegmentIdentity(
                 mediaId = mediaId,
-                playbackUri = playbackUri,
-                streamUrl = stream.url,
+                renditionKey = key,
+                manifestUrl = manifestState?.manifestUrl ?: manifestUrl,
+                url = segmentUrl,
+                kind = kind,
+                ordinal = descriptor?.ordinal,
+                durationSec = descriptor?.durationSec,
+                codec = descriptor?.codec,
+            )
+
+            val existingRecord = recordsByUri[segmentUrl]
+            if (existingRecord?.segment != null &&
+                sameSegmentTarget(existingRecord.segment!!, identity)
+            ) {
+                existingRecord.segment = existingRecord.segment!!.copy(
+                    kind = identity.kind,
+                    ordinal = identity.ordinal,
+                    durationSec = identity.durationSec,
+                    codec = identity.codec,
+                    manifestUrl = existingRecord.segment!!.manifestUrl ?: identity.manifestUrl,
+                )
+            }
+
+            val existingJob = segmentJobsByUrl[segmentUrl]
+            if (existingJob != null) {
+                if (sameSegmentTarget(existingJob.identity, identity)) {
+                    logLine = "segment download already in flight for $mediaId " +
+                        "rendition=${describeRendition(key)} kind=${kind.label} " +
+                        "(${SmartBufferProtocol.describeUrl(segmentUrl)})"
+                    result = SegmentHandle(identity, deferred = existingJob.deferred)
+                    if (!fromPrefetch && manifestState?.activePlan != null) {
+                        ensurePrefetchLocked(manifestState)
+                    }
+                    return@synchronized
+                }
+                segmentJobsByUrl.remove(segmentUrl)
+                existingJob.deferred.cancel()
+            }
+
+            val usableRecord = if (existingRecord != null &&
+                existingRecord.segment != null &&
+                sameSegmentTarget(existingRecord.segment!!, identity) &&
+                recordUsableLocked(existingRecord) &&
+                isCompleteLocked(existingRecord)
+            ) {
+                existingRecord
+            } else {
+                null
+            }
+            if (usableRecord != null) {
+                logLine = "segment cache hit for $mediaId rendition=${describeRendition(key)} " +
+                    "kind=${identity.kind.label} bytes=${usableRecord.totalBytes} " +
+                    "(${SmartBufferProtocol.describeUrl(segmentUrl)})"
+                result = SegmentHandle(identity, existingFile = usableRecord.file)
+                if (!fromPrefetch && manifestState?.activePlan != null) {
+                    ensurePrefetchLocked(manifestState)
+                }
+                return@synchronized
+            }
+
+            if (existingRecord != null && recordsByUri[segmentUrl] === existingRecord) {
+                recordsByUri.remove(segmentUrl)
+                retireRecordLocked(existingRecord)
+            }
+
+            val stream = (streamOverride ?: Stream(
+                url = segmentUrl,
+                headers = headers,
+                format = descriptor?.codec?.let { StreamFormat(codec = it) },
+            )).let { if (it.url == segmentUrl) it else it.copy(url = segmentUrl) }
+            val hint = SmartBufferProtocol.contentLengthFromQuery(segmentUrl)
+            if (hint != null && hint > MAX_SEGMENT_BYTES) {
+                logLine = "segment refused for $mediaId: contentLength=$hint exceeds $MAX_SEGMENT_BYTES " +
+                    "(${SmartBufferProtocol.describeUrl(segmentUrl)})"
+                result = null
+                return@synchronized
+            }
+            if (hint != null && directory.usableSpace < hint + MIN_HEADROOM_BYTES) {
+                logLine = "segment refused for $mediaId: not enough storage for $hint bytes " +
+                    "(${SmartBufferProtocol.describeUrl(segmentUrl)})"
+                result = null
+                return@synchronized
+            }
+
+            val part = File(directory, "seg-${tokenFor(mediaId)}-${segmentCounter.incrementAndGet()}.part")
+            val record = TrackRecord(
+                mediaId = mediaId,
+                playbackUri = segmentUrl,
+                streamUrl = segmentUrl,
                 run = 0L,
                 file = part,
                 totalBytes = hint ?: 0L,
                 availablePrefix = 0L,
                 complete = false,
             )
-            newRecord.files += part
-            newRecord.profile = SmartBufferProtocol.BufferProfile() // segments use defaults
-            record = newRecord
-            synchronized(lock) {
-                recordsByUri[playbackUri] = newRecord
-            }
-
-            TrackLog.d(
-                TAG,
-                "segment download starting $mediaId ${SmartBufferProtocol.describeUrl(stream.url)} " +
-                    "(contentLength=${hint ?: "unknown"})",
-                about = mediaId,
+            record.segment = identity
+            record.files += part
+            record.profile = SmartBufferProtocol.profileFor(
+                format = stream.format,
+                durationSec = descriptor?.durationSec?.toInt(),
+                totalBytes = hint,
+                url = segmentUrl,
             )
+            fetcher.profile = record.profile
+            recordsByUri[segmentUrl] = record
 
-            var lastWritten = 0L
-            var lastLoggedAt = 0L
-            var attempt = 0
-            while (true) {
-                if (attempt > 0) {
-                    val backoff = minOf(
-                        RETRY_DELAY_MS * (1L shl minOf(attempt - 1, 3)),
-                        MAX_RETRY_DELAY_MS,
-                    )
-                    if (backoff > 0) delay(backoff)
-                }
+            val scope = segmentScope
+            lateinit var deferred: Deferred<File?>
+            deferred = scope.async(start = CoroutineStart.LAZY) {
                 try {
-                    val totalWritten = fetcher.fetch(
-                        url = stream.url,
-                        headers = stream.headers,
-                        destination = part,
-                        totalHint = hint,
-                        onRefusal = { code ->
-                            TrackLog.d(
-                                TAG,
-                                "segment $mediaId refused with HTTP $code at ${part.length()} bytes " +
-                                    "(${SmartBufferProtocol.describeUrl(stream.url)})",
-                                about = mediaId,
-                            )
-                        },
-                        onProgress = { written, declaredTotal ->
-                            if (written > MAX_TRACK_BYTES) {
-                                throw IOException("segment is over the buffer's ceiling")
-                            }
-                            if (directory.usableSpace < MIN_HEADROOM_BYTES) {
-                                throw IOException("temporary storage is nearly full")
-                            }
-                            if (written > lastWritten) lastWritten = written
-                            val total = declaredTotal.takeIf { it > 0 } ?: hint ?: 0
-                            if (written - lastLoggedAt >= PROGRESS_LOG_BYTES || (total > 0 && written >= total)) {
-                                lastLoggedAt = written
+                    runSegmentDownload(
+                        record = record,
+                        identity = identity,
+                        stream = stream,
+                        hint = hint,
+                        fetcher = fetcher,
+                    )
+                } finally {
+                    synchronized(lock) {
+                        val current = segmentJobsByUrl[segmentUrl]
+                        if (current?.deferred === deferred) segmentJobsByUrl.remove(segmentUrl)
+                    }
+                }
+            }
+            segmentJobsByUrl[segmentUrl] = SegmentJob(identity, deferred)
+            deferred.start()
+            if (!fromPrefetch && manifestState?.activePlan != null) {
+                // Start look-ahead only once this segment is registered, so the
+                // prefetch plan reuses this job instead of racing a duplicate.
+                ensurePrefetchLocked(manifestState)
+            }
+            logLine = "segment download queued for $mediaId rendition=${describeRendition(key)} " +
+                "kind=${identity.kind.label}" +
+                (identity.ordinal?.let { " ordinal=$it" } ?: "") +
+                (identity.durationSec?.let { " duration=${"%.3f".format(Locale.ROOT, it)}s" } ?: "") +
+                " contentLength=${hint ?: "unknown"} " +
+                "(${SmartBufferProtocol.describeUrl(segmentUrl)})"
+            result = SegmentHandle(identity, deferred = deferred)
+        }
+
+        logLine?.let { TrackLog.d(TAG, it, about = logAbout) }
+        stateToFetch?.let { ensureManifestFetch(it) }
+        return result
+    }
+
+    private fun sameSegmentTarget(a: SegmentIdentity, b: SegmentIdentity): Boolean =
+        a.mediaId == b.mediaId &&
+            a.renditionKey == b.renditionKey &&
+            a.url == b.url &&
+            (a.manifestUrl == null || b.manifestUrl == null || a.manifestUrl == b.manifestUrl)
+
+    private suspend fun runSegmentDownload(
+        record: TrackRecord,
+        identity: SegmentIdentity,
+        stream: Stream,
+        hint: Long?,
+        fetcher: SmartBufferFetcher,
+    ): File? {
+        val directory = root ?: return null
+        val startedAt = System.nanoTime()
+        val part = record.file
+        var attempt = 0
+        var lastWritten = 0L
+        var lastLoggedAt = 0L
+        var published = false
+        val identityLog = "mediaId=${identity.mediaId} rendition=${describeRendition(identity.renditionKey)} " +
+            "kind=${identity.kind.label}" +
+            (identity.ordinal?.let { " ordinal=$it" } ?: "") +
+            (identity.durationSec?.let { " duration=${"%.3f".format(Locale.ROOT, it)}s" } ?: "") +
+            " url=${SmartBufferProtocol.describeUrl(identity.url)}"
+
+        try {
+            return segmentSemaphore.withPermit {
+                coroutineContext.ensureActive()
+                runCatching {
+                    directory.mkdirs()
+                    if (!part.exists()) part.createNewFile()
+                }
+                while (true) {
+                    if (attempt > 0) {
+                        val backoff = minOf(
+                            RETRY_DELAY_MS * (1L shl minOf(attempt - 1, 3)),
+                            MAX_RETRY_DELAY_MS,
+                        )
+                        if (backoff > 0) delay(backoff)
+                    }
+                    try {
+                        coroutineContext.ensureActive()
+                        val totalWritten = fetcher.fetch(
+                            url = stream.url,
+                            headers = stream.headers,
+                            destination = part,
+                            totalHint = hint,
+                            onRefusal = { code ->
                                 TrackLog.d(
                                     TAG,
-                                    "segment $mediaId buffered $written/${total.coerceAtLeast(0)} bytes " +
-                                        "(${SmartBufferProtocol.describeUrl(stream.url)})",
-                                    about = mediaId,
+                                    "segment refused HTTP $code at ${part.length()} bytes ($identityLog)",
+                                    about = identity.mediaId.takeIf { it.isNotEmpty() },
                                 )
+                            },
+                            onProgress = { written, declaredTotal ->
+                                if (written > MAX_SEGMENT_BYTES || declaredTotal > MAX_SEGMENT_BYTES) {
+                                    throw IOException(
+                                        "segment exceeds $MAX_SEGMENT_BYTES bytes " +
+                                            "(written=$written, declared=$declaredTotal)",
+                                    )
+                                }
+                                if (directory.usableSpace < MIN_HEADROOM_BYTES) {
+                                    throw IOException("temporary storage is nearly full")
+                                }
+                                if (written > lastWritten) lastWritten = written
+                                val total = declaredTotal.takeIf { it > 0 } ?: hint ?: 0
+                                if (written - lastLoggedAt >= PROGRESS_LOG_BYTES ||
+                                    (total > 0 && written >= total)
+                                ) {
+                                    lastLoggedAt = written
+                                    TrackLog.d(
+                                        TAG,
+                                        "segment buffered $written/$total bytes ($identityLog)",
+                                        about = identity.mediaId.takeIf { it.isNotEmpty() },
+                                    )
+                                }
+                                synchronized(lock) {
+                                    if (recordsByUri[identity.url] === record &&
+                                        !record.retired && !record.failed
+                                    ) {
+                                        record.availablePrefix = written.coerceAtLeast(0)
+                                        if (total > 0) record.totalBytes = total
+                                    }
+                                }
+                            },
+                            isHolding = { holding },
+                        )
+                        if (totalWritten <= 0) throw IOException("segment download returned no bytes")
+                        if (totalWritten > MAX_SEGMENT_BYTES) {
+                            throw IOException("segment is $totalWritten bytes, over the segment ceiling")
+                        }
+                        if (part.length() != totalWritten) {
+                            throw IOException("incomplete segment file: ${part.length()} of $totalWritten bytes")
+                        }
+                        coroutineContext.ensureActive()
+                        val ready = File(directory, "${part.name.removeSuffix(".part")}.m4s")
+                        runCatching { if (ready.exists()) ready.delete() }
+                        if (!part.renameTo(ready)) {
+                            throw IOException("could not publish segment file of $totalWritten bytes")
+                        }
+                        val publishedOk = synchronized(lock) {
+                            val active = activeSegmentRenditions[identity.mediaId]
+                            val targetOk = active != null &&
+                                active.renditionKey == identity.renditionKey &&
+                                !(identity.manifestUrl != null && active.manifestUrl != null &&
+                                    identity.manifestUrl != active.manifestUrl)
+                            val manifestGone = manifestsByMediaId[identity.mediaId]?.let {
+                                it.cancelled || it.renditionKey != identity.renditionKey
+                            } == true
+                            if (record.retired || record.failed ||
+                                recordsByUri[identity.url] !== record ||
+                                manifestGone || !targetOk
+                            ) {
+                                false
+                            } else {
+                                record.files.remove(part)
+                                record.files.add(ready)
+                                record.file = ready
+                                record.totalBytes = totalWritten
+                                record.availablePrefix = totalWritten
+                                record.complete = true
+                                true
                             }
-                            synchronized(lock) {
-                                newRecord.availablePrefix = written.coerceAtLeast(0)
-                                if (total > 0) newRecord.totalBytes = total
-                            }
-                        },
-                        isHolding = { holding },
-                    )
-                    lastWritten = maxOf(lastWritten, totalWritten)
-                    // Completeness is established by the fetcher returning after
-                    // the server answered HTTP 416 (no more content). We never
-                    // treat partial data as complete when no total was stated.
-                    if (totalWritten <= 0) throw IOException("segment download returned no bytes")
-                    // Segments are raw media fragments — no audio header verification.
-                    synchronized(lock) {
-                        newRecord.file = part
-                        newRecord.totalBytes = totalWritten
-                        newRecord.availablePrefix = totalWritten
-                        newRecord.complete = true
-                    }
-                    TrackLog.d(
-                        TAG,
-                        "segment $mediaId verified complete ($totalWritten bytes in " +
-                            "${(System.nanoTime() - startedAt) / 1_000_000}ms) " +
-                            "(${SmartBufferProtocol.describeUrl(stream.url)})",
-                        about = mediaId,
-                    )
-                    return part
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    attempt++
-                    TrackLog.w(
-                        TAG,
-                        "segment download attempt $attempt for $mediaId failed: ${e.message}",
-                        about = mediaId,
-                    )
-                    if (attempt >= SEGMENT_MAX_ATTEMPTS) {
+                        }
+                        if (!publishedOk) {
+                            runCatching { ready.delete() }
+                            TrackLog.d(
+                                TAG,
+                                "segment download discarded stale result after target changed ($identityLog)",
+                                about = identity.mediaId.takeIf { it.isNotEmpty() },
+                            )
+                            return@withPermit null
+                        }
+                        published = true
                         TrackLog.d(
                             TAG,
-                            "segment download gave up for $mediaId at $lastWritten bytes",
-                            about = mediaId,
+                            "segment verified complete bytes=$totalWritten in " +
+                                "${(System.nanoTime() - startedAt) / 1_000_000}ms ($identityLog)",
+                            about = identity.mediaId.takeIf { it.isNotEmpty() },
                         )
-                        return null
+                        return@withPermit ready
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        attempt++
+                        TrackLog.w(
+                            TAG,
+                            "segment attempt $attempt failed for $identityLog: ${e.message}",
+                            about = identity.mediaId.takeIf { it.isNotEmpty() },
+                        )
+                        if (attempt >= SEGMENT_MAX_ATTEMPTS) {
+                            TrackLog.d(
+                                TAG,
+                                "segment download gave up at $lastWritten bytes ($identityLog)",
+                                about = identity.mediaId.takeIf { it.isNotEmpty() },
+                            )
+                            return@withPermit null
+                        }
                     }
                 }
+                @Suppress("UNREACHABLE_CODE")
+                null
             }
+        } catch (e: CancellationException) {
+            TrackLog.d(
+                TAG,
+                "segment download cancelled at ${part.length()} bytes ($identityLog)",
+                about = identity.mediaId.takeIf { it.isNotEmpty() },
+            )
+            throw e
         } finally {
-            segmentDownloadsInProgress--
-            synchronized(lock) {
-                val rec = recordsByUri[playbackUri]
-                if (rec != null && !rec.complete) {
-                    rec.failed = true
-                    retireRecordLocked(rec)
+            if (!published) {
+                synchronized(lock) {
+                    if (recordsByUri[identity.url] === record) recordsByUri.remove(identity.url)
+                    record.failed = true
+                    retireRecordLocked(record)
                 }
             }
         }
+    }
+
+    private fun isManifestUrl(url: String): Boolean =
+        StreamContainer.manifestMimeOf(url) != null
+
+    private fun isDashManifest(url: String): Boolean =
+        OfflineDash.handles(url) || StreamContainer.manifestMimeOf(url) == "application/dash+xml"
+
+    private fun describeRendition(key: String): String =
+        if (key.isEmpty()) "default" else SmartBufferProtocol.describeUrl(key)
+
+    private fun ensureManifestFetch(state: ManifestState) {
+        if (!state.dash || state.cancelled) return
+        synchronized(lock) {
+            if (state.cancelled || manifestsByMediaId[state.mediaId] !== state) return
+            if (state.manifestJob?.isActive == true) return
+            if (state.loaded && state.plans.isNotEmpty()) return
+            val scope = segmentScope
+            lateinit var job: Job
+            job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    fetchAndApplyManifest(state)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    TrackLog.w(
+                        TAG,
+                        "manifest fetch failed for ${state.mediaId} " +
+                            "rendition=${describeRendition(state.renditionKey)}: ${e.message}",
+                        about = state.mediaId,
+                    )
+                } finally {
+                    state.loaded = true
+                    synchronized(lock) {
+                        if (state.manifestJob === job) state.manifestJob = null
+                    }
+                }
+            }
+            state.manifestJob = job
+            job.start()
+        }
+    }
+
+    private suspend fun fetchAndApplyManifest(state: ManifestState) {
+        val request = Request.Builder()
+            .url(state.manifestUrl)
+            .header("Accept-Encoding", "identity")
+            .apply { state.headers.forEach { (name, value) -> header(name, value) } }
+            .build()
+        val body = Http.client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("manifest HTTP ${response.code}")
+            }
+            response.body?.string() ?: throw IOException("empty manifest body")
+        }
+        val plans = OfflineDash.plans(body).map { OfflineDash.resolvePlan(it, state.manifestUrl) }
+        var active: OfflineDash.Plan? = null
+        synchronized(lock) {
+            if (state.cancelled || manifestsByMediaId[state.mediaId] !== state) return
+            state.plans = plans
+            state.descriptors = emptyMap()
+            state.activePlan = null
+            state.prefetchStarted = false
+            selectActivePlanLocked(state)
+            active = state.activePlan
+            if (active != null) ensurePrefetchLocked(state)
+        }
+        val chosen = active
+        if (chosen == null) {
+            TrackLog.d(
+                TAG,
+                "manifest parsed for ${state.mediaId} " +
+                    "rendition=${describeRendition(state.renditionKey)}: ${plans.size} representation(s); " +
+                    "waiting for the player's first segment to choose one " +
+                    "(${SmartBufferProtocol.describeUrl(state.manifestUrl)})",
+                about = state.mediaId,
+            )
+        } else {
+            TrackLog.d(
+                TAG,
+                "manifest active representation for ${state.mediaId} " +
+                    "rendition=${describeRendition(state.renditionKey)} id=${chosen.id ?: "?"} " +
+                    "codecs=${chosen.codecs ?: "unknown"} bandwidth=${chosen.bandwidth} " +
+                    "initialization=${SmartBufferProtocol.describeUrl(chosen.initialization)} " +
+                    "mediaSegments=${chosen.media.size} " +
+                    "firstDuration=${chosen.seconds.firstOrNull() ?: 0.0} " +
+                    "lastDuration=${chosen.seconds.lastOrNull() ?: 0.0}",
+                about = state.mediaId,
+            )
+        }
+    }
+
+    private fun selectActivePlanLocked(state: ManifestState) {
+        if (state.activePlan != null || state.plans.isEmpty() || state.observedUrls.isEmpty()) return
+        val observed = state.observedUrls
+        val matched = state.plans.filter { plan ->
+            plan.initialization in observed || plan.media.any { it in observed }
+        }
+        val mediaMatched = matched.filter { plan -> plan.media.any { it in observed } }
+        val narrowed = if (mediaMatched.isNotEmpty()) mediaMatched else matched
+        if (narrowed.size != 1) return
+        setActivePlanLocked(state, narrowed.single())
+    }
+
+    private fun setActivePlanLocked(state: ManifestState, plan: OfflineDash.Plan) {
+        val descriptors = LinkedHashMap<String, SegmentDescriptor>()
+        val codec = OfflineDash.codecName(plan.codecs)
+        descriptors[plan.initialization] = SegmentDescriptor(
+            url = plan.initialization,
+            kind = SegmentKind.INITIALIZATION,
+            ordinal = 0,
+            durationSec = null,
+            codec = codec,
+            bandwidth = plan.bandwidth,
+        )
+        plan.media.forEachIndexed { index, url ->
+            if (url != plan.initialization) {
+                descriptors[url] = SegmentDescriptor(
+                    url = url,
+                    kind = SegmentKind.MEDIA,
+                    ordinal = index + 1,
+                    durationSec = plan.seconds.getOrNull(index),
+                    codec = codec,
+                    bandwidth = plan.bandwidth,
+                )
+            }
+        }
+        state.activePlan = plan
+        state.descriptors = descriptors
+        state.prefetchStarted = false
+        descriptors.forEach { (url, descriptor) ->
+            val record = recordsByUri[url] ?: return@forEach
+            val segment = record.segment ?: return@forEach
+            if (segment.mediaId == state.mediaId && segment.renditionKey == state.renditionKey) {
+                record.segment = segment.copy(
+                    manifestUrl = segment.manifestUrl ?: state.manifestUrl,
+                    kind = descriptor.kind,
+                    ordinal = descriptor.ordinal,
+                    durationSec = descriptor.durationSec,
+                    codec = descriptor.codec,
+                )
+            }
+        }
+        TrackLog.d(
+            TAG,
+            "segment plan selected for ${state.mediaId} rendition=${describeRendition(state.renditionKey)} " +
+                "kind=init+media segments=${plan.media.size} codec=${codec ?: "unknown"} " +
+                "initialization=${SmartBufferProtocol.describeUrl(plan.initialization)}",
+            about = state.mediaId,
+        )
+    }
+
+    private fun ensurePrefetchLocked(state: ManifestState) {
+        if (state.cancelled || !state.dash || state.activePlan == null || state.prefetchStarted) return
+        if (manifestsByMediaId[state.mediaId] !== state) return
+        state.prefetchStarted = true
+        val plan = state.activePlan!!
+        val scope = segmentScope
+        lateinit var job: Job
+        job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                prefetchPlan(state, plan)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                TrackLog.w(
+                    TAG,
+                    "segment prefetch stopped for ${state.mediaId} " +
+                        "rendition=${describeRendition(state.renditionKey)}: ${e.message}",
+                    about = state.mediaId,
+                )
+            } finally {
+                synchronized(lock) {
+                    if (state.prefetchJob === job) state.prefetchJob = null
+                }
+            }
+        }
+        state.prefetchJob = job
+        job.start()
+    }
+
+    private suspend fun prefetchPlan(state: ManifestState, plan: OfflineDash.Plan) {
+        val codec = OfflineDash.codecName(plan.codecs)
+        val ordered = ArrayList<SegmentDescriptor>(plan.media.size + 1)
+        ordered += SegmentDescriptor(
+            url = plan.initialization,
+            kind = SegmentKind.INITIALIZATION,
+            ordinal = 0,
+            codec = codec,
+            bandwidth = plan.bandwidth,
+        )
+        plan.media.forEachIndexed { index, url ->
+            if (url != plan.initialization) {
+                ordered += SegmentDescriptor(
+                    url = url,
+                    kind = SegmentKind.MEDIA,
+                    ordinal = index + 1,
+                    durationSec = plan.seconds.getOrNull(index),
+                    codec = codec,
+                    bandwidth = plan.bandwidth,
+                )
+            }
+        }
+        TrackLog.d(
+            TAG,
+            "segment prefetch starting for ${state.mediaId} " +
+                "rendition=${describeRendition(state.renditionKey)} segments=${ordered.size} " +
+                "window=$MAX_CONCURRENT_SEGMENTS",
+            about = state.mediaId,
+        )
+        val inFlight = ArrayDeque<Deferred<File?>>()
+        var index = 0
+        while (index < ordered.size) {
+            coroutineContext.ensureActive()
+            val stillActive = synchronized(lock) {
+                !state.cancelled &&
+                    manifestsByMediaId[state.mediaId] === state &&
+                    state.activePlan === plan
+            }
+            if (!stillActive) return
+            while (inFlight.size < MAX_CONCURRENT_SEGMENTS && index < ordered.size) {
+                val descriptor = ordered[index++]
+                val stream = Stream(
+                    url = descriptor.url,
+                    headers = state.headers,
+                    format = descriptor.codec?.let { StreamFormat(codec = it) },
+                    durationSec = descriptor.durationSec?.toInt(),
+                )
+                val handle = prepareSegmentDownload(
+                    segmentUrl = descriptor.url,
+                    mediaId = state.mediaId,
+                    renditionKey = state.renditionKey,
+                    headers = state.headers,
+                    streamOverride = stream,
+                    descriptorOverride = descriptor,
+                    forcedKind = descriptor.kind,
+                    fetcher = SmartBufferFetcher(Http.client),
+                    fromPrefetch = true,
+                )
+                handle?.deferred?.let { inFlight.addLast(it) }
+            }
+            if (inFlight.isNotEmpty()) {
+                val next = inFlight.removeFirst()
+                val file = next.await()
+                if (file == null) {
+                    TrackLog.d(
+                        TAG,
+                        "segment prefetch could not cache a segment for ${state.mediaId} " +
+                            "rendition=${describeRendition(state.renditionKey)}",
+                        about = state.mediaId,
+                    )
+                }
+            }
+        }
+        TrackLog.d(
+            TAG,
+            "segment prefetch complete for ${state.mediaId} " +
+                "rendition=${describeRendition(state.renditionKey)} segments=${ordered.size}",
+            about = state.mediaId,
+        )
+    }
+
+    private fun invalidateRenditionLocked(
+        mediaId: String,
+        oldRenditionKey: String,
+        reason: String,
+    ) {
+        manifestsByMediaId.remove(mediaId)?.let { state ->
+            state.cancelled = true
+            state.manifestJob?.cancel()
+            state.manifestJob = null
+            state.prefetchJob?.cancel()
+            state.prefetchJob = null
+        }
+        val jobs = segmentJobsByUrl.entries
+            .filter { it.value.identity.mediaId == mediaId }
+            .map { it.key to it.value }
+        jobs.forEach { (url, job) ->
+            segmentJobsByUrl.remove(url)
+            job.deferred.cancel()
+        }
+        val records = recordsByUri.entries.filter { (_, record) ->
+            record.segment?.mediaId == mediaId
+        }
+        records.forEach { (uri, record) ->
+            if (recordsByUri[uri] === record) recordsByUri.remove(uri)
+            retireRecordLocked(record)
+        }
+        val active = activeSegmentRenditions[mediaId]
+        if (active == null || active.renditionKey == oldRenditionKey) {
+            activeSegmentRenditions.remove(mediaId)
+        }
+        TrackLog.d(
+            TAG,
+            "invalidated segments for $mediaId rendition=${describeRendition(oldRenditionKey)}: " +
+                "$reason (jobs=${jobs.size}, records=${records.size})",
+            about = mediaId,
+        )
+    }
+
+    private fun cancelAllSegmentWorkLocked(reason: String) {
+        manifestsByMediaId.values.forEach { state ->
+            state.cancelled = true
+            state.manifestJob?.cancel()
+            state.prefetchJob?.cancel()
+        }
+        manifestsByMediaId.clear()
+        val jobs = segmentJobsByUrl.size
+        val entries = segmentJobsByUrl.values.toList()
+        segmentJobsByUrl.clear()
+        entries.forEach { it.deferred.cancel() }
+        activeSegmentRenditions.clear()
+        if (jobs > 0) {
+            TrackLog.d(TAG, "cancelled $jobs in-flight segment download(s): $reason")
+        }
+    }
+
+    private fun resetSegmentScopeLocked() {
+        runCatching { segmentScope.cancel() }
+        segmentScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     private fun unpinLocked(record: TrackRecord) {
@@ -964,7 +1822,7 @@ object SmartTrackBuffer {
         record.files.clear()
     }
 
-    /** Drops [mediaId]'s copy, if one was published, and forgets it. */
+    /** Drops [mediaId]'s copies (track and cached segments) and cancels its jobs. */
     fun forget(mediaId: String?) {
         if (mediaId == null) return
         synchronized(lock) {
@@ -972,6 +1830,8 @@ object SmartTrackBuffer {
                 activeRun = runCounter.incrementAndGet()
                 activeRunMediaId = null
             }
+            clearManifestStateForMediaLocked(mediaId, "forget")
+            cancelSegmentWorkForMediaLocked(mediaId, "forget")
             val toRemove = recordsByUri.entries.filter { (uri, record) ->
                 record.mediaId == mediaId || uri == uriByMediaId[mediaId]
             }
@@ -984,6 +1844,38 @@ object SmartTrackBuffer {
             if (mapped != null && recordsByUri[mapped] == null) resolvedStreams.remove(mapped)
         }
         if (_status.value.mediaId == mediaId) idle()
+    }
+
+    private fun clearManifestStateForMediaLocked(mediaId: String, reason: String) {
+        manifestsByMediaId.remove(mediaId)?.let { state ->
+            state.cancelled = true
+            state.manifestJob?.cancel()
+            state.manifestJob = null
+            state.prefetchJob?.cancel()
+            state.prefetchJob = null
+            TrackLog.d(
+                TAG,
+                "manifest state cleared for $mediaId rendition=${describeRendition(state.renditionKey)}: $reason",
+                about = mediaId,
+            )
+        }
+    }
+
+    private fun cancelSegmentWorkForMediaLocked(mediaId: String, reason: String) {
+        val jobs = segmentJobsByUrl.entries
+            .filter { it.value.identity.mediaId == mediaId }
+            .map { it.key to it.value }
+        jobs.forEach { (url, job) ->
+            segmentJobsByUrl.remove(url)
+            job.deferred.cancel()
+        }
+        if (activeSegmentRenditions.remove(mediaId) != null || jobs.isNotEmpty()) {
+            TrackLog.d(
+                TAG,
+                "cancelled segments for $mediaId: $reason (jobs=${jobs.size})",
+                about = mediaId,
+            )
+        }
     }
 
     /**
@@ -1002,10 +1894,12 @@ object SmartTrackBuffer {
         synchronized(lock) {
             activeRun = runCounter.incrementAndGet()
             activeRunMediaId = null
+            cancelAllSegmentWorkLocked("release")
             val all = recordsByUri.values.toList()
             recordsByUri.clear()
             uriByMediaId.clear()
             resolvedStreams.clear()
+            manifestTracked.clear()
             all.forEach { retireRecordLocked(it) }
             val keep = all.filter { it.pins > 0 }.flatMap { it.files }.toSet()
             val dir = root
@@ -1015,6 +1909,7 @@ object SmartTrackBuffer {
             dir?.listFiles()?.forEach { file ->
                 if (file !in keep) runCatching { file.deleteRecursively() }
             }
+            resetSegmentScopeLocked()
         }
     }
 
@@ -1326,17 +2221,19 @@ object SmartTrackBuffer {
      * Hands an open stream's reads over to the buffered copy once it can serve
      * the current absolute offset, without rebuilding the player's source.
      *
-     * [mediaIdProvider] supplies the active track's media id so that segment
-     * downloads are associated with the correct track and rendition. Without
-     * it, segment records carry an empty media id and cannot be cleaned up by
-     * [forget] on rendition change.
+     * [mediaIdProvider] supplies the active track's media id and
+     * [renditionKeyProvider] the active playback URI/rendition so segment
+     * downloads and manifest prefetch are filed under the exact track and
+     * rendition the player is using.
      */
     @OptIn(UnstableApi::class)
     class DataSourceFactory(
         private val upstream: DataSource.Factory,
         private val mediaIdProvider: () -> String? = { null },
+        private val renditionKeyProvider: () -> String? = { null },
     ) : DataSource.Factory {
-        override fun createDataSource(): DataSource = HandoverDataSource(upstream, mediaIdProvider)
+        override fun createDataSource(): DataSource =
+            HandoverDataSource(upstream, mediaIdProvider, renditionKeyProvider)
     }
 
     @OptIn(UnstableApi::class)
@@ -1366,11 +2263,10 @@ object SmartTrackBuffer {
     private class HandoverDataSource(
         upstreamFactory: DataSource.Factory,
         private val mediaIdProvider: () -> String?,
+        private val renditionKeyProvider: () -> String?,
     ) : DataSource {
         private val listeners = java.util.concurrent.CopyOnWriteArrayList<TransferListener>()
         private var openedSpec: DataSpec? = null
-        /** Launches background segment downloads for DASH/HLS media segments. */
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val engine = HandoverEngine<DataSpec>(
             createUpstream = { payload ->
                 MediaChannel(
@@ -1384,10 +2280,17 @@ object SmartTrackBuffer {
             rangeRequestBytesFor = { playbackUri, requested -> seekAheadBytesFor(playbackUri, requested) },
             onLocalOpen = { payload, position, length ->
                 openedSpec = payload
+                val localUri = payload.uri.toString()
+                val identity = segmentIdentityFor(localUri)
                 TrackLog.d(
                     TAG,
-                    "local open at position=$position length=$length " +
-                        "(${SmartBufferProtocol.describeUrl(payload.uri.toString())})",
+                    "local open at position=$position length=$length" +
+                        (identity?.let {
+                            " segment=${it.kind.label} ordinal=${it.ordinal ?: "?"} " +
+                                "codec=${it.codec ?: "unknown"} " +
+                                "rendition=${describeRendition(it.renditionKey)}"
+                        } ?: "") +
+                        " (${SmartBufferProtocol.describeUrl(localUri)})",
                     about = mediaIdProvider(),
                 )
                 listeners.forEach { listener ->
@@ -1418,27 +2321,24 @@ object SmartTrackBuffer {
             val scheme = dataSpec.uri.scheme
             val playbackUri = if (scheme == "file" || scheme == "content") "" else dataSpec.uri.toString()
             val mediaId = mediaIdProvider() ?: ""
+            val renditionKey = renditionKeyProvider() ?: mediaId
             openedSpec = dataSpec
 
-            // For HTTPS media segment URLs (DASH/HLS segments), start a background
-            // download so subsequent reads — including after network loss — can
-            // be served locally. The manifest itself is never downloaded as
-            // audio: it has no media extension and is excluded below.
-            if ((scheme == "https" || scheme == "http") && isMediaSegmentUrl(playbackUri)) {
-                val stream = SmartTrackBuffer.Stream(
-                    url = playbackUri,
+            // For HTTPS manifest media segment URLs (DASH/HLS), register the
+            // segment on the buffer's persistent scope so it is downloaded and
+            // cached independently of this DataSource's lifetime. Media3 closes
+            // its DataSource after every initialization/media chunk and reuses
+            // it for the next chunk, so close() below must never cancel this.
+            if ((scheme == "https" || scheme == "http") &&
+                isMediaSegmentUrl(playbackUri) &&
+                shouldCacheSegment(mediaId, renditionKey)
+            ) {
+                SmartTrackBuffer.onSegmentOpened(
+                    mediaId = mediaId,
+                    renditionKey = renditionKey,
+                    segmentUrl = playbackUri,
                     headers = dataSpec.httpRequestHeaders,
-                    format = SmartBufferProtocol.formatFromUrl(playbackUri),
                 )
-                TrackLog.d(
-                    TAG,
-                    "segment download queued for mediaId=$mediaId " +
-                        "(${SmartBufferProtocol.describeUrl(playbackUri)})",
-                    about = mediaId.takeIf { it.isNotEmpty() },
-                )
-                scope.launch {
-                    SmartTrackBuffer.downloadSegment(playbackUri, mediaId, stream)
-                }
             }
 
             return engine.open(
@@ -1465,7 +2365,9 @@ object SmartTrackBuffer {
         }
 
         override fun close() {
-            scope.cancel()
+            // Deliberately does not cancel any segment download or prefetch job:
+            // Media3 closes this DataSource between chunks. Only engine.close()
+            // ends the currently open upstream/local handle.
             engine.close()
         }
 

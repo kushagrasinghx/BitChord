@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.settings.LibrarySort
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -19,6 +20,13 @@ interface AppUiHost {
 
     /** Playlist browse ids pinned to the front of the Library's Playlists shelf, in pin order. */
     val pinnedPlaylists: StateFlow<List<String>>
+
+    /**
+     * Browse ids of the albums and playlists played, most recent first — what
+     * brings a card to the front of its Library shelf. Empty where the
+     * platform keeps no such record.
+     */
+    val recentlyPlayedReleases: StateFlow<List<String>> get() = NOTHING_PLAYED
 
     /** How a Library "Show all" grid is ordered. */
     val librarySort: StateFlow<LibrarySort>
@@ -40,6 +48,8 @@ interface AppUiHost {
      */
     suspend fun artistMotion(browseId: String, artistName: String): CanvasArtwork? = null
 }
+
+private val NOTHING_PLAYED: StateFlow<List<String>> = MutableStateFlow(emptyList())
 
 object AppUi {
     @Volatile

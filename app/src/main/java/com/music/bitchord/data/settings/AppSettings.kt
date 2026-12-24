@@ -922,6 +922,13 @@ object AppSettings {
     /** How many playlists [pinnedPlaylists] can hold at once. */
     const val MAX_PINNED_PLAYLISTS = 5
 
+    /**
+     * Browse ids of the albums and playlists played, most recent first: the
+     * order of the Library's Playlists and Albums shelves, behind the pins.
+     * Written only by [noteReleasePlayed].
+     */
+    val recentlyPlayedReleases = MutableStateFlow<List<String>>(emptyList())
+
     // ── Scrobbling ──────────────────────────────────────────────────────
 
     /** One release gate shared by the settings UI and the playback service. */
@@ -1457,6 +1464,7 @@ object AppSettings {
             webdavPassword.value,
         )
         pinnedPlaylists.value = readPinnedPlaylists()
+        recentlyPlayedReleases.value = readRecentlyPlayedReleases()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -2675,6 +2683,25 @@ object AppSettings {
         return browseId in updated
     }
 
+    /**
+     * Moves [browseId] to the front of [recentlyPlayedReleases]. Called for
+     * every track of a release as it plays, so the usual answer is that it is
+     * there already and nothing is written.
+     */
+    fun noteReleasePlayed(browseId: String) {
+        val current = recentlyPlayedReleases.value
+        val updated = RecentReleases.played(current, browseId)
+        if (updated == current) return
+        recentlyPlayedReleases.value = updated
+        prefs.edit().putString(KEY_RECENTLY_PLAYED_RELEASES, updated.joinToString(",")).apply()
+    }
+
+    private fun readRecentlyPlayedReleases(): List<String> =
+        prefs.getString(KEY_RECENTLY_PLAYED_RELEASES, null)
+            ?.split(",")
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+
     private fun readDetailSongSorts(): Map<String, SongSort> =
         prefs.getString(KEY_DETAIL_SONG_SORTS, null)
             ?.split(",")
@@ -2945,6 +2972,7 @@ object AppSettings {
     private const val KEY_PROXY_USERNAME = "proxy_username"
     private const val KEY_PROXY_PASSWORD = "proxy_password"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
+    private const val KEY_RECENTLY_PLAYED_RELEASES = "recently_played_releases"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"
     private const val KEY_LASTFM_USERNAME = "lastfm_username"

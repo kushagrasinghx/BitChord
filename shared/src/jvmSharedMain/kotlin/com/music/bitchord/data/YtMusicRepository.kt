@@ -39,6 +39,26 @@ import kotlinx.serialization.json.JsonObject
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+// An album and its backing playlist can use different video IDs for the same recording.
+// Only share counts on a one-to-one credits match, never by title or track position.
+internal fun List<Song>.withAlbumPlayCounts(album: List<Song>): List<Song> {
+    if (album.none { it.playCount != null }) return this
+    val byVideo = album.associateBy { it.videoId }
+    val listingIds = mapTo(HashSet()) { it.videoId }
+    val byCredits = album.groupBy { it.trackCreditsId }
+    val occurrences = groupingBy { it.trackCreditsId }.eachCount()
+    return map { song ->
+        val direct = byVideo[song.videoId]
+        val credit = song.trackCreditsId
+        val count = when {
+            direct != null -> direct.playCount
+            song.playCount != null || credit == null || occurrences[credit] != 1 -> null
+            else -> byCredits[credit]?.singleOrNull()?.takeUnless { it.videoId in listingIds }?.playCount
+        }
+        if (count == null) song else song.copy(playCount = count)
+    }
+}
+
 /** Suspend API over Innertube. Every call returns a Result so the UI can show a real error. */
 object YtMusicRepository {
 
@@ -806,9 +826,12 @@ object YtMusicRepository {
      * [albumPlaylistOf]. Otherwise the album's own rows stand.
      */
     private suspend fun albumPageOf(albumResponse: JsonObject): SongPage {
-        val metadata = pageOf(albumResponse)
+        val metadata = pageOf(albumResponse, albumCounts = true)
         val playlist = albumPlaylistOf(albumResponse, metadata.songs.size) ?: return metadata
-        return pageOf(playlist).copy(
+        // The backing playlist can have more tracks, but the album carries the counts.
+        val listing = pageOf(playlist, albumCounts = true)
+        return listing.copy(
+            songs = listing.songs.withAlbumPlayCounts(metadata.songs),
             library = metadata.library,
             header = metadata.header,
             description = metadata.description,
@@ -882,14 +905,14 @@ object YtMusicRepository {
     }
 
     /** [show] is the podcast a continuation [response] pages through, if any — see [showByToken]. */
-    private fun pageOf(response: JsonObject, show: String? = null): SongPage {
+    private fun pageOf(response: JsonObject, show: String? = null, albumCounts: Boolean = false): SongPage {
         val library = InnertubeParser.parseLibraryState(response)
         val header = InnertubeParser.parseBrowseHeader(response)
         // A playlist page is scoped to its own shelf so its "Suggested
         // tracks" never read as songs the user added — see
         // parsePlaylistShelf. Anything else (album, library, history,
         // podcast) has no such shelf, and falls back to the layout-agnostic walk.
-        InnertubeParser.parsePlaylistShelf(response)?.let { shelf ->
+        InnertubeParser.parsePlaylistShelf(response, albumCounts)?.let { shelf ->
             return SongPage(shelf.songs, shelf.continuation, shelf.suggested, library, header = header)
         }
         val podcast = InnertubeParser.podcastShow(response) ?: show
@@ -899,7 +922,7 @@ object YtMusicRepository {
             // One response can name the same track twice — an album page that
             // also carries a "you might also like" shelf, say. Collecting into a
             // map used to take care of that; paging by hand means saying so.
-            songs = InnertubeParser.collectSongsDeep(response, podcast).distinctBy { it.videoId },
+            songs = InnertubeParser.collectSongsDeep(response, podcast, albumCounts).distinctBy { it.videoId },
             continuation = continuation,
             library = library,
             header = header,

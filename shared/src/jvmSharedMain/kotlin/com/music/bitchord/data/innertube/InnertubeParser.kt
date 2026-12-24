@@ -552,7 +552,7 @@ object InnertubeParser {
      * [parseMultiRowListItem] — and are credited to [show], since they don't
      * name it themselves; see [podcastShow].
      */
-    fun collectSongsDeep(root: JsonElement, show: String? = null): List<Song> {
+    fun collectSongsDeep(root: JsonElement, show: String? = null, albumCounts: Boolean = false): List<Song> {
         val out = LinkedHashMap<String, Song>()
         // A release's own rows are credited by its header, not one by one.
         val pageCredit = pageCredit(root)
@@ -560,7 +560,7 @@ object InnertubeParser {
             when (node) {
                 is JsonObject -> {
                     node["musicResponsiveListItemRenderer"]?.let { renderer ->
-                        parseResponsiveListItem(renderer as? JsonObject, pageCredit)
+                        parseResponsiveListItem(renderer as? JsonObject, pageCredit, albumCounts)
                             ?.let { out[it.videoId] = it }
                     }
                     node["musicMultiRowListItemRenderer"]?.let { renderer ->
@@ -618,7 +618,7 @@ object InnertubeParser {
      * playlist-shaped in scope (an album, say), so callers fall back to the
      * generic walk.
      */
-    fun parsePlaylistShelf(root: JsonElement): PlaylistShelfPage? {
+    fun parsePlaylistShelf(root: JsonElement, albumCounts: Boolean = false): PlaylistShelfPage? {
         // A later page of the playlist's own rows can also come appended by an
         // action, with no `continuationContents` at all: the shape a long
         // playlist's second page now has. Read as nothing, a reorder saw only
@@ -638,7 +638,7 @@ object InnertubeParser {
         val pageCredit = pageCredit(root)
         val songs = playlistScope?.let { playlist ->
             collectRenderers(playlist, "musicResponsiveListItemRenderer")
-                .mapNotNull { parseResponsiveListItem(it, pageCredit) }
+                .mapNotNull { parseResponsiveListItem(it, pageCredit, albumCounts) }
                 .distinctBy { it.videoId }
         }.orEmpty()
         val knownSongs = songs.mapTo(HashSet()) { it.videoId }
@@ -721,6 +721,7 @@ object InnertubeParser {
     private fun parseResponsiveListItem(
         renderer: JsonObject?,
         fallback: Credits = Credits(),
+        albumCounts: Boolean = false,
     ): Song? {
         if (renderer == null) return null
         val videoId = renderer.o("playlistItemData").s("videoId")
@@ -809,6 +810,8 @@ object InnertubeParser {
             thumbnailUrl = thumbnails.best(),
             durationText = duration,
             artistId = credits.artistId ?: fallback.artistId,
+            playCount = if (albumCounts) playCountOf(columns) else null,
+            trackCreditsId = if (albumCounts) trackCreditsIdOf(renderer) else null,
             artists = completeArtistCredits(artist.orEmpty(), credits.artists.ifEmpty { fallback.artists }),
             albumId = credits.albumId ?: fallback.albumId,
             albumName = credits.albumName ?: fallback.albumName,
@@ -1849,6 +1852,38 @@ object InnertubeParser {
     private val DURATION = Regex("""\d+:\d{2}""")
     /** One unit of an episode's runtime — "2 hr", "43 min", "10 sec". */
     private val RUNTIME_PART = Regex("""(\d+)\s*(hours?|hr|min|sec)""", RegexOption.IGNORE_CASE)
+    private val PLAY_COUNT = Regex("""([\d][\d.,]*)\s*([KMB])?(?:\s+(plays|views))?""", RegexOption.IGNORE_CASE)
+
+    private fun trackCreditsIdOf(renderer: JsonObject): String? =
+        renderer.o("menu").o("menuRenderer").a("items").orEmpty()
+            .mapNotNull { item ->
+                item.o("menuNavigationItemRenderer").o("navigationEndpoint").o("browseEndpoint")
+                    .s("browseId")?.takeIf { it.startsWith("MPTC") && it.length > 4 }
+            }
+            .distinct().singleOrNull()
+
+    private fun playCountOf(columns: List<JsonElement>): Long? {
+        for (column in columns.drop(1)) {
+            val text = column.o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs").orEmpty()
+                .joinToString("") { it.s("text").orEmpty() }
+            for (segment in text.split(" • ")) {
+                val match = PLAY_COUNT.matchEntire(segment.trim()) ?: continue
+                val unit = match.groupValues[2].uppercase(Locale.ROOT)
+                // A bare number may be a year rather than a play count.
+                if (unit.isEmpty() && match.groupValues[3].isEmpty() && !match.groupValues[1].contains(',')) continue
+                val value = match.groupValues[1].replace(",", "").toDoubleOrNull() ?: continue
+                val factor = when (unit) {
+                    "K" -> 1e3
+                    "M" -> 1e6
+                    "B" -> 1e9
+                    else -> 1.0
+                }
+                return (value * factor).toLong()
+            }
+        }
+        return null
+    }
+
     private val YEAR = Regex("""\d{4}""")
     /**
      * A counted quantity rather than a name — "12.4M plays", "13 songs",

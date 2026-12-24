@@ -209,6 +209,8 @@ internal fun AndroidCanvasArtworkPlayer(
     bottomFade: Float = 0f,
     /** Optional end of the fade in view pixels; defaults to the view's bottom edge. */
     bottomFadeEndPx: Float? = null,
+    /** Release pages use the same coverage as their still poster. */
+    albumFade: AlbumArtworkFade? = null,
     /**
      * Share of the clip's width, in from its end edge, over which it dissolves
      * instead — the landscape full-bleed sleeve's feather. Takes the place of
@@ -259,6 +261,7 @@ internal fun AndroidCanvasArtworkPlayer(
     // nothing needing doing to it. See the repaint effect below.
     var surfaceGeneration by remember(canvas) { mutableIntStateOf(0) }
     val currentContentMode by rememberUpdatedState(contentMode)
+    val currentAlbumWidthFit by rememberUpdatedState(albumFade != null)
     val currentAlignPortraitTop by rememberUpdatedState(alignPortraitTop)
     val currentPortraitRevealBounds by rememberUpdatedState(portraitRevealBounds)
     val currentPresentationAlpha by rememberUpdatedState(presentationAlpha)
@@ -284,12 +287,12 @@ internal fun AndroidCanvasArtworkPlayer(
             reportResumed()
         }
         if (rendered) return true
-        val transformed = view.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop)
+        val transformed = view.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop, currentAlbumWidthFit)
         val portrait = currentContentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect > 0f && clipAspect < 1f
         val expected = currentPortraitRevealBounds
         val layoutReady = !portrait ||
             (expected != IntSize.Zero && view.width == expected.width && view.height == expected.height)
-        if (!layoutReady || (currentContentMode != CanvasContentMode.CROP && !transformed)) return false
+        if (!layoutReady || ((currentAlbumWidthFit || currentContentMode != CanvasContentMode.CROP) && !transformed)) return false
         rendered = true
         frameTick++
         return true
@@ -317,7 +320,7 @@ internal fun AndroidCanvasArtworkPlayer(
                 if (aspect != clipAspect) rendered = false
                 clipAspect = aspect
                 reportAspect(aspect)
-                textureView?.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop)
+                textureView?.applyContentTransform(clipAspect, currentContentMode, currentAlignPortraitTop, currentAlbumWidthFit)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -614,8 +617,10 @@ internal fun AndroidCanvasArtworkPlayer(
             val applied = frame.applied
             // Set on the view itself. A Compose alpha layer over a TextureView
             // is not reliably composited, and this is the same fade either way.
+            val albumWidthFit = albumFade != null
             val visibility = if ((nowPlaying && !rendered) ||
-                (contentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect <= 0f)
+                ((albumWidthFit || contentMode == CanvasContentMode.FIT_PORTRAIT) && clipAspect <= 0f) ||
+                (albumWidthFit && (bounds.width <= 0 || bounds.height <= 0))
             ) {
                 0f
             } else {
@@ -631,12 +636,13 @@ internal fun AndroidCanvasArtworkPlayer(
             // closing into the mini player, and each pass built a fresh matrix,
             // gradient and three RenderEffects for a picture that hadn't
             // moved — and re-setting the effect makes the node rebuild it.
-            if (applied.transformDiffers(clipAspect, contentMode, alignPortraitTop, view.width, view.height)) {
-                view.applyContentTransform(clipAspect, contentMode, alignPortraitTop)
+            if (applied.transformDiffers(clipAspect, contentMode, alignPortraitTop, albumWidthFit, view.width, view.height)) {
+                view.applyContentTransform(clipAspect, contentMode, alignPortraitTop, albumWidthFit)
             }
+            val fadeEndPx = if (albumWidthFit && clipAspect > 0f) bounds.width / clipAspect else bottomFadeEndPx
             val masked = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val fadeChanged = applied.fadeDiffers(bottomFade, bounds, bottomFadeEndPx, edgeFade)
-                if (fadeChanged) frame.updateBottomFade(bottomFade, bounds, bottomFadeEndPx, edgeFade)
+                val fadeChanged = applied.fadeDiffers(bottomFade, bounds, fadeEndPx, albumFade, edgeFade)
+                if (fadeChanged) frame.updateBottomFade(bottomFade, bounds, fadeEndPx, albumFade, edgeFade)
                 val generation = organicReveal?.generation?.takeIf {
                     organicReveal.allowSpatialMask && nowPlaying && visibility > 0f &&
                         reducedMotion?.value != true && systemMotion?.scaleFactor != 0f
@@ -649,7 +655,8 @@ internal fun AndroidCanvasArtworkPlayer(
                 }
             } else {
                 frame.fadeFraction = bottomFade
-                frame.fadeEndPx = bottomFadeEndPx
+                frame.fadeEndPx = fadeEndPx
+                frame.albumFade = albumFade
                 frame.edgeFade = edgeFade
                 false
             }
@@ -800,6 +807,7 @@ private fun TextureView.applyContentTransform(
     clipAspect: Float,
     contentMode: CanvasContentMode,
     alignPortraitTop: Boolean,
+    albumWidthFit: Boolean,
 ): Boolean {
     val bounds = IntSize(width, height)
     if (bounds.width <= 0 || bounds.height <= 0 || !clipAspect.isFinite() || clipAspect <= 0f) {
@@ -807,6 +815,12 @@ private fun TextureView.applyContentTransform(
         return false
     }
     val viewAspect = bounds.width.toFloat() / bounds.height
+    if (albumWidthFit) {
+        // Fit the source to the full width, top aligned. A square fallback
+        // ends earlier than a portrait instead of being zoomed into its slot.
+        setTransform(Matrix().apply { setScale(1f, viewAspect / clipAspect, 0f, 0f) })
+        return true
+    }
     val pivotX = bounds.width / 2f
     val pivotY = if (alignPortraitTop && contentMode == CanvasContentMode.FIT_PORTRAIT && clipAspect < 1f) {
         0f
@@ -839,14 +853,19 @@ private fun TextureView.applyContentTransform(
  * [RenderEffect] is API 31+; below that [FadingBottomFrame] does the same job
  * the older way, with a saveLayer and a Porter-Duff mask.
  */
-@RequiresApi(Build.VERSION_CODES.S)
 private fun createBottomFade(
     fraction: Float,
     bounds: IntSize,
     endPx: Float?,
+    albumFade: AlbumArtworkFade? = null,
     edge: EdgeFade? = null,
 ): LinearGradient? {
+    // Landscape uses a sideways feather instead of the bottom fade.
     if (edge != null) return createEdgeFade(edge, bounds.width.toFloat())
+    if (albumFade != null) {
+        val height = bounds.height.toFloat()
+        return albumFade.shader(height, endPx ?: height)
+    }
     val endY = endPx?.coerceIn(0f, bounds.height.toFloat()) ?: bounds.height.toFloat()
     if (fraction <= 0.001f || endY <= 0f) return null
     // Along smootherstep, as the still sleeve's banner dissolves, so the clip
@@ -913,37 +932,48 @@ private class AppliedLook {
     private var aspect = Float.NaN
     private var mode: CanvasContentMode? = null
     private var alignTop = false
+    private var widthFit = false
     private var width = -1
     private var height = -1
 
     private var fade = Float.NaN
     private var fadeBounds = IntSize(-1, -1)
     private var fadeEnd: Float? = Float.NaN
+    private var fadeProfile: AlbumArtworkFade? = null
     private var fadeEdge: EdgeFade? = null
 
     fun transformDiffers(
         clipAspect: Float,
         contentMode: CanvasContentMode,
         alignPortraitTop: Boolean,
+        albumWidthFit: Boolean,
         viewWidth: Int,
         viewHeight: Int,
     ): Boolean {
-        if (clipAspect == aspect && contentMode == mode && alignPortraitTop == alignTop &&
+        if (clipAspect == aspect && contentMode == mode && alignPortraitTop == alignTop && albumWidthFit == widthFit &&
             viewWidth == width && viewHeight == height
         ) return false
         aspect = clipAspect
         mode = contentMode
         alignTop = alignPortraitTop
+        widthFit = albumWidthFit
         width = viewWidth
         height = viewHeight
         return true
     }
 
-    fun fadeDiffers(fraction: Float, bounds: IntSize, endPx: Float?, edge: EdgeFade?): Boolean {
-        if (fraction == fade && bounds == fadeBounds && endPx == fadeEnd && edge == fadeEdge) return false
+    fun fadeDiffers(
+        fraction: Float,
+        bounds: IntSize,
+        endPx: Float?,
+        profile: AlbumArtworkFade?,
+        edge: EdgeFade?,
+    ): Boolean {
+        if (fraction == fade && bounds == fadeBounds && endPx == fadeEnd && profile == fadeProfile && edge == fadeEdge) return false
         fade = fraction
         fadeBounds = bounds
         fadeEnd = endPx
+        fadeProfile = profile
         fadeEdge = edge
         return true
     }
@@ -969,8 +999,14 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
     private var outgoingEffectApplied = false
 
     @RequiresApi(Build.VERSION_CODES.S)
-    fun updateBottomFade(fraction: Float, bounds: IntSize, endPx: Float?, edge: EdgeFade?) {
-        bottomShader = createBottomFade(fraction, bounds, endPx, edge)
+    fun updateBottomFade(
+        fraction: Float,
+        bounds: IntSize,
+        endPx: Float?,
+        albumFade: AlbumArtworkFade?,
+        edge: EdgeFade?,
+    ) {
+        bottomShader = createBottomFade(fraction, bounds, endPx, albumFade, edge)
         bottomEffect = bottomShader?.let {
             RenderEffect.createBlendModeEffect(
                 RenderEffect.createOffsetEffect(0f, 0f), // This node's own content.
@@ -1090,6 +1126,14 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
             gradient = null
             invalidate()
         }
+    var albumFade: AlbumArtworkFade? = null
+        set(value) {
+            if (value == field) return
+            field = value
+            gradient = null
+            invalidate()
+        }
+
     /** A sideways dissolve in place of the bottom one — see [EdgeFade]. */
     var edgeFade: EdgeFade? = null
         set(value) {
@@ -1103,7 +1147,6 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
     private var gradient: LinearGradient? = null
-    private var gradientHeight = 0
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -1111,45 +1154,11 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        val edge = edgeFade
-        if (edge != null) {
-            val shader = gradient?.takeIf { gradientHeight == -width } ?: createEdgeFade(edge, width.toFloat())?.also {
-                gradient = it
-                // Negative, so a bottom fade's cache, keyed on the height, never answers for it.
-                gradientHeight = -width
-            }
-            if (shader == null) {
-                super.dispatchDraw(canvas)
-                return
-            }
-            maskPaint.shader = shader
-            val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-            super.dispatchDraw(canvas)
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), maskPaint)
-            canvas.restoreToCount(layer)
-            return
-        }
-        val fade = fadeFraction
-        val endY = fadeEndPx?.coerceIn(0f, height.toFloat()) ?: height.toFloat()
-        if (fade <= 0.001f || endY <= 0f) {
+        val shader = gradient ?: createBottomFade(fadeFraction, IntSize(width, height), fadeEndPx, albumFade, edgeFade)
+            ?.also { gradient = it }
+        if (shader == null) {
             super.dispatchDraw(canvas)
             return
-        }
-        // Along smootherstep, the same dissolve the still artwork's banner uses,
-        // so neither end of it shows as a line across the video.
-        val shader = gradient?.takeIf { gradientHeight == height } ?: LinearGradient(
-            0f,
-            endY * (1f - fade),
-            0f,
-            endY,
-            IntArray(FADE_CURVE_STOPS + 1) { i ->
-                android.graphics.Color.argb(1f - smootherStep(i / FADE_CURVE_STOPS.toFloat()), 0f, 0f, 0f)
-            },
-            FloatArray(FADE_CURVE_STOPS + 1) { i -> i / FADE_CURVE_STOPS.toFloat() },
-            Shader.TileMode.CLAMP,
-        ).also {
-            gradient = it
-            gradientHeight = height
         }
         maskPaint.shader = shader
         val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)

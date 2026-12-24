@@ -122,11 +122,13 @@ internal fun PlaylistDragHost(
                     val change = event.changes.firstOrNull { it.id == hold.id } ?: break
                     if (change.isConsumed) break
                     change.consume()
-                    // The carousel has one lane. Project before updating the overlay or hit tests.
+                    // Keep the lift and hit tests on the viewport's scroll axis.
                     val position = if (viewport.horizontal) {
                         Offset(change.position.x, drag.touchOrigin.y)
-                    } else change.position
-                    if (!viewport.horizontal || position != drag.touch) {
+                    } else {
+                        Offset(drag.touchOrigin.x, change.position.y)
+                    }
+                    if (position != drag.touch) {
                         drag.touch = position
                         drag.topLeft = current.bounds.topLeft + (position - drag.touchOrigin)
                         val layout = viewport.measure()

@@ -1,6 +1,8 @@
 package com.music.bitchord.ui.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -34,6 +36,14 @@ internal fun outputLabel(device: AudioOutputDevice, accountName: String?): Strin
  */
 @Composable
 internal fun rememberAudioOutputName(accountName: String?): String {
+    // Off-device first, as the output glyph goes: while a PC, a Cast
+    // receiver or the watch plays, no output of this phone is the one heard.
+    val pcs by PlayerPlatform.host.connectOutputs.collectAsStateWithLifecycle()
+    val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
+    val watch by PlayerPlatform.host.watchOutput.collectAsStateWithLifecycle()
+    pcs.firstOrNull { it.active }?.name?.takeIf { it.isNotBlank() }?.let { return it }
+    cast.connectedName?.takeIf { it.isNotBlank() }?.let { return it }
+    if (watch.active) watch.name?.takeIf { it.isNotBlank() }?.let { return it }
     val outputs = rememberAudioOutputs()
     val active = outputs.firstOrNull { it.isActive }
         ?: return if (accountName.isNullOrBlank()) {

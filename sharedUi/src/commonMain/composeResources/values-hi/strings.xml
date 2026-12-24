@@ -223,4 +223,18 @@
     <string name="mixes_yours">आपके मिक्स</string>
     <string name="mixes_none">अभी कोई मिक्स नहीं है। सुनते रहें, YouTube Music आपके लिए मिक्स बनाएगा।</string>
     <string name="home_chip_empty">अभी यहाँ कुछ नहीं है।</string>
+    <string name="library_search_in">%1$s में खोजें</string>
+    <string name="library_search_no_matches">\"%1$s\" के लिए कोई नतीजा नहीं</string>
+    <string name="library_search_no_matches_hint">किसी दूसरी स्पेलिंग या कीवर्ड से फिर से खोजकर देखें।</string>
+    <string name="library_view_list">सूची व्यू</string>
+    <string name="library_view_grid">ग्रिड व्यू</string>
+    <string name="library_sort_recents">हाल के</string>
+    <string name="library_sort_alphabetical">वर्णानुक्रम</string>
+    <string name="library_sort_alphabetical_desc">वर्णानुक्रम (Z–A)</string>
+    <string name="library_kind_playlist">प्लेलिस्ट</string>
+    <string name="library_kind_album">एल्बम</string>
+    <plurals name="library_item_count">
+        <item quantity="one">%1$d आइटम</item>
+        <item quantity="other">%1$d आइटम</item>
+    </plurals>
 </resources>

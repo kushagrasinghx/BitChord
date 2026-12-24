@@ -317,4 +317,18 @@
     <string name="karaoke_stem_other">سازها</string>
     <string name="karaoke_device_too_slow">کارائوکه به یک گوشی پرقدرت نیاز دارد. این گوشی برای اجرای روان آن به اندازهٔ کافی سریع نیست.</string>
     <string name="speed_dial">شمارهٔ سریع</string>
+    <string name="library_search_in">جست‌وجو در %1$s</string>
+    <string name="library_search_no_matches">نتیجه‌ای برای «%1$s» پیدا نشد</string>
+    <string name="library_search_no_matches_hint">با املا یا کلیدواژهٔ دیگری دوباره جست‌وجو کنید.</string>
+    <string name="library_view_list">نمای فهرست</string>
+    <string name="library_view_grid">نمای شبکه‌ای</string>
+    <string name="library_sort_recents">اخیر</string>
+    <string name="library_sort_alphabetical">الفبایی</string>
+    <string name="library_sort_alphabetical_desc">الفبایی (ی–الف)</string>
+    <string name="library_kind_playlist">لیست پخش</string>
+    <string name="library_kind_album">آلبوم</string>
+    <plurals name="library_item_count">
+        <item quantity="one">%1$d مورد</item>
+        <item quantity="other">%1$d مورد</item>
+    </plurals>
 </resources>

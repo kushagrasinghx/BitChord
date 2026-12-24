@@ -223,4 +223,17 @@
     <string name="mixes_yours">Mix của bạn</string>
     <string name="mixes_none">Chưa có mix nào. Hãy tiếp tục nghe và YouTube Music sẽ tạo mix cho bạn.</string>
     <string name="home_chip_empty">Hiện chưa có gì ở đây.</string>
+    <string name="library_search_in">Tìm trong %1$s</string>
+    <string name="library_search_no_matches">Không có kết quả cho \"%1$s\"</string>
+    <string name="library_search_no_matches_hint">Hãy thử tìm lại bằng cách viết khác hoặc từ khóa khác.</string>
+    <string name="library_view_list">Dạng danh sách</string>
+    <string name="library_view_grid">Dạng lưới</string>
+    <string name="library_sort_recents">Gần đây</string>
+    <string name="library_sort_alphabetical">Theo bảng chữ cái</string>
+    <string name="library_sort_alphabetical_desc">Theo bảng chữ cái (Z–A)</string>
+    <string name="library_kind_playlist">Danh sách phát</string>
+    <string name="library_kind_album">Album</string>
+    <plurals name="library_item_count">
+        <item quantity="other">%1$d mục</item>
+    </plurals>
 </resources>

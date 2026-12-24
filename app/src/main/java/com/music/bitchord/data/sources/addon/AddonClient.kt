@@ -386,6 +386,13 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             while (true) {
                 val waitMs = quietUntilMs - System.currentTimeMillis()
                 if (waitMs <= 0) break
+                // A cooldown longer than a caller can sensibly sit through is
+                // the addon saying "not now". Waiting it out inside the call
+                // would hold a track start or a search for up to a minute;
+                // failing like any other rate limit lets the caller move on to
+                // another source, and the cooldown still keeps every request
+                // off this addon until it ends.
+                if (waitMs > MAX_CALL_WAIT_MS) throw AddonUnavailable("This addon is rate limiting BitChord")
                 delay(waitMs)
             }
 
@@ -631,7 +638,11 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         /** The `error="..."` parameter of a `WWW-Authenticate: BitChord` challenge. */
         private val AUTH_ERROR = Regex("""error="([^"]*)"""")
         private const val BACKOFF_BASE_MS = 500L
+        /** The longest cooldown recorded from a 429's `Retry-After`. */
         private const val BACKOFF_CAP_MS = 60_000L
+
+        /** The longest a single call waits out a cooldown before giving up on this addon. */
+        private const val MAX_CALL_WAIT_MS = 8_000L
 
         private val USER_AGENT = "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}"
 

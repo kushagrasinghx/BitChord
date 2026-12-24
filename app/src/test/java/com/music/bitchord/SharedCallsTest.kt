@@ -47,6 +47,23 @@ class SharedCallsTest {
     }
 
     @Test
+    fun `a producer that throws is reported as a failure and asked again`() = runBlocking {
+        val calls = AtomicInteger()
+        val shared = shared<String>(ttlMs = 60_000)
+
+        repeat(2) {
+            val answer = shared.get("boom", { "" }) {
+                calls.incrementAndGet()
+                throw IllegalStateException("module crashed")
+            }
+            assertTrue(answer.isFailure)
+        }
+        // A thrown error used to stay cached for the whole window and be
+        // rethrown to every caller; it is a failure like any other now.
+        assertEquals(2, calls.get())
+    }
+
+    @Test
     fun `an empty answer is kept, because it is an answer`() = runBlocking {
         val calls = AtomicInteger()
         val shared = shared<List<String>>(ttlMs = 60_000)

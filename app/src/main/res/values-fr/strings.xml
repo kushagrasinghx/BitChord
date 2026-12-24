@@ -360,6 +360,7 @@
     <string name="christmas_playlist">Tubes de Noël</string>
     <string name="wifi_only_download_refusal">Les téléchargements sont limités au Wi-Fi. Désactivez cette option dans les paramètres pour utiliser les données mobiles.</string>
     <string name="pinned_playlist_limit">Seulement %1$d playlists peuvent être épinglées</string>
+    <string name="pinned_album_limit">Seulement %1$d albums peuvent être épinglés</string>
     <string name="downloaded_playlist">Playlist téléchargée</string>
     <string name="library_sign_in_description">Connectez-vous à votre compte Google pour voir vos chansons aimées, vos playlists et votre historique YouTube Music.</string>
     <string name="downloads_progress">Téléchargements · %1$d%%</string>

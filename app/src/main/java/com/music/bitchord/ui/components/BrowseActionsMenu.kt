@@ -121,10 +121,10 @@ fun BrowseActionsMenu(
      */
     onShare: (() -> Unit)? = null,
     /**
-     * Set whenever [target] is a playlist, regardless of who owns it — pinning
-     * doesn't touch the account, only what sits at the top of this device's
-     * Library tab. Null everywhere else (albums, artists), where "pin" has
-     * nothing to mean.
+     * Set whenever [target] is a playlist, regardless of who owns it, or an
+     * album in the library — pinning doesn't touch the account, only what sits
+     * at the top of this device's Library tab. Null everywhere else (artists,
+     * albums not in the library), where "pin" has nothing to mean.
      */
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,

@@ -369,6 +369,7 @@
     <string name="christmas_playlist">Рождественские хиты</string>
     <string name="wifi_only_download_refusal">Загрузки ограничены сетью Wi-Fi. Отключите это в настройках, чтобы использовать мобильные данные.</string>
     <string name="pinned_playlist_limit">Можно закрепить не более %1$d плейлистов</string>
+    <string name="pinned_album_limit">Можно закрепить не более %1$d альбомов</string>
     <string name="downloaded_playlist">Загруженный плейлист</string>
     <string name="library_sign_in_description">Войдите в свой аккаунт Google, чтобы видеть понравившиеся песни, плейлисты и историю YouTube Music.</string>
     <string name="downloads_progress">Загрузки · %1$d%%</string>

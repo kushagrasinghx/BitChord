@@ -604,6 +604,7 @@
     <string name="christmas_playlist">Christmas Hits</string>
     <string name="wifi_only_download_refusal">Downloads are limited to Wi-Fi. Turn that off in Settings to use mobile data.</string>
     <string name="pinned_playlist_limit">Only %1$d playlists can be pinned</string>
+    <string name="pinned_album_limit">Only %1$d albums can be pinned</string>
     <string name="downloaded_playlist">Downloaded playlist</string>
     <string name="library_sign_in_description">Sign in to your Google account to see your liked songs, playlists, and YouTube Music history.</string>
     <string name="downloads_progress">Downloads · %1$d%%</string>

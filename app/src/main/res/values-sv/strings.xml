@@ -545,6 +545,7 @@
     <string name="christmas_playlist">Julhits</string>
     <string name="wifi_only_download_refusal">Nedladdningar är begränsade till Wi-Fi. Stäng av det under Inställningar för att använda mobildata.</string>
     <string name="pinned_playlist_limit">Endast %1$d spellistor kan fästas</string>
+    <string name="pinned_album_limit">Endast %1$d album kan fästas</string>
     <string name="downloaded_playlist">Nedladdad spellista</string>
     <string name="library_sign_in_description">Logga in på ditt Google-konto för att se dina gillade låtar, spellistor och YouTube Music-historik.</string>
     <string name="downloads_progress">Nedladdningar · %1$d%%</string>

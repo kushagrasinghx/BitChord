@@ -121,6 +121,9 @@ fun LibraryScreen(
     showTitle: Boolean = true,
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val pinnedAlbums by AppUi.host.pinnedAlbums.collectAsStateWithLifecycle()
+    // One list for every shelf: an id is only ever a card on one of them.
+    val pinned = pinnedPlaylists + pinnedAlbums
     val recentlyPlayed by AppUi.host.recentlyPlayedReleases.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
     PullToRefresh(
@@ -217,17 +220,22 @@ fun LibraryScreen(
                         item(key = "shelf:${shelf.title}") {
                             if (shelf.title == PLAYLISTS) {
                                 PlaylistShelf(
-                                    shelf = shelf.recentFirst(recentlyPlayed).pinnedFirst(pinnedPlaylists),
+                                    shelf = shelf.recentFirst(recentlyPlayed).pinnedFirst(pinned),
                                     onItemClick = onShelfItemClick,
                                     onItemLongPress = onShelfItemLongPress,
                                     onNewPlaylist = onNewPlaylist,
                                     onImportSpotifyPlaylist = onImportSpotifyPlaylist,
                                     onShowAll = { onShowAll(shelf) },
-                                    pinnedPlaylists = pinnedPlaylists,
+                                    pinned = pinned,
                                 )
                             } else {
                                 LibraryGridShelf(
-                                    shelf = if (usesSpotifyStylePage(shelf)) shelf.recentFirst(recentlyPlayed) else shelf,
+                                    shelf = if (usesSpotifyStylePage(shelf)) {
+                                        shelf.recentFirst(recentlyPlayed).pinnedFirst(pinned)
+                                    } else {
+                                        shelf
+                                    },
+                                    pinned = pinned,
                                     onItemClick = onShelfItemClick,
                                     onItemLongPress = onShelfItemLongPress,
                                     onShowAll = { onShowAll(shelf) },
@@ -322,7 +330,7 @@ private fun PlaylistShelf(
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
     onShowAll: () -> Unit,
-    pinnedPlaylists: List<String> = emptyList(),
+    pinned: List<String> = emptyList(),
 ) {
     val creationCards: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
@@ -351,7 +359,7 @@ private fun PlaylistShelf(
         onItemClick = onItemClick,
         onItemLongPress = onItemLongPress,
         onShowAll = onShowAll,
-        pinnedPlaylists = pinnedPlaylists,
+        pinned = pinned,
         leadingCard = if (!hasPlaylists) creationCards else null,
         trailingCard = if (hasPlaylists) creationCards else null,
     )
@@ -378,7 +386,7 @@ internal fun LibraryGridShelf(
     onShowAll: () -> Unit,
     leadingCard: (@Composable () -> Unit)? = null,
     trailingCard: (@Composable () -> Unit)? = null,
-    pinnedPlaylists: List<String> = emptyList(),
+    pinned: List<String> = emptyList(),
 ) {
     val extraCount = (if (leadingCard != null) 1 else 0) + (if (trailingCard != null) 1 else 0)
     val visibleItems = shelf.items.take((LIBRARY_ROW_MAX_ITEMS - extraCount).coerceAtLeast(0))
@@ -404,7 +412,7 @@ internal fun LibraryGridShelf(
                         item = item,
                         onClick = { onItemClick(item) },
                         onLongPress = { onItemLongPress(item) },
-                        isPinned = item.browseId != null && item.browseId in pinnedPlaylists,
+                        isPinned = item.browseId != null && item.browseId in pinned,
                     )
                 }
                 trailingCard?.let { card -> item(key = "trailing") { card() } }
@@ -451,18 +459,21 @@ fun LibraryGridPage(
     // immediately rather than waiting for the row underneath to be revisited.
     // The same goes for a release played from the page it opened.
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val pinnedAlbums by AppUi.host.pinnedAlbums.collectAsStateWithLifecycle()
+    // One list for every shelf: an id is only ever a card on one of them.
+    val pinned = pinnedPlaylists + pinnedAlbums
     val recentlyPlayed by AppUi.host.recentlyPlayedReleases.collectAsStateWithLifecycle()
     val librarySort by AppUi.host.librarySort.collectAsStateWithLifecycle()
     // Pinning wins over the default order, but an explicit sort is a stronger,
     // more deliberate signal than a pin and is left to reorder the whole grid,
     // pinned cards included.
     val ordered = if (usesSpotifyStylePage(shelf)) shelf.recentFirst(recentlyPlayed) else shelf
-    val sortedShelf = ordered.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
+    val sortedShelf = ordered.pinnedFirst(pinned).sortedForLibrary(librarySort)
     if (usesSpotifyStylePage(shelf)) {
         SpotifyStyleLibraryPage(
             shelf = sortedShelf,
             gridState = gridState,
-            pinnedPlaylists = pinnedPlaylists,
+            pinned = pinned,
             sort = librarySort,
             onSortChange = onSortChange,
             onItemClick = onItemClick,
@@ -500,7 +511,7 @@ fun LibraryGridPage(
                     onClick = { onItemClick(item) },
                     onLongPress = { onItemLongPress(item) },
                     modifier = Modifier.fillMaxWidth(),
-                    isPinned = item.browseId != null && item.browseId in pinnedPlaylists,
+                    isPinned = item.browseId != null && item.browseId in pinned,
                 )
             }
         }
@@ -512,8 +523,8 @@ fun LibraryGridPage(
  * order they were pinned, leaving everything else in its existing order behind
  * them.
  *
- * A no-op on any shelf that isn't Playlists: [pinned] only ever holds playlist
- * browse ids, so an album or artist shelf never has a card that matches.
+ * A no-op on any shelf but Playlists and Albums: [pinned] only ever holds their
+ * browse ids, so an artist shelf never has a card that matches.
  */
 internal fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
     if (pinned.isEmpty()) return this

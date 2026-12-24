@@ -552,6 +552,7 @@
     <string name="christmas_playlist">크리스마스 히트곡</string>
     <string name="wifi_only_download_refusal">Wi-Fi에서만 다운로드하도록 제한되었습니다. 모바일 데이터를 사용하려면 제한 설정을 끄세요.</string>
     <string name="pinned_playlist_limit">재생목록은 %1$d개만 고정할 수 있습니다</string>
+    <string name="pinned_album_limit">앨범은 %1$d개만 고정할 수 있습니다</string>
     <string name="downloaded_playlist">다운로드한 재생목록</string>
     <string name="library_sign_in_description">Google 계정에 로그인하여 좋아요 표시한 음악, 재생목록, YouTube Music 기록을 확인하세요.</string>
     <string name="downloads_progress">다운로드 · %1$d%%</string>

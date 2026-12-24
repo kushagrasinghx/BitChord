@@ -354,6 +354,7 @@
     <string name="christmas_playlist">聖誕金曲</string>
     <string name="wifi_only_download_refusal">下載已限制為僅使用 Wi-Fi。請在設定中關閉此項以使用移動資料。</string>
     <string name="pinned_playlist_limit">最多隻能固定 %1$d 個播放列表</string>
+    <string name="pinned_album_limit">最多只能固定 %1$d 張專輯</string>
     <string name="downloaded_playlist">已下載的播放列表</string>
     <string name="library_sign_in_description">登入 Google 賬號即可檢視你喜歡的歌曲、播放列表和 YouTube Music 歷史記錄。</string>
     <string name="downloads_progress">下載 · %1$d%%</string>

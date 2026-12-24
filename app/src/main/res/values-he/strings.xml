@@ -360,6 +360,7 @@
     <string name="christmas_playlist">להיטי חג המולד</string>
     <string name="wifi_only_download_refusal">הורדות מוגבלות ל-Wi-Fi. כבה זאת בהגדרות כדי להשתמש בנתונים סלולריים.</string>
     <string name="pinned_playlist_limit">ניתן לנעוץ רק %1$d רשימות השמעה</string>
+    <string name="pinned_album_limit">ניתן לנעוץ רק %1$d אלבומים</string>
     <string name="downloaded_playlist">רשימת השמעה שהורדה</string>
     <string name="library_sign_in_description">היכנס לחשבון הגוגל שלך כדי לראות את השירים שאהבת, רשימות ההשמעה והיסטוריית ה-YouTube Music.</string>
     <string name="downloads_progress">הורדות · %1$d%%</string>

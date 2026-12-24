@@ -374,6 +374,7 @@
     <string name="christmas_playlist">Éxitos navideños</string>
     <string name="wifi_only_download_refusal">Las descargas están limitadas a Wi-Fi. Desactiva esa opción en Ajustes para usar datos móviles.</string>
     <string name="pinned_playlist_limit">Solo se pueden fijar %1$d playlists</string>
+    <string name="pinned_album_limit">Solo se pueden fijar %1$d álbumes</string>
     <string name="downloaded_playlist">Playlist descargada</string>
     <string name="library_sign_in_description">Inicia sesión en tu cuenta de Google para ver tus canciones favoritas, playlists e historial de YouTube Music.</string>
     <string name="downloads_progress">Descargas · %1$d%%</string>

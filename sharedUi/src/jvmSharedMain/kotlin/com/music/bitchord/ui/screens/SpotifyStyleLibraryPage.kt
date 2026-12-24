@@ -118,7 +118,7 @@ internal fun ShelfItem.matchesLibraryQuery(query: String): Boolean {
 internal fun SpotifyStyleLibraryPage(
     shelf: HomeShelf,
     gridState: LazyGridState,
-    pinnedPlaylists: List<String>,
+    pinned: List<String>,
     sort: LibrarySort,
     onSortChange: ((LibrarySort) -> Unit)?,
     onItemClick: (ShelfItem) -> Unit,
@@ -190,7 +190,7 @@ internal fun SpotifyStyleLibraryPage(
             // Prefixed so no title can collide with the fixed rows above
             // ("search", "controls", ...): a repeated key crashes the grid.
             items(filtered, key = { "item:" + (it.browseId ?: it.title) }) { item ->
-                val pinned = item.browseId != null && item.browseId in pinnedPlaylists
+                val isPinned = item.browseId != null && item.browseId in pinned
                 if (gridView) {
                     Box(Modifier.padding(top = GRID_ROW_GAP)) {
                         ShelfCard(
@@ -198,14 +198,14 @@ internal fun SpotifyStyleLibraryPage(
                             onClick = { onItemClick(item) },
                             onLongPress = { onItemLongPress(item) },
                             modifier = Modifier.fillMaxWidth(),
-                            isPinned = pinned,
+                            isPinned = isPinned,
                         )
                     }
                 } else {
                     SpotifyLibraryRow(
                         item = item,
                         kindLabel = stringResource(if (isAlbums) Res.string.library_kind_album else Res.string.library_kind_playlist),
-                        isPinned = pinned,
+                        isPinned = isPinned,
                         onClick = { onItemClick(item) },
                         onLongPress = { onItemLongPress(item) },
                     )

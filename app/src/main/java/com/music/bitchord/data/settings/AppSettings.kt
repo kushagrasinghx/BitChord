@@ -923,6 +923,15 @@ object AppSettings {
     const val MAX_PINNED_PLAYLISTS = 5
 
     /**
+     * [pinnedPlaylists] for the Albums shelf. A list of its own, so that
+     * pinning albums never uses up the room for playlists.
+     */
+    val pinnedAlbums = MutableStateFlow<List<String>>(emptyList())
+
+    /** How many albums [pinnedAlbums] can hold at once. */
+    const val MAX_PINNED_ALBUMS = 5
+
+    /**
      * Browse ids of the albums and playlists played, most recent first: the
      * order of the Library's Playlists and Albums shelves, behind the pins.
      * Written only by [noteReleasePlayed].
@@ -1463,7 +1472,8 @@ object AppSettings {
             webdavUsername.value,
             webdavPassword.value,
         )
-        pinnedPlaylists.value = readPinnedPlaylists()
+        pinnedPlaylists.value = readPinned(KEY_PINNED_PLAYLISTS)
+        pinnedAlbums.value = readPinned(KEY_PINNED_ALBUMS)
         recentlyPlayedReleases.value = readRecentlyPlayedReleases()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
@@ -2671,15 +2681,27 @@ object AppSettings {
      * disappears from the row without them ever having touched it, the moment
      * they pin a sixth. Unpinning always succeeds.
      */
-    fun togglePinnedPlaylist(browseId: String): Boolean {
-        val current = pinnedPlaylists.value
+    fun togglePinnedPlaylist(browseId: String): Boolean =
+        togglePinned(pinnedPlaylists, KEY_PINNED_PLAYLISTS, MAX_PINNED_PLAYLISTS, browseId)
+
+    /** [togglePinnedPlaylist] for an album, held to [MAX_PINNED_ALBUMS] the same way. */
+    fun togglePinnedAlbum(browseId: String): Boolean =
+        togglePinned(pinnedAlbums, KEY_PINNED_ALBUMS, MAX_PINNED_ALBUMS, browseId)
+
+    private fun togglePinned(
+        pins: MutableStateFlow<List<String>>,
+        key: String,
+        max: Int,
+        browseId: String,
+    ): Boolean {
+        val current = pins.value
         val updated = when {
             browseId in current -> current - browseId
-            current.size >= MAX_PINNED_PLAYLISTS -> return false
+            current.size >= max -> return false
             else -> current + browseId
         }
-        pinnedPlaylists.value = updated
-        prefs.edit().putString(KEY_PINNED_PLAYLISTS, updated.joinToString(",")).apply()
+        pins.value = updated
+        prefs.edit().putString(key, updated.joinToString(",")).apply()
         return browseId in updated
     }
 
@@ -2713,8 +2735,8 @@ object AppSettings {
             ?.toMap()
             ?: emptyMap()
 
-    private fun readPinnedPlaylists(): List<String> {
-        val stored = prefs.getString(KEY_PINNED_PLAYLISTS, null) ?: return emptyList()
+    private fun readPinned(key: String): List<String> {
+        val stored = prefs.getString(key, null) ?: return emptyList()
         return stored.split(",").filter { it.isNotBlank() }
     }
 
@@ -2972,6 +2994,7 @@ object AppSettings {
     private const val KEY_PROXY_USERNAME = "proxy_username"
     private const val KEY_PROXY_PASSWORD = "proxy_password"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
+    private const val KEY_PINNED_ALBUMS = "pinned_albums"
     private const val KEY_RECENTLY_PLAYED_RELEASES = "recently_played_releases"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"

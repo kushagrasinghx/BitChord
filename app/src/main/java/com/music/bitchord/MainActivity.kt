@@ -5612,6 +5612,18 @@ private fun BitChordApp(
                 target.type == BrowseType.PLAYLIST &&
                     !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
             }
+            val pinnedAlbums by AppSettings.pinnedAlbums.collectAsStateWithLifecycle()
+            // Only an album the library holds has a card to move: a pin on any
+            // other would spend one of the few there are on nothing visible.
+            // One already pinned stays here, so that it can be let go.
+            val pinnableAlbumId = target.browseId?.takeIf { id ->
+                target.type == BrowseType.ALBUM && (
+                    id in pinnedAlbums ||
+                        (libraryState as? UiState.Success)?.data?.shelves.orEmpty().any { shelf ->
+                            shelf.title == YtMusicRepository.ALBUMS_SHELF && shelf.items.any { it.browseId == id }
+                        }
+                    )
+            }
             // One of the offline player's own playlists, which are the user's
             // to rename and delete — all but Liked, which is the app's.
             val offlineEditable = OfflinePlaylists.get(target.browseId)?.takeUnless { it.isLiked }
@@ -5716,7 +5728,7 @@ private fun BitChordApp(
                             browseActions = null
                         }
                     },
-                isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
+                isPinned = target.browseId.let { it != null && (it in pinnedPlaylists || it in pinnedAlbums) },
                 onTogglePin = pinnableId?.let { id ->
                     {
                         val nowPinned = AppSettings.togglePinnedPlaylist(id)
@@ -5727,6 +5739,18 @@ private fun BitChordApp(
                                     R.string.pinned_playlist_limit,
                                     AppSettings.MAX_PINNED_PLAYLISTS,
                                 ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        browseActions = null
+                    }
+                } ?: pinnableAlbumId?.let { id ->
+                    {
+                        val nowPinned = AppSettings.togglePinnedAlbum(id)
+                        if (!nowPinned && id !in pinnedAlbums) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.pinned_album_limit, AppSettings.MAX_PINNED_ALBUMS),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }

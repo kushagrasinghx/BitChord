@@ -34,4 +34,16 @@ class LibraryRecentOrderTest {
         val ordered = shelf("a", "b", "c").recentFirst(listOf("c")).pinnedFirst(listOf("a", "c"))
         assertEquals(listOf("a", "c", "b"), ordered.ids())
     }
+
+    @Test fun albumsGoPinnedThenRecentThenTheRest() {
+        val albums = HomeShelf(
+            "Albums",
+            listOf("MPREb_1", "MPREb_2", "MPREb_3", "MPREb_4").map {
+                ShelfItem(title = it, subtitle = "", thumbnailUrl = null, videoId = null, browseId = it)
+            },
+        )
+        // Pins and plays of playlists are in the same lists, and move nothing here.
+        val ordered = albums.recentFirst(listOf("VLPL1", "MPREb_4")).pinnedFirst(listOf("VLPL2", "MPREb_3"))
+        assertEquals(listOf("MPREb_3", "MPREb_4", "MPREb_1", "MPREb_2"), ordered.ids())
+    }
 }

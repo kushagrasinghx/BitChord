@@ -1042,6 +1042,11 @@ fun NowPlayingScreen(
      */
     onLiveCanvasChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    artworkMorph: Modifier = Modifier,
+    controlsMorph: Modifier = Modifier,
+    heroMorph: Modifier = Modifier,
+    openingFromMini: () -> Boolean = { false },
+    handleMorphAlpha: () -> Float = { 1f },
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -3092,6 +3097,28 @@ fun NowPlayingScreen(
                     )
                 }
 
+                val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
+                    showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
+                    lyricsShare != null
+                val morphCover = dock == null && !sideways && !videoMode && !spotifyCanvasOnPhone &&
+                    pair == null && !playerSubviewOpen
+
+                // The sleeve is above the texture. Fading both exposes the backdrop between
+                // them. Latch the opening per clip so settling cannot switch fades mid-frame.
+                val openingHero = remember(heroClipMounted?.url) {
+                    morphCover && heroClipMounted?.source == CanvasSource.APPLE &&
+                        openingFromMini() && stillAtMount() == null
+                }
+                val fadeSleeve = openingHero && morphCover && !staticCanvasMix && !canvasRetiring
+                val sleeveReveal = if (fadeSleeve) {
+                    val ready = canvasRendered && canvasCover.floatValue >= 1f
+                    animateFloatAsState(
+                        targetValue = if (ready) 1f else 0f,
+                        animationSpec = if (ready) tween(durationMillis = 120) else snap(),
+                        label = "openingHeroReveal",
+                    )
+                } else null
+
                 // Mount once, behind the controls. A known portrait aspect changes the
                 // invisible view to full-player bounds before its first frame is shown.
                 if ((heroMode && heroHeight > 0.dp) || incomingFullWindow || clipFullscreen) {
@@ -3197,7 +3224,7 @@ fun NowPlayingScreen(
                             // setting off with the end of the movement.
                             resumeDelayMs = if (!standby && fullscreen) SPOTIFY_CANVAS_RESUME_DELAY_MS else 0L,
                             startPositionMs = stillStart?.positionMs ?: 0L,
-                            revealInstantly = standby || stillStart != null,
+                            revealInstantly = standby || stillStart != null || fadeSleeve,
                             captureStill = if (standby) captureStandby(clip) else
                                 !staticCanvasMix && stillMoving && (!fullscreen || (gesturePair != null && gesturePair.gestureOutgoing == null)),
                             onStillCaptured = { image, position ->
@@ -3262,6 +3289,7 @@ fun NowPlayingScreen(
                                     if (fullscreen || portrait) Modifier.fillMaxSize()
                                     else Modifier.fillMaxWidth().height(heroHeight),
                                 )
+                                .then(if (morphCover && !standby) heroMorph else Modifier)
                                 .hazeSource(playerHaze),
                         )
                     }
@@ -3272,9 +3300,6 @@ fun NowPlayingScreen(
                 // artwork, rather than changing the status-bar glyph colour per cover.
                 // A subview replaces that hero with the blurred artwork backdrop, so it gets
                 // only a modest floor rather than an opaque status-bar surface.
-                val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
-                    showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
-                    lyricsShare != null
                 val topGradientAlpha = if (playerSubviewOpen) {
                     maxOf(artworkStatusScrimAlpha, SUBVIEW_STATUS_SCRIM_MIN_ALPHA)
                 } else {
@@ -3463,7 +3488,7 @@ fun NowPlayingScreen(
                                 }
                                 .width(38.dp)
                                 .height(5.dp)
-                                .graphicsLayer { alpha = spotifyChromeAlpha }
+                                .graphicsLayer { alpha = spotifyChromeAlpha * handleMorphAlpha() }
                                 .shadow(2.dp, RoundedCornerShape(3.dp), clip = false)
                                 .clip(RoundedCornerShape(3.dp))
                                 .additiveChrome(LocalPlayerChrome.current)
@@ -3997,6 +4022,7 @@ fun NowPlayingScreen(
                                     scaleY = scale
                                     translationX = swipeSettle.value * (1f - p()) * (1f - share) * t
                                 }
+                                .then(if (morphCover) artworkMorph else Modifier)
                                 // Haze must observe the drawable layer itself, the
                                 // banner included — a source on the surrounding layout
                                 // only captured its mesh backdrop.
@@ -4015,6 +4041,9 @@ fun NowPlayingScreen(
                                         else if (heroMode && pair?.liveOutgoing == true) 1f
                                         else if ((heroMode || incomingFullWindow) && pair?.liveIncoming == true) 1f - pair.standbyOpacity()
                                         else if (staticCanvasMix) 1f
+                                        else if (heroClip != null && sleeveReveal != null) {
+                                            if (canvasRendered) 1f - minOf(sleeveReveal.value, canvasCover.floatValue) else 1f
+                                        }
                                         else if (heroClip != null) 1f - canvasCover.floatValue
                                         else 1f
                                         ) *
@@ -4450,6 +4479,7 @@ fun NowPlayingScreen(
                                     ) { placeable.placeRelative(start, 0) }
                                 }
                                 .height(HEADER_HEIGHT)
+                                .then(controlsMorph)
                                 // Where the dismiss band ends — see its top on the
                                 // artwork above. Taken from the row rather than added up
                                 // from the sleeve so the gap between the two is inside
@@ -4823,7 +4853,7 @@ fun NowPlayingScreen(
                     ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.onSizeChanged { size ->
+                        modifier = controlsMorph.onSizeChanged { size ->
                             if (spotifyCanvasPresentation) {
                                 val measuredHeight = with(density) { size.height.toDp() }
                                 if (measuredHeight != spotifyCanvasDeckHeight) {

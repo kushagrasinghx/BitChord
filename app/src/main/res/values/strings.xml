@@ -1644,4 +1644,6 @@
     <string name="connect_addon_already">%1$s is already here</string>
     <string name="connect_addon_failed">Couldn\'t add %1$s</string>
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
+    <string name="connect_download_pc">Download BitChord for PC</string>
+    <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
 </resources>

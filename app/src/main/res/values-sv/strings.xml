@@ -1605,4 +1605,6 @@
     <string name="connect_addon_already">%1$s finns redan här</string>
     <string name="connect_addon_failed">Det gick inte att lägga till %1$s</string>
     <string name="connect_footer">Fungerar i samma Wi-Fi- eller Ethernet-nätverk, via telefonens surfzon och via USB-internetdelning. En parkopplad dator återansluter själv, även efter omstart eller byte av IP-adress.</string>
+    <string name="connect_download_pc">Ladda ner BitChord för dator</string>
+    <string name="connect_download_pc_subtitle">Datorappen, gratis på GitHub</string>
 </resources>

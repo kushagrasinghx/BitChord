@@ -1740,4 +1740,6 @@
     <string name="connect_addon_already">%1$s ist bereits vorhanden</string>
     <string name="connect_addon_failed">%1$s konnte nicht hinzugefügt werden</string>
     <string name="connect_footer">Funktioniert im selben WLAN- oder Ethernet-Netzwerk, über den Hotspot dieses Telefons und per USB-Tethering. Ein gekoppelter PC verbindet sich von selbst wieder, auch nach einem Neustart oder einem Wechsel der IP-Adresse.</string>
+    <string name="connect_download_pc">BitChord für PC herunterladen</string>
+    <string name="connect_download_pc_subtitle">Die Desktop-App, kostenlos auf GitHub</string>
 </resources>

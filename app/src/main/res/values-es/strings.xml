@@ -1717,4 +1717,6 @@
     <string name="connect_addon_already">%1$s ya está aquí</string>
     <string name="connect_addon_failed">No se pudo añadir %1$s</string>
     <string name="connect_footer">Funciona en la misma red Wi-Fi o Ethernet, en el punto de acceso de este teléfono y mediante anclaje por USB. Un PC vinculado se vuelve a conectar solo, incluso tras reiniciarse o cambiar de dirección IP.</string>
+    <string name="connect_download_pc">Descargar BitChord para PC</string>
+    <string name="connect_download_pc_subtitle">La app de escritorio, gratis en GitHub</string>
 </resources>

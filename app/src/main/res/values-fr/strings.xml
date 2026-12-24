@@ -1746,4 +1746,6 @@
     <string name="connect_addon_already">%1$s est déjà présente</string>
     <string name="connect_addon_failed">Impossible d’ajouter %1$s</string>
     <string name="connect_footer">Fonctionne sur le même réseau Wi-Fi ou Ethernet, sur le point d’accès de ce téléphone et en partage de connexion USB. Un PC associé se reconnecte tout seul, même après un redémarrage ou un changement d’adresse IP.</string>
+    <string name="connect_download_pc">Télécharger BitChord pour PC</string>
+    <string name="connect_download_pc_subtitle">L’app de bureau, gratuite sur GitHub</string>
 </resources>

@@ -1651,4 +1651,6 @@
     <string name="connect_addon_already">%1$s đã có ở đây</string>
     <string name="connect_addon_failed">Không thể thêm %1$s</string>
     <string name="connect_footer">Hoạt động trên cùng mạng Wi-Fi hoặc Ethernet, qua điểm phát sóng của điện thoại này và chia sẻ kết nối qua USB. Máy tính đã ghép đôi sẽ tự kết nối lại, kể cả sau khi khởi động lại hoặc đổi địa chỉ IP.</string>
+    <string name="connect_download_pc">Tải BitChord cho máy tính</string>
+    <string name="connect_download_pc_subtitle">Ứng dụng máy tính, miễn phí trên GitHub</string>
 </resources>

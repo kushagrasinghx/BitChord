@@ -51,8 +51,8 @@ data class SourceConfig(
      * the rest of the source configuration.
      */
     val proxy: SourceProxy = SourceProxy(),
-    /** JioSaavn is opt-in because catalogue matches can select the wrong recording. */
-    val enabled: Boolean = kind != SourceKind.JIOSAAVN,
+    /** JioSaavn is opt-in because catalogue matches can select the wrong recording. Tidal is enabled on sign-in. */
+    val enabled: Boolean = kind != SourceKind.JIOSAAVN && kind != SourceKind.TIDAL,
     /**
      * The addon's `allowDownloads`, as its manifest last said. Stored rather
      * than asked each time so the answer is there without a request — see
@@ -507,8 +507,12 @@ object SourceRegistry {
         // would be answering a question about the old address with the new one
         // selected.
         previous.values.filterNot { it in instances.values }
-            .filterIsInstance<AddonSource>()
-            .forEach { it.release() }
+            .forEach { retired ->
+                when (retired) {
+                    is AddonSource -> retired.release()
+                    is TidalSource -> retired.release()
+                }
+            }
         if (persist && ::prefs.isInitialized) {
             prefs.edit()
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), next))
@@ -615,6 +619,7 @@ object SourceRegistry {
     suspend fun probeCandidate(config: SourceConfig): SourceHealth = build(config).health()
 
     private fun build(config: SourceConfig): MusicSource = when (config.kind) {
+        SourceKind.TIDAL -> TidalSource(config)
         SourceKind.ADDON -> AddonSource(config)
         // Same protocol, same implementation — the kinds differ only in rank.
         SourceKind.CUSTOM_MODULE -> ModuleSource(config)
@@ -664,7 +669,7 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.TIDAL, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
 
     private const val KEY_SOURCES = "sources"
     /** One-shot migration: existing users must explicitly opt in again. */

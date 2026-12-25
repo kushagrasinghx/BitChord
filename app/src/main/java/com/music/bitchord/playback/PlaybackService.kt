@@ -2212,10 +2212,13 @@ class PlaybackService : MediaLibraryService() {
         // factory's agent after the request's, and the fetch would go out
         // carrying two contradictory User-Agent headers.
         fun resolvingFactory(reopenManifests: Boolean) = ResolvingDataSource.Factory(
-            // Innermost, so it chunks the real googlevideo URL the resolver
-            // above has already substituted in — see [ChunkedDataSource] for
-            // why an open-ended read of one is worth avoiding.
-            ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES),
+            // Tidal's in-memory DASH manifests are read from this process; every
+            // other URI, including the CDN segments inside them, falls through
+            // to the HTTP chain. Innermost, so ChunkedDataSource chunks the real
+            // googlevideo URL the resolver above has already substituted in.
+            TidalManifestDataSource.RoutingFactory(
+                ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES),
+            ),
         ) { dataSpec ->
             // Wrapped rather than folded into the resolver above so the record
             // is made in one place for every branch of it, and made from what

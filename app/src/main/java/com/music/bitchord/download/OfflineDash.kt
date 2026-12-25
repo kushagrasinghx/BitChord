@@ -3,6 +3,7 @@ package com.music.bitchord.download
 import android.content.Context
 import android.net.Uri
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.sources.tidal.TidalDashStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -84,12 +85,17 @@ internal object OfflineDash {
             fun request(target: String) = Request.Builder().url(target).apply {
                 headers.forEach { (name, value) -> header(name, value) }
             }.build()
-            val manifest = Http.client.newCall(request(url)).execute().use { response ->
+            val localManifest = TidalDashStore.manifestText(url)
+            val manifest = localManifest ?: Http.client.newCall(request(url)).execute().use { response ->
                 if (!response.isSuccessful) error("DASH manifest failed (HTTP ${response.code})")
                 response.body?.string() ?: error("Empty DASH manifest")
             }
             val plan = parse(manifest)
-            val base = url.toHttpUrlOrNull() ?: error("Invalid DASH URL")
+            val base = if (localManifest == null) {
+                url.toHttpUrlOrNull() ?: error("Invalid DASH URL")
+            } else {
+                null
+            }
 
             // The initialisation segment is segment-00000 so the numbering
             // matches what OfflineHls produces for the same stream — the
@@ -97,7 +103,12 @@ internal object OfflineDash {
             val remotes = listOf(plan.initialization) + plan.media
             remotes.forEachIndexed { index, remote ->
                 coroutineContext.ensureActive()
-                val target = base.resolve(remote)?.toString() ?: error("Invalid DASH segment")
+                val target = if (localManifest != null) {
+                    remote.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                        ?: error("Relative DASH segment in Tidal manifest")
+                } else {
+                    base?.resolve(remote)?.toString() ?: error("Invalid DASH segment")
+                }
                 Http.client.newCall(request(target)).execute().use { response ->
                     if (!response.isSuccessful) error("DASH segment failed (HTTP ${response.code})")
                     val body = response.body?.byteStream() ?: error("Empty DASH segment")

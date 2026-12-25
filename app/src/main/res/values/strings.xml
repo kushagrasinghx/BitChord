@@ -112,6 +112,18 @@
         <item quantity="one">Downloading %1$d song</item>
         <item quantity="other">Downloading %1$d songs</item>
     </plurals>
+    <string name="tidal_account_title" translatable="false">Tidal</string>
+    <string name="tidal_sign_in_title" translatable="false">Sign in to Tidal</string>
+    <string name="tidal_sign_in_description" translatable="false">Use your Tidal account to stream Hi-Res FLAC, CD lossless and Dolby Atmos directly, without an addon server.</string>
+    <string name="tidal_open_page" translatable="false">Open Tidal sign-in page</string>
+    <string name="tidal_code_hint" translatable="false">Enter this code on the Tidal page:</string>
+    <string name="tidal_waiting" translatable="false">Waiting for approval. This screen updates when sign-in completes.</string>
+    <string name="tidal_starting" translatable="false">Starting Tidal sign-in...</string>
+    <string name="tidal_expired" translatable="false">The sign-in code expired.</string>
+    <string name="tidal_denied" translatable="false">Tidal sign-in was denied.</string>
+    <string name="tidal_no_browser" translatable="false">No browser found. Open %1$s and enter code %2$s.</string>
+    <string name="tidal_try_again" translatable="false">Try again</string>
+    <string name="tidal_signed_in_detail" translatable="false">Signed in. Hi-Res FLAC, CD lossless and Dolby Atmos are available while this source is on.</string>
     <string name="source">Sources</string>
     <string name="direct_source_stream">Direct Source Stream</string>
     <string name="direct_source_stream_in_party">Off while you\'re in a Listen Together party</string>

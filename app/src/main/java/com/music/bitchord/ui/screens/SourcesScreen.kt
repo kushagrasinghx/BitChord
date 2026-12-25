@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.auth.TidalAuth
 import com.music.bitchord.data.proxy.ProxyMode
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.permits
@@ -131,6 +132,7 @@ fun SourcesScreen(
 ) {
     val context = LocalContext.current
     val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
+    val tidalState by TidalAuth.state.collectAsStateWithLifecycle()
     val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
     val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
@@ -152,14 +154,17 @@ fun SourcesScreen(
     // was any good, and the only place a manifest that fails validation gets to
     // say why. Except an addon waiting on a lossless output: it is not to be
     // contacted at all until one is connected, and connecting one re-runs this.
-    val probeKey = configs.filter { it.kind.needsServer }
+    val probeKey = configs.filter { it.kind.needsServer || it.kind == SourceKind.TIDAL }
         .joinToString {
             "${it.id}@${it.baseUrl}@${it.checkValidLossless}@" +
                 "${it.proxy.mode}@${it.proxy.protocol}@${it.proxy.host}@${it.proxy.port}@" +
                 "${it.proxy.username}@${it.proxy.password.isNotEmpty()}"
-        } + "@${losslessOutput.capable}"
+        } + "@${losslessOutput.capable}@${tidalState.authRevision}"
     LaunchedEffect(probeKey) {
-        configs.filter { it.kind.needsServer && it.isComplete && !it.awaitsLosslessOutput }.forEach { config ->
+        configs.filter {
+            (it.kind.needsServer || it.kind == SourceKind.TIDAL) &&
+                it.isComplete && !it.awaitsLosslessOutput
+        }.forEach { config ->
             val source = SourceRegistry.instance(config.id) ?: return@forEach
             health[config.id] = withContext(Dispatchers.IO) {
                 runCatching { source.health() }
@@ -256,7 +261,11 @@ fun SourcesScreen(
                         // Anything the user configured is theirs to edit or
                         // delete. JioSaavn and YouTube have no address to
                         // change, so a tap on them would open an empty editor.
-                        onClick = if (config.kind.needsServer) ({ onEditSource(config) }) else null,
+                        onClick = if (config.kind.needsServer || config.kind == SourceKind.TIDAL) {
+                            { onEditSource(config) }
+                        } else {
+                            null
+                        },
                         onChooseQuality = { onChooseSourceQuality(config) },
                         onEditProxy = { onEditSourceProxy(config) },
                         // YouTube gets no switch at all — see
@@ -872,6 +881,7 @@ private fun SourceRow(
         Spacer(Modifier.width(6.dp))
         Icon(
             imageVector = when (config.kind) {
+                SourceKind.TIDAL -> SfIcons.GraphicEq
                 SourceKind.ADDON -> SfIcons.Extension
                 SourceKind.CUSTOM_MODULE -> SfIcons.Extension
                 SourceKind.MODULE -> SfIcons.Extension
@@ -1101,6 +1111,12 @@ private fun AudioQuality.localizedLabel(): String = stringResource(
 private fun SourceConfig.statusLine(health: SourceHealth?): String = when {
     !isComplete -> stringResource(R.string.source_setup_required)
     kind == SourceKind.JIOSAAVN -> stringResource(R.string.jiosaavn_mismatch_warning)
+    kind == SourceKind.TIDAL -> when (health) {
+        is SourceHealth.Ok -> health.detail ?: kind.labels.take(3).joinToString(" · ")
+        is SourceHealth.Rejected -> health.reason
+        is SourceHealth.Unreachable -> stringResource(R.string.source_unreachable, health.reason)
+        null -> stringResource(R.string.checking)
+    }
     // Downloads are a line of their own under this one — see [SourceRow].
     health is SourceHealth.Ok -> listOfNotNull(
         health.detail,

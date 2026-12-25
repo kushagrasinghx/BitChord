@@ -657,6 +657,7 @@ fun CompactTrackRow(
 ) {
     Row(
         modifier = Modifier
+            .homeCover(thumbnailUrl)
             .fillMaxWidth()
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
@@ -1156,6 +1157,7 @@ fun VideoShelfCard(
 ) {
     Column(
         modifier = modifier
+            .homeCover(item.thumbnailUrl)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
@@ -1307,6 +1309,7 @@ internal fun ShelfCard(
 ) {
     Column(
         modifier = modifier
+            .homeCover(item.thumbnailUrl)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {

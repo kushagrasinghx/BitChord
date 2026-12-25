@@ -566,6 +566,7 @@ object AppSettings {
     val lockScreenKeepAwake = MutableStateFlow(false)
 
     /** Freezes the main player's mesh gradient instead of letting it drift/crossfade. */
+    val homeAmbient = com.music.bitchord.ui.screens.HomeAmbientPreference.enabled
     val reduceAnimation = MutableStateFlow(false)
 
     /**
@@ -1326,6 +1327,7 @@ object AppSettings {
         lockScreenTallArtwork.value = prefs.getBoolean(KEY_LOCK_SCREEN_TALL_ARTWORK, true)
         lockScreenQuickActions.value = prefs.getBoolean(KEY_LOCK_SCREEN_QUICK_ACTIONS, true)
         lockScreenKeepAwake.value = prefs.getBoolean(KEY_LOCK_SCREEN_KEEP_AWAKE, false)
+        homeAmbient.value = prefs.getBoolean("home_ambient_glow", true)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
         onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
         highPerformanceMode.value = prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
@@ -1866,6 +1868,11 @@ object AppSettings {
     fun setAppFont(value: AppFont) {
         appFont.value = value
         prefs.edit().putString(KEY_APP_FONT, value.name).apply()
+    }
+
+    fun setHomeAmbient(value: Boolean) {
+        homeAmbient.value = value
+        prefs.edit().putBoolean("home_ambient_glow", value).apply()
     }
 
     fun setReduceAnimation(value: Boolean) {

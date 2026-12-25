@@ -100,3 +100,27 @@ enum class Link {
 /** One of the phone's outputs, as its player lists them. */
 @Immutable
 data class PhoneOutput(val id: Int, val name: String, val kind: String, val active: Boolean)
+
+/** One row inside a library browse folder sent from the phone. */
+@Immutable
+data class BrowseRow(
+    val mediaId: String,
+    val title: String,
+    val subtitle: String,
+    val browsable: Boolean,
+    val playable: Boolean,
+    val group: String,
+    val art: ImageBitmap?,
+)
+
+/** Cached state for a single browsed folder id. */
+@Immutable
+data class BrowseState(
+    val rows: List<BrowseRow> = emptyList(),
+    val page: Int = 0,
+    val hasMore: Boolean = false,
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+)

@@ -40,4 +40,9 @@
     <string name="update_channel">Updates</string>
     <string name="update_ready">BitChord update ready</string>
     <string name="update_tap">Tap to install the update from your phone.</string>
+    <string name="library">Library</string>
+    <string name="library_empty">Nothing here yet</string>
+    <string name="load_more">Load more</string>
+    <string name="browse_player_unavailable">Open BitChord on your phone and try again.</string>
+    <string name="browse_load_failed">Couldn\'t load this folder</string>
 </resources>

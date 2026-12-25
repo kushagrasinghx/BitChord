@@ -30,6 +30,7 @@ object WearProtocol {
 
     const val PATH_NOW_PLAYING = "/bitchord/now_playing"
     const val PATH_QUEUE = "/bitchord/queue"
+    const val PATH_BROWSE = "/bitchord/browse"
     const val PATH_COMMAND = "/bitchord/command"
     const val PATH_OUTPUTS = "/bitchord/outputs"
 
@@ -115,6 +116,15 @@ object WearProtocol {
 
     /** Payload: absolute queue index to jump to. */
     const val CMD_SKIP_TO = "skip_to"
+
+    /**
+     * Ask for a [PATH_BROWSE] page. Payload is either a UTF-8 parent id (page 0)
+     * or a DataMap with [KEY_PARENT_ID], [KEY_PAGE], and [KEY_REQUEST_ID].
+     */
+    const val CMD_BROWSE = "browse"
+
+    /** Payload: media id returned by [PATH_BROWSE] (an `auto-browse:`, `auto-shuffle:`, or song id). */
+    const val CMD_PLAY_ITEM = "play_item"
 
     /** Ask for a fresh [PATH_OUTPUTS]. */
     const val CMD_OUTPUTS = "outputs"
@@ -215,6 +225,29 @@ object WearProtocol {
 
     /** The playing item's id when the queue was read, to tell a stale list from a live one. */
     const val KEY_QUEUE_MEDIA_ID = "queue_media_id"
+
+    // ---- PATH_BROWSE keys ----
+
+    /** Parent folder id requested via [CMD_BROWSE]; empty or "root" is the watch library root. */
+    const val KEY_PARENT_ID = "parent_id"
+    const val KEY_PAGE = "page"
+    const val KEY_HAS_MORE = "has_more"
+    const val KEY_REQUEST_ID = "request_id"
+    const val KEY_ERROR = "error"
+
+    /** Per row on [PATH_BROWSE], inside [KEY_ITEMS] alongside [KEY_TITLE], [KEY_ARTIST], [KEY_ART]. */
+    const val KEY_BROWSE_ID = "browse_id"
+    const val KEY_BROWSABLE = "browsable"
+    const val KEY_PLAYABLE = "playable"
+    const val KEY_GROUP = "group"
+
+    /** Watch library root parent id. */
+    const val BROWSE_ROOT = "root"
+
+    /** Error codes carried by [KEY_ERROR] so UI copy stays localized on the watch. */
+    const val ERR_NO_PHONE = "no_phone"
+    const val ERR_PLAYER_UNAVAILABLE = "player_unavailable"
+    const val ERR_LOAD_FAILED = "load_failed"
 
     /** Side of the cover JPEG on [PATH_NOW_PLAYING]. */
     const val ART_PX = 240

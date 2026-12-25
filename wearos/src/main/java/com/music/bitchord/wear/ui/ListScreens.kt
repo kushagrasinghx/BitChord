@@ -12,10 +12,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -25,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -35,12 +41,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.itemsIndexed
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.music.bitchord.wear.R
+import com.music.bitchord.wear.WearProtocol as P
+import com.music.bitchord.wear.data.BrowseRow
+import com.music.bitchord.wear.data.BrowseState
 import com.music.bitchord.wear.data.NowPlaying
 import com.music.bitchord.wear.data.PhoneOutput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -130,9 +141,13 @@ private fun QueueCell(row: QueueRow, isCurrent: Boolean, isPast: Boolean, onClic
     }
 }
 
-/** Shuffle, repeat and love, with the state each is in on the phone. */
+/** Love, output, shuffle and repeat, with the state each is in on the phone. */
 @Composable
-fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
+fun MoreScreen(
+    np: NowPlaying?,
+    link: PhoneLink,
+    onOpenOutput: () -> Unit,
+) {
     val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
     val onWatch by link.watchSpeaker.collectAsStateWithLifecycle()
     ScreenScaffold(scrollState = state) { padding ->
@@ -143,6 +158,16 @@ fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
             modifier = Modifier.background(Color.Black),
         ) {
             item(key = "header") { Header(stringResource(R.string.more)) }
+            if (np?.canLike == true) item(key = "love") {
+                ToggleCell(
+                    icon = if (np.liked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+                    label = stringResource(if (np.liked) R.string.loved else R.string.love),
+                    value = null,
+                    active = np.liked,
+                    activeTint = AccentRed,
+                    onClick = link::toggleLike,
+                )
+            }
             item(key = "output") {
                 ToggleCell(
                     icon = if (onWatch) R.drawable.ic_watch else R.drawable.ic_phone,
@@ -179,16 +204,6 @@ fun MoreScreen(np: NowPlaying?, link: PhoneLink, onOpenOutput: () -> Unit) {
                     active = np.repeatMode != PhoneLink.REPEAT_OFF,
                     badge = if (np.repeatMode == PhoneLink.REPEAT_ONE) "1" else null,
                     onClick = link::cycleRepeat,
-                )
-            }
-            if (np.canLike) item(key = "love") {
-                ToggleCell(
-                    icon = if (np.liked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
-                    label = stringResource(if (np.liked) R.string.loved else R.string.love),
-                    value = null,
-                    active = np.liked,
-                    activeTint = AccentRed,
-                    onClick = link::toggleLike,
                 )
             }
         }
@@ -294,6 +309,266 @@ private fun Hint(text: String) {
             .fillMaxWidth()
             .padding(vertical = 12.dp),
     )
+}
+
+/**
+ * Library browser backed by the phone's MediaLibrarySession. Used both for
+ * the root Library page inside the pager and for nested folders (Playlists,
+ * Liked Songs, Downloads, On Device, Explore, and individual playlists/albums).
+ */
+@Composable
+fun LibraryScreen(
+    parentId: String,
+    title: String,
+    link: PhoneLink,
+    onOpenFolder: (mediaId: String, title: String) -> Unit,
+    onPlayItem: (mediaId: String) -> Unit,
+    focused: Boolean = true,
+) {
+    val browseMap by link.browse.collectAsStateWithLifecycle()
+    val entry = browseMap[parentId] ?: BrowseState()
+    val state = rememberScalingLazyListState(initialCenterItemIndex = 1)
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(parentId) {
+        if (!entry.loaded || parentId == P.BROWSE_ROOT) {
+            link.requestBrowse(parentId, page = 0)
+        }
+    }
+    LaunchedEffect(focused) {
+        if (focused) runCatching { focusRequester.requestFocus() }
+    }
+
+    ScreenScaffold(scrollState = state) { padding ->
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        ScalingLazyColumn(
+            state = state,
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .focusRequester(focusRequester)
+                .focusable(),
+        ) {
+            item(key = "header") { Header(title) }
+
+            when {
+                entry.rows.isEmpty() && entry.loading -> item(key = "loading") {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Text(stringResource(R.string.loading), style = WearType.rowSub, color = Secondary)
+                    }
+                }
+                entry.rows.isEmpty() && entry.error != null -> {
+                    item(key = "error") { Hint(browseErrorText(entry.error)) }
+                    item(key = "retry") {
+                        ToggleCell(
+                            icon = R.drawable.ic_library,
+                            label = stringResource(R.string.retry),
+                            value = null,
+                            active = false,
+                            onClick = { link.requestBrowse(parentId, page = 0) },
+                        )
+                    }
+                }
+                entry.rows.isEmpty() && entry.loaded -> item(key = "empty") {
+                    Hint(stringResource(R.string.library_empty))
+                }
+                else -> {
+                    itemsIndexed(entry.rows, key = { index, row -> "${row.mediaId}#$index" }) { index, row ->
+                        val prevGroup = entry.rows.getOrNull(index - 1)?.group.orEmpty()
+                        Column(Modifier.fillMaxWidth()) {
+                            if (row.group.isNotEmpty() && row.group != prevGroup) {
+                                Text(
+                                    text = row.group.uppercase(),
+                                    style = WearType.caption,
+                                    color = Secondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
+                                )
+                            }
+                            BrowseItemCell(
+                                row = row,
+                                onClick = {
+                                    when {
+                                        row.browsable -> onOpenFolder(row.mediaId, row.title)
+                                        row.playable -> onPlayItem(row.mediaId)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    if (entry.hasMore) {
+                        item(key = "load_more") {
+                            Cell(
+                                onClick = {
+                                    if (!entry.loadingMore) {
+                                        link.requestBrowse(parentId, page = entry.page + 1)
+                                    }
+                                },
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (entry.loadingMore) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.load_more),
+                                            style = WearType.row,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Keep the curved clock legible when rows scroll underneath it.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .align(Alignment.TopCenter)
+                .background(Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 0f)))),
+        )
+        }
+    }
+}
+
+@Composable
+private fun browseErrorText(code: String): String = when (code) {
+    P.ERR_NO_PHONE -> stringResource(R.string.no_phone_title)
+    P.ERR_PLAYER_UNAVAILABLE -> stringResource(R.string.browse_player_unavailable)
+    P.ERR_LOAD_FAILED -> stringResource(R.string.browse_load_failed)
+    else -> code
+}
+
+@Composable
+private fun BrowseItemCell(row: BrowseRow, onClick: () -> Unit) {
+    if (!row.browsable && !row.playable) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = row.title,
+                style = WearType.row,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+            )
+            if (row.subtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = row.subtitle,
+                    style = WearType.rowSub,
+                    color = Secondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        return
+    }
+
+    val isShuffle = row.mediaId.startsWith("auto-shuffle:")
+    val iconRes = when {
+        isShuffle -> R.drawable.ic_shuffle
+        row.mediaId == "liked" -> R.drawable.ic_heart_filled
+        row.mediaId == "quick_picks" -> R.drawable.ic_music_note
+        row.mediaId == "recents" -> R.drawable.ic_history
+        row.mediaId == "playlists" -> R.drawable.ic_queue
+        row.mediaId == "downloads" -> R.drawable.ic_download
+        row.mediaId == "local_music" -> R.drawable.ic_folder
+        row.mediaId == "explore" -> R.drawable.ic_explore
+        row.mediaId == "party" -> R.drawable.ic_headphones
+        row.browsable -> R.drawable.ic_folder
+        else -> R.drawable.ic_music_note
+    }
+    val iconBg = when {
+        isShuffle -> AccentRed
+        row.mediaId == "liked" -> AccentRed.copy(alpha = 0.22f)
+        else -> Color.White.copy(alpha = 0.12f)
+    }
+    val iconTint = when {
+        row.mediaId == "liked" -> AccentRed
+        else -> Color.White
+    }
+
+    Cell(onClick = onClick) {
+        if (row.art != null) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color.White.copy(alpha = 0.10f)),
+            ) {
+                Image(
+                    bitmap = row.art,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+        } else {
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(iconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = row.title,
+                style = WearType.row,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (row.subtitle.isNotBlank()) {
+                Text(
+                    text = row.subtitle,
+                    style = WearType.rowSub,
+                    color = Secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (row.browsable) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = Secondary,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
 }
 
 /**

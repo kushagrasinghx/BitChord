@@ -3,6 +3,7 @@ package com.music.bitchord.wear
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
@@ -12,6 +13,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -107,6 +110,15 @@ object WearBridge {
     /** Rows of Up Next sent at all. */
     private const val QUEUE_AHEAD = 40
 
+    /** Rows of a library browse page sent with a thumbnail. */
+    private const val BROWSE_ART_ROWS = 12
+
+    /** Items requested per library browse page (matches PlaybackService.MAX_AUTO_PAGE_SIZE). */
+    internal const val BROWSE_PAGE_SIZE = 50
+
+    /** Group title extra used by PlaybackService's MediaLibrarySession. */
+    private const val EXTRA_GROUP_TITLE = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT"
+
     private class Playing(
         val snapshot: MediaWidgetSnapshot,
         val album: String?,
@@ -123,6 +135,18 @@ object WearBridge {
 
     /** One row of Up Next, read off the session by [WearCommandService]. */
     internal class QueueRow(val index: Int, val title: String, val artist: String, val artworkUrl: String?)
+
+    /** One row of a library browse page, read off the session by [WearCommandService]. */
+    internal class BrowseRow(
+        val mediaId: String,
+        val title: String,
+        val subtitle: String,
+        val isBrowsable: Boolean,
+        val isPlayable: Boolean,
+        val group: String,
+        val artworkUrl: String?,
+        val artworkData: ByteArray?,
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
@@ -228,6 +252,82 @@ object WearBridge {
             putLong(P.KEY_POSITION_AT, System.currentTimeMillis())
         }
         put(app, request)
+    }
+
+    internal fun publishBrowse(
+        context: Context,
+        parentId: String,
+        page: Int,
+        requestId: Long,
+        rows: List<BrowseRow>,
+        hasMore: Boolean,
+        error: String? = null,
+    ) {
+        val app = context.applicationContext
+        val request = PutDataMapRequest.create(P.PATH_BROWSE)
+        val items = ArrayList<DataMap>(rows.size)
+        val includeThumbs = parentId != P.BROWSE_ROOT
+        var thumbsSent = 0
+        rows.forEach { row ->
+            items += DataMap().apply {
+                putString(P.KEY_BROWSE_ID, row.mediaId)
+                putString(P.KEY_TITLE, row.title)
+                putString(P.KEY_ARTIST, row.subtitle)
+                putBoolean(P.KEY_BROWSABLE, row.isBrowsable)
+                putBoolean(P.KEY_PLAYABLE, row.isPlayable)
+                if (row.group.isNotEmpty()) putString(P.KEY_GROUP, row.group)
+                val skipThumb = !includeThumbs || row.mediaId.startsWith("auto-shuffle:") || (!row.isBrowsable && !row.isPlayable)
+                if (!skipThumb && thumbsSent < BROWSE_ART_ROWS) {
+                    val bitmap = thumbFor(app, row.artworkData, row.artworkUrl)
+                    if (bitmap != null) {
+                        putAsset(P.KEY_ART, Asset.createFromBytes(bitmap.jpeg(80)))
+                        thumbsSent++
+                    }
+                }
+            }
+        }
+        request.dataMap.apply {
+            putString(P.KEY_PARENT_ID, parentId)
+            putInt(P.KEY_PAGE, page)
+            putLong(P.KEY_REQUEST_ID, requestId)
+            putBoolean(P.KEY_HAS_MORE, hasMore)
+            if (!error.isNullOrEmpty()) putString(P.KEY_ERROR, error)
+            putDataMapArrayList(P.KEY_ITEMS, items)
+            // Always a change, so asking twice for the same folder still lands.
+            putLong(P.KEY_POSITION_AT, System.currentTimeMillis())
+        }
+        put(app, request)
+    }
+
+    private fun thumbFor(app: Context, data: ByteArray?, url: String?): Bitmap? {
+        if (data != null && data.isNotEmpty()) {
+            val decoded = runCatching { BitmapFactory.decodeByteArray(data, 0, data.size) }.getOrNull()
+            if (decoded != null) return squareScaled(decoded, P.ROW_ART_PX)
+        }
+        val cleanUrl = url?.takeUnless { it.startsWith("android.resource://") } ?: return null
+        return runBlocking { loadBitmap(app, cleanUrl, ROW_ART_PX, P.ROW_ART_PX) }
+    }
+
+    private fun squareScaled(bitmap: Bitmap, px: Int): Bitmap {
+        val side = minOf(bitmap.width, bitmap.height)
+        val square = if (bitmap.width == bitmap.height) bitmap else Bitmap.createBitmap(
+            bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side,
+        )
+        return if (side > px) Bitmap.createScaledBitmap(square, px, px, true) else square
+    }
+
+    internal fun browseRowOf(item: MediaItem): BrowseRow {
+        val metadata = item.mediaMetadata
+        return BrowseRow(
+            mediaId = item.mediaId,
+            title = metadata.title?.toString().orEmpty(),
+            subtitle = (metadata.artist ?: metadata.subtitle)?.toString().orEmpty(),
+            isBrowsable = metadata.isBrowsable == true,
+            isPlayable = metadata.isPlayable == true,
+            group = metadata.extras?.getString(EXTRA_GROUP_TITLE).orEmpty(),
+            artworkUrl = metadata.artworkUri?.toString()?.let(CarArtwork::original),
+            artworkData = metadata.artworkData,
+        )
     }
 
     internal val queueAhead get() = QUEUE_AHEAD
@@ -654,6 +754,75 @@ class WearCommandService : WearableListenerService() {
         // the moment it returns. Held until the command is actually executed, so
         // a process with nothing else keeping it up is not reclaimed in between.
         val done = CountDownLatch(1)
+        when (command) {
+            P.CMD_BROWSE -> {
+                val parsed = event.data.let { bytes ->
+                    runCatching { DataMap.fromByteArray(bytes) }.getOrNull()
+                }
+                val parentId = (parsed?.getString(P.KEY_PARENT_ID) ?: arg).ifBlank { P.BROWSE_ROOT }
+                val page = (parsed?.getInt(P.KEY_PAGE, 0) ?: 0).coerceAtLeast(0)
+                val requestId = parsed?.getLong(P.KEY_REQUEST_ID, 0L) ?: 0L
+                Controllers.use(applicationContext, onMissing = {
+                    WearBridge.publishBrowse(applicationContext, parentId, page, requestId, emptyList(), hasMore = false, error = P.ERR_PLAYER_UNAVAILABLE)
+                    done.countDown()
+                }) { browser ->
+                    // MediaBrowser.getChildren must be invoked on the main thread,
+                    // while waiting on the result and encoding thumbnails stay off it.
+                    val itemsFuture = if (parentId == P.BROWSE_ROOT && page == 0) {
+                        val rootFuture = browser.getChildren(P.BROWSE_ROOT, 0, WearBridge.BROWSE_PAGE_SIZE, null)
+                        val moreFuture = browser.getChildren("more", 0, WearBridge.BROWSE_PAGE_SIZE, null)
+                        rootFuture to moreFuture
+                    } else {
+                        browser.getChildren(parentId, page, WearBridge.BROWSE_PAGE_SIZE, null) to null
+                    }
+                    Thread {
+                        runCatching {
+                            val firstResult = itemsFuture.first.get(10, TimeUnit.SECONDS)
+                            if (firstResult.resultCode != LibraryResult.RESULT_SUCCESS) {
+                                WearBridge.publishBrowse(applicationContext, parentId, page, requestId, emptyList(), hasMore = false, error = P.ERR_LOAD_FAILED)
+                                return@runCatching
+                            }
+                            val items = if (itemsFuture.second != null) {
+                                val rootItems = firstResult.value?.toList().orEmpty()
+                                val moreItem = rootItems.firstOrNull { it.mediaId == "more" }
+                                val top = rootItems.filterNot { it.mediaId == "more" }
+                                val extra = if (moreItem != null) {
+                                    itemsFuture.second!!.get(10, TimeUnit.SECONDS).value?.toList().orEmpty()
+                                } else {
+                                    emptyList()
+                                }
+                                top + extra
+                            } else {
+                                firstResult.value?.toList().orEmpty()
+                            }
+                            val rows = items.map(WearBridge::browseRowOf)
+                            val hasMore = parentId != P.BROWSE_ROOT && items.size >= WearBridge.BROWSE_PAGE_SIZE
+                            WearBridge.publishBrowse(applicationContext, parentId, page, requestId, rows, hasMore)
+                        }.onFailure {
+                            Log.w("BitChordWear", "browse $parentId failed", it)
+                            WearBridge.publishBrowse(applicationContext, parentId, page, requestId, emptyList(), hasMore = false, error = P.ERR_LOAD_FAILED)
+                        }
+                        done.countDown()
+                    }.start()
+                }
+                done.await(15, TimeUnit.SECONDS)
+                return
+            }
+            P.CMD_PLAY_ITEM -> {
+                Controllers.use(applicationContext, onMissing = { done.countDown() }) { browser ->
+                    runCatching {
+                        if (arg.isNotBlank()) {
+                            browser.setMediaItem(MediaItem.Builder().setMediaId(arg).build())
+                            browser.prepare()
+                            browser.play()
+                        }
+                    }.onFailure { Log.w("BitChordWear", "play_item $arg failed", it) }
+                    done.countDown()
+                }
+                done.await(8, TimeUnit.SECONDS)
+                return
+            }
+        }
         Controllers.use(applicationContext, onMissing = { done.countDown() }) { controller ->
             runCatching { execute(controller, command, arg) }
                 .onFailure { Log.w("BitChordWear", "command $command failed", it) }
@@ -755,17 +924,17 @@ class WearCommandService : WearableListenerService() {
         private const val GIVE_UP_MS = 7_000L
 
         private val main = Handler(Looper.getMainLooper())
-        private var future: ListenableFuture<MediaController>? = null
+        private var future: ListenableFuture<MediaBrowser>? = null
         private val release = Runnable {
             future?.let(MediaController::releaseFuture)
             future = null
         }
 
-        fun use(app: Context, onMissing: () -> Unit, block: (MediaController) -> Unit) {
+        fun use(app: Context, onMissing: () -> Unit, block: (MediaBrowser) -> Unit) {
             main.post {
                 main.removeCallbacks(release)
                 val pending = future?.takeUnless { it.isDone && it.connected() == null }
-                    ?: MediaController.Builder(
+                    ?: MediaBrowser.Builder(
                         app,
                         SessionToken(app, ComponentName(app, PlaybackService::class.java)),
                     ).buildAsync().also { future = it }
@@ -790,7 +959,7 @@ class WearCommandService : WearableListenerService() {
             }
         }
 
-        private fun ListenableFuture<MediaController>.connected(): MediaController? =
+        private fun ListenableFuture<MediaBrowser>.connected(): MediaBrowser? =
             runCatching { get() }.getOrNull()?.takeIf { it.isConnected }
     }
 }

@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -87,9 +89,9 @@ class PlayerActions(
     val togglePlay: () -> Unit,
     val next: () -> Unit,
     val previous: () -> Unit,
-    val toggleLike: () -> Unit,
     val volume: (Int) -> Unit,
     val seekTo: (Long) -> Unit,
+    val openLibrary: () -> Unit,
     val openQueue: () -> Unit,
     val openMore: () -> Unit,
 )
@@ -110,8 +112,13 @@ fun NowPlayingScreen(
     artwork: ImageBitmap?,
     volume: Volume?,
     actions: PlayerActions,
+    focused: Boolean = true,
 ) {
     val view = LocalView.current
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focused) {
+        if (focused) runCatching { focusRequester.requestFocus() }
+    }
     val latestHapticsEnabled by rememberUpdatedState(np.hapticFeedback)
     var rotary by remember { mutableFloatStateOf(0f) }
     // Bumped on every crown step; the readout shows while it keeps changing.
@@ -172,8 +179,9 @@ fun NowPlayingScreen(
                 true
             }
             // The crown goes to whichever screen is on top, so this one takes
-            // focus back whenever Up Next or More is swiped away.
-            .requestFocusOnHierarchyActive()
+            // focus back whenever Up Next or More is swiped away or paged back.
+            .then(if (focused) Modifier.requestFocusOnHierarchyActive() else Modifier)
+            .focusRequester(focusRequester)
             .focusable(),
     ) {
         val w = maxWidth
@@ -256,15 +264,13 @@ fun NowPlayingScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(w * 0.045f)) {
                 val chip = w * 0.155f
                 val glyph = w * 0.075f
-                // Only where the phone's player shows one: signed in, not a local file.
-                if (np.canLike) GlyphButton(
-                    icon = if (np.liked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
-                    description = stringResource(if (np.liked) R.string.loved else R.string.love),
+                GlyphButton(
+                    icon = R.drawable.ic_library,
+                    description = stringResource(R.string.library),
                     size = chip,
                     iconSize = glyph,
-                    tint = if (np.liked) AccentRed else Color.White,
                     background = Color.White.copy(alpha = 0.14f),
-                    onClick = actions.toggleLike,
+                    onClick = actions.openLibrary,
                 )
                 GlyphButton(
                     icon = R.drawable.ic_queue,

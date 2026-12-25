@@ -2,9 +2,10 @@
 
 A watch remote for the BitChord phone app: now playing over the player's mesh
 backdrop, play/pause on the cover with a progress ring (hold it to seek), skip,
-Love where the phone offers it, Up Next, shuffle, repeat, the phone's volume on
-the crown or bezel, an always-on player, and an Output picker covering the
-phone's outputs and **this watch**.
+library browsing (Quick picks, Recents, Liked songs, Playlists, Explore,
+Downloads, Local music) with direct playback, Up Next, shuffle, repeat, love in
+More, the phone's volume on the crown or bezel, an always-on player, and an
+Output picker covering the phone's outputs and **this watch**.
 
 The watch is never a second player with a queue of its own. As the speaker it
 is a receiver, exactly like a Cast device: the phone keeps the queue (paused)

@@ -76,6 +76,10 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
     private val _outputs = MutableStateFlow<List<PhoneOutput>?>(null)
     val outputs: StateFlow<List<PhoneOutput>?> = _outputs.asStateFlow()
 
+    /** Library browse state keyed by parent folder id. */
+    private val _browse = MutableStateFlow<Map<String, BrowseState>>(emptyMap())
+    val browse: StateFlow<Map<String, BrowseState>> = _browse.asStateFlow()
+
     /**
      * Whether this watch is the phone's speaker. The phone still owns the
      * queue and the state — everything on screen is still the phone's — and
@@ -99,6 +103,8 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
 
     private var pendingSteps = 0
     private var volumeJob: Job? = null
+    private var nextBrowseRequestId = 1L
+    private val activeBrowseRequests = mutableMapOf<String, Long>()
 
     fun start() {
         if (started) return
@@ -192,6 +198,44 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
     fun requestQueue() = send(P.CMD_QUEUE)
 
     /**
+     * Ask the phone for a library folder's children. Keeps any previously
+     * loaded rows visible while refreshing, and drops stale responses via
+     * request id.
+     */
+    fun requestBrowse(parentId: String = P.BROWSE_ROOT, page: Int = 0) {
+        val requestId = nextBrowseRequestId++
+        activeBrowseRequests[parentId] = requestId
+        _browse.update { map ->
+            val current = map[parentId] ?: BrowseState()
+            map + (
+                parentId to if (page == 0) {
+                    current.copy(loading = true, error = null)
+                } else {
+                    current.copy(loadingMore = true, error = null)
+                }
+            )
+        }
+        val payload = DataMap().apply {
+            putString(P.KEY_PARENT_ID, parentId)
+            putInt(P.KEY_PAGE, page)
+            putLong(P.KEY_REQUEST_ID, requestId)
+        }.toByteArray()
+        scope.launch {
+            if (!sendNowBytes(P.CMD_BROWSE, payload)) {
+                if (activeBrowseRequests[parentId] == requestId) {
+                    _browse.update { map ->
+                        val current = map[parentId] ?: BrowseState()
+                        map + (parentId to current.copy(loading = false, loadingMore = false, error = P.ERR_NO_PHONE))
+                    }
+                }
+            }
+        }
+    }
+
+    /** Play a song (or Shuffle row) returned by [requestBrowse]. */
+    fun playItem(mediaId: String) = send(P.CMD_PLAY_ITEM, mediaId)
+
+    /**
      * The crown. Moves the readout at once and sends the steps in small
      * batches, so a fast spin is a handful of messages rather than dozens.
      * The phone turns whichever is the speaker — itself, or this watch.
@@ -248,6 +292,7 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
             when (path) {
                 P.PATH_NOW_PLAYING -> applyNowPlaying(map)
                 P.PATH_QUEUE -> applyQueue(map)
+                P.PATH_BROWSE -> applyBrowse(map)
                 P.PATH_OUTPUTS -> applyOutputs(map)
             }
         }
@@ -304,7 +349,10 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
         scope.launch { sendNow(command, arg) }
     }
 
-    private suspend fun sendNow(command: String, arg: String = ""): Boolean {
+    private suspend fun sendNow(command: String, arg: String = ""): Boolean =
+        sendNowBytes(command, arg.toByteArray())
+
+    private suspend fun sendNowBytes(command: String, payload: ByteArray): Boolean {
         repeat(2) { attempt ->
             val node = phoneNode ?: findPhone()?.also { phoneNode = it }
             if (node == null) {
@@ -312,7 +360,7 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
                 return false
             }
             val sent = runCatching {
-                messageClient.sendMessage(node, "${P.PATH_COMMAND}/$command", arg.toByteArray()).await()
+                messageClient.sendMessage(node, "${P.PATH_COMMAND}/$command", payload).await()
             }.onFailure { Log.w(TAG, "send $command (attempt $attempt): ${it.message}") }.isSuccess
             if (sent) return true
             // The node may have changed (phone rebooted, re-paired): look again once.
@@ -383,6 +431,71 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
             _queue.update { q ->
                 if (q == null || q.mediaId != mediaId) q
                 else q.copy(rows = q.rows.mapIndexed { i, row -> row.copy(art = art.getOrNull(i)) })
+            }
+        }
+    }
+
+    private fun applyBrowse(map: DataMap) {
+        val parentId = map.getString(P.KEY_PARENT_ID).orEmpty().ifBlank { P.BROWSE_ROOT }
+        val page = map.getInt(P.KEY_PAGE, 0)
+        val requestId = map.getLong(P.KEY_REQUEST_ID, 0L)
+        val expected = activeBrowseRequests[parentId]
+        if (requestId != 0L && expected != null && requestId != expected) return
+
+        val error = map.getString(P.KEY_ERROR)?.takeIf(String::isNotBlank)
+        val hasMore = map.getBoolean(P.KEY_HAS_MORE, false)
+        val items = map.getDataMapArrayList(P.KEY_ITEMS).orEmpty()
+        val incoming = items.map {
+            BrowseRow(
+                mediaId = it.getString(P.KEY_BROWSE_ID).orEmpty(),
+                title = it.getString(P.KEY_TITLE).orEmpty(),
+                subtitle = it.getString(P.KEY_ARTIST).orEmpty(),
+                browsable = it.getBoolean(P.KEY_BROWSABLE, false),
+                playable = it.getBoolean(P.KEY_PLAYABLE, false),
+                group = it.getString(P.KEY_GROUP).orEmpty(),
+                art = null,
+            )
+        }
+
+        val startOffset = if (page == 0) 0 else (_browse.value[parentId]?.rows?.size ?: 0)
+        _browse.update { stateMap ->
+            val current = stateMap[parentId] ?: BrowseState()
+            val merged = if (page == 0) {
+                incoming
+            } else {
+                val seen = current.rows.mapTo(HashSet()) { it.mediaId }
+                current.rows + incoming.filterNot { it.mediaId in seen }
+            }
+            stateMap + (
+                parentId to BrowseState(
+                    rows = if (error != null && page == 0 && incoming.isEmpty()) current.rows else merged,
+                    page = if (error != null) current.page else page,
+                    hasMore = if (error != null) false else hasMore,
+                    loading = false,
+                    loadingMore = false,
+                    loaded = true,
+                    error = error,
+                )
+            )
+        }
+
+        if (incoming.isEmpty() || items.none { it.getAsset(P.KEY_ART) != null }) return
+        scope.launch {
+            val artById = items.mapIndexedNotNull { i, item ->
+                val asset = item.getAsset(P.KEY_ART) ?: return@mapIndexedNotNull null
+                val mediaId = incoming.getOrNull(i)?.mediaId ?: return@mapIndexedNotNull null
+                async { mediaId to decode(asset) }
+            }.awaitAll().toMap()
+            if (activeBrowseRequests[parentId] != null && requestId != 0L && activeBrowseRequests[parentId] != requestId && page == 0) {
+                return@launch
+            }
+            _browse.update { stateMap ->
+                val current = stateMap[parentId] ?: return@update stateMap
+                val updated = current.rows.mapIndexed { idx, row ->
+                    if (idx < startOffset) row
+                    else artById[row.mediaId]?.let { row.copy(art = it) } ?: row
+                }
+                stateMap + (parentId to current.copy(rows = updated))
             }
         }
     }

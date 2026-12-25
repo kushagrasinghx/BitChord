@@ -1166,6 +1166,9 @@
     <string name="speed_dial_subtitle">YouTube की \'फिर से सुनें\' को होम के सबसे ऊपर ग्रिड के रूप में दिखाएं</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">मेरी प्लेलिस्ट</string>
+    <string name="home_playlists_hint">दिखाने या छिपाने के लिए टैप करें। क्रम बदलने के लिए खींचें।</string>
+    <string name="home_playlists_empty">यहाँ दिखाने के लिए प्लेलिस्ट चुनें</string>
     <string name="customize_home">होम को अनुकूलित करें</string>
     <string name="customize_home_subtitle">सेक्शन दिखाएँ, छिपाएँ और क्रम बदलें</string>
     <string name="home_section_top_picks">आपके लिए टॉप पिक्स</string>

@@ -1205,6 +1205,9 @@
     <string name="speed_dial_subtitle">Pokazuj „Posłuchaj ponownie” z YouTube jako siatkę na górze strony głównej</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">Moje playlisty</string>
+    <string name="home_playlists_hint">Dotknij, aby pokazać lub ukryć playlisty. Przeciągnij, aby zmienić kolejność.</string>
+    <string name="home_playlists_empty">Wybierz playlisty do wyświetlenia tutaj</string>
     <string name="customize_home">Dostosuj stronę główną</string>
     <string name="customize_home_subtitle">Pokazuj, ukrywaj i zmieniaj kolejność sekcji</string>
     <string name="home_section_top_picks">Najlepsze dla Ciebie</string>

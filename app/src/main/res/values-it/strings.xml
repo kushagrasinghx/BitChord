@@ -1105,6 +1105,9 @@
     <string name="speed_dial_subtitle">Mostra «Ascolta di nuovo» di YouTube come griglia in cima alla Home</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">Le mie playlist</string>
+    <string name="home_playlists_hint">Tocca per mostrare o nascondere le playlist. Trascina per riordinare.</string>
+    <string name="home_playlists_empty">Scegli le playlist da mostrare qui</string>
     <string name="customize_home">Personalizza Home</string>
     <string name="customize_home_subtitle">Mostra, nascondi e riordina le sezioni</string>
     <string name="home_section_top_picks">I migliori per te</string>

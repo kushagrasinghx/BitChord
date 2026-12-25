@@ -1146,6 +1146,9 @@
     <string name="speed_dial_subtitle">YouTube の「もう一度聴く」をホームの一番上にグリッドで表示します</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">マイ プレイリスト</string>
+    <string name="home_playlists_hint">タップで表示と非表示を切り替え、ドラッグで並べ替えます。</string>
+    <string name="home_playlists_empty">ここに表示するプレイリストを選択</string>
     <string name="customize_home">ホームをカスタマイズ</string>
     <string name="customize_home_subtitle">セクションの表示・非表示・並べ替え</string>
     <string name="home_section_top_picks">あなたへのトップピック</string>

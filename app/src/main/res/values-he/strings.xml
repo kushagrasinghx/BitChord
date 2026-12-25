@@ -1175,6 +1175,9 @@
     <string name="speed_dial_subtitle">הצגת \'האזנה חוזרת\' של YouTube כרשת בראש דף הבית</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">הפלייליסטים שלי</string>
+    <string name="home_playlists_hint">מקישים להצגה או להסתרה וגוררים לשינוי הסדר.</string>
+    <string name="home_playlists_empty">בחירת פלייליסטים להצגה כאן</string>
     <string name="customize_home">התאמת דף הבית</string>
     <string name="customize_home_subtitle">הצגה, הסתרה וסידור מחדש של מדורים</string>
     <string name="home_section_top_picks">הבחירות המובילות עבורך</string>

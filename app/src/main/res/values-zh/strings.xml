@@ -1145,6 +1145,9 @@
     <string name="speed_dial_subtitle">在首页顶部以网格显示 YouTube 的“再听一次”</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">我的播放列表</string>
+    <string name="home_playlists_hint">点按显示或隐藏播放列表，拖动调整顺序。</string>
+    <string name="home_playlists_empty">选择要在此显示的播放列表</string>
     <string name="customize_home">自定义首页</string>
     <string name="customize_home_subtitle">显示、隐藏并重新排列版块</string>
     <string name="home_section_top_picks">为你精选</string>

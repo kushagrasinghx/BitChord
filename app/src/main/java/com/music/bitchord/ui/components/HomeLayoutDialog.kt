@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +35,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -56,6 +59,8 @@ import com.music.bitchord.data.model.HomeLayout
 import com.music.bitchord.data.model.HomeSectionPref
 import com.music.bitchord.data.model.editableSections
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.HomePlaylistPrefs
+import com.music.bitchord.data.settings.HomePlaylists
 import com.music.bitchord.ui.player.edgeScrollSpeed
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -79,6 +84,8 @@ import dev.chrisbanes.haze.materials.HazeMaterials
 @Composable
 fun HomeLayoutDialog(
     sections: List<HomeSectionPref>,
+    playlists: HomePlaylists?,
+    onEditPlaylists: () -> Unit,
     hazeState: HazeState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -129,7 +136,7 @@ fun HomeLayoutDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = stringResource(R.string.customize_home),
+                    text = stringResource(if (playlists == null) R.string.customize_home else R.string.my_playlists),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.W600,
@@ -138,7 +145,13 @@ fun HomeLayoutDialog(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = stringResource(R.string.customize_home_subtitle),
+                    text = stringResource(
+                        when {
+                            playlists == null -> R.string.customize_home_subtitle
+                            playlists.items.isEmpty() -> R.string.auto_empty_playlists_title
+                            else -> R.string.home_playlists_hint
+                        },
+                    ),
                     modifier = Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 13.sp,
@@ -149,30 +162,39 @@ fun HomeLayoutDialog(
                 )
             }
 
-            ReorderableHomeSectionList(
-                order = editable,
-                onReorder = { AppSettings.setHomeLayout(HomeLayout(it)) },
-                onToggle = { section ->
-                    // Read the whole list afresh: a reorder may have saved one
-                    // since this row's callback was made.
-                    val current = AppSettings.homeLayout.value.editableSections(sections)
-                    AppSettings.setHomeLayout(
-                        HomeLayout(
-                            current.map { row ->
-                                if (row.key == section.key) row.copy(visible = !row.visible) else row
-                            },
-                        ),
-                    )
-                },
-            )
+            if (playlists != null) {
+                PlaylistControls(playlists)
+            } else {
+                ReorderableHomeSectionList(
+                    order = editable,
+                    action = { section ->
+                        if (section.key == HomeLayout.MY_PLAYLISTS) {
+                            EditHomePlaylistsButton(onEditPlaylists)
+                        }
+                    },
+                    onReorder = { AppSettings.setHomeLayout(HomeLayout(it)) },
+                    onToggle = { section ->
+                        // Read the whole list afresh: a reorder may have saved one
+                        // since this row's callback was made.
+                        val current = AppSettings.homeLayout.value.editableSections(sections)
+                        AppSettings.setHomeLayout(
+                            HomeLayout(
+                                current.map { row ->
+                                    if (row.key == section.key) row.copy(visible = !row.visible) else row
+                                },
+                            ),
+                        )
+                    },
+                )
 
-            AlertRule()
-            AlertAction(
-                label = stringResource(R.string.reset_to_default),
-                emphasised = false,
-                onClick = AppSettings::resetHomeLayout,
-                enabled = !saved.isDefault,
-            )
+                AlertRule()
+                AlertAction(
+                    label = stringResource(R.string.reset_to_default),
+                    emphasised = false,
+                    onClick = AppSettings::resetHomeLayout,
+                    enabled = !saved.isDefault,
+                )
+            }
             AlertRule()
             AlertAction(label = stringResource(R.string.done), emphasised = true, onClick = onDismiss)
         }
@@ -180,11 +202,50 @@ fun HomeLayoutDialog(
 }
 
 @Composable
+internal fun EditHomePlaylistsButton(onClick: () -> Unit) {
+    IconButton(modifier = Modifier.size(28.dp), onClick = onClick) {
+        Icon(
+            imageVector = Icons.Rounded.Edit,
+            contentDescription = stringResource(R.string.recent_search_edit, stringResource(R.string.my_playlists)),
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun PlaylistControls(playlists: HomePlaylists) {
+    val prefs = playlists.prefs
+    val rows = remember(playlists) {
+        playlists.items.map {
+            val id = requireNotNull(it.browseId)
+            HomeSectionPref(id, it.title, id !in prefs.hidden)
+        }
+    }
+    ReorderableHomeSectionList(
+        order = rows,
+        onReorder = { reordered ->
+            if (reordered != rows) AppSettings.setHomePlaylists(prefs.reorder(reordered.map { it.key }))
+        },
+        onToggle = { AppSettings.setHomePlaylists(prefs.toggleVisibility(it.key)) },
+    )
+    AlertRule()
+    AlertAction(
+        label = stringResource(R.string.reset_to_default),
+        emphasised = false,
+        onClick = { AppSettings.setHomePlaylists(HomePlaylistPrefs()) },
+        enabled = prefs != HomePlaylistPrefs(),
+    )
+}
+
+@Composable
 private fun ReorderableHomeSectionList(
     order: List<HomeSectionPref>,
     onReorder: (List<HomeSectionPref>) -> Unit,
     onToggle: (HomeSectionPref) -> Unit,
+    action: @Composable (HomeSectionPref) -> Unit = {},
 ) {
+    val saveOrder by rememberUpdatedState(onReorder)
     var liveOrder by remember(order) { mutableStateOf(order) }
     var draggedKey by remember { mutableStateOf<String?>(null) }
 
@@ -333,7 +394,7 @@ private fun ReorderableHomeSectionList(
                                             draggedKey = null
                                             totalDrag = 0f
                                             autoScroll.setSpeed(0f)
-                                            onReorder(liveOrder)
+                                            saveOrder(liveOrder)
                                         },
                                         onDragCancel = {
                                             draggedKey = null
@@ -353,14 +414,16 @@ private fun ReorderableHomeSectionList(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        action(section)
                         Spacer(Modifier.width(10.dp))
-                        if (section.visible) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = stringResource(R.string.enabled),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp),
-                            )
+                        Box(Modifier.size(19.dp)) {
+                            if (section.visible) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = stringResource(R.string.enabled),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }

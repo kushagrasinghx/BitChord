@@ -304,6 +304,9 @@
     <string name="speed_dial_subtitle">Show YouTube\'s Listen again as a grid at the top of Home</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">My Playlists</string>
+    <string name="home_playlists_hint">Tap to show or hide playlists. Drag to reorder.</string>
+    <string name="home_playlists_empty">Select playlists to show here</string>
     <string name="customize_home">Customize Home</string>
     <string name="customize_home_subtitle">Show, hide and reorder sections</string>
     <string name="home_section_top_picks">Top Picks</string>

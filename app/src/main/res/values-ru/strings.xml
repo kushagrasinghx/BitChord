@@ -1194,6 +1194,9 @@
     <string name="speed_dial_subtitle">Показывать «Слушать снова» из YouTube сеткой вверху главной</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">Мои плейлисты</string>
+    <string name="home_playlists_hint">Нажмите, чтобы показать или скрыть плейлист. Перетащите для сортировки.</string>
+    <string name="home_playlists_empty">Выберите плейлисты для показа здесь</string>
     <string name="customize_home">Настроить главную</string>
     <string name="customize_home_subtitle">Показывать, скрывать и менять порядок разделов</string>
     <string name="home_section_top_picks">Лучшее для вас</string>

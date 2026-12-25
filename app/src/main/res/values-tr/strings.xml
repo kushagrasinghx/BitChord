@@ -1121,6 +1121,9 @@
     <string name="speed_dial_subtitle">YouTube\'un Tekrar dinle bölümünü Ana sayfanın en üstünde ızgara olarak göster</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">Çalma listelerim</string>
+    <string name="home_playlists_hint">Listeleri göstermek veya gizlemek için dokun, sıralamak için sürükle.</string>
+    <string name="home_playlists_empty">Burada gösterilecek çalma listelerini seç</string>
     <string name="customize_home">Ana sayfayı özelleştir</string>
     <string name="customize_home_subtitle">Bölümleri göster, gizle ve yeniden sırala</string>
     <string name="home_section_top_picks">Sizin için öne çıkanlar</string>

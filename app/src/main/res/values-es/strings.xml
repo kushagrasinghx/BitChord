@@ -1138,6 +1138,9 @@
     <string name="speed_dial_subtitle">Muestra «Escuchar de nuevo» de YouTube como cuadrícula al principio de Inicio</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">Mis listas de reproducción</string>
+    <string name="home_playlists_hint">Toca para mostrar u ocultar listas. Arrastra para ordenar.</string>
+    <string name="home_playlists_empty">Elige las listas que quieres ver aquí</string>
     <string name="customize_home">Personalizar Inicio</string>
     <string name="customize_home_subtitle">Muestra, oculta y reordena secciones</string>
     <string name="home_section_top_picks">Lo mejor para ti</string>

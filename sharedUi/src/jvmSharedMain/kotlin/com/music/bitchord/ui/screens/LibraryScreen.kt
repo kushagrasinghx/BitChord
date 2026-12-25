@@ -508,7 +508,7 @@ fun LibraryGridPage(
  * A no-op on any shelf that isn't Playlists: [pinned] only ever holds playlist
  * browse ids, so an album or artist shelf never has a card that matches.
  */
-private fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
+fun HomeShelf.pinnedFirst(pinned: List<String>): HomeShelf {
     if (pinned.isEmpty()) return this
     val byId = items.filter { it.browseId != null }.associateBy { it.browseId }
     val pinnedItems = pinned.mapNotNull { byId[it] }

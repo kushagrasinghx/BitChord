@@ -1171,6 +1171,9 @@
     <string name="speed_dial_subtitle">Mostra o \"Ouvir novamente\" do YouTube como grade no topo do Início</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">Minhas playlists</string>
+    <string name="home_playlists_hint">Toque para mostrar ou ocultar playlists. Arraste para reordenar.</string>
+    <string name="home_playlists_empty">Escolha as playlists para mostrar aqui</string>
     <string name="customize_home">Personalizar Início</string>
     <string name="customize_home_subtitle">Mostrar, ocultar e reordenar secções</string>
     <string name="home_section_top_picks">As melhores para ti</string>

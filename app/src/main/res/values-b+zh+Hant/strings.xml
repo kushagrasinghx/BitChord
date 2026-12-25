@@ -1143,6 +1143,9 @@
     <string name="speed_dial_subtitle">在首頁頂端以格狀顯示 YouTube 的「再聽一次」</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">我的播放清單</string>
+    <string name="home_playlists_hint">輕觸以顯示或隱藏播放清單，拖曳可調整順序。</string>
+    <string name="home_playlists_empty">選擇要在這裡顯示的播放清單</string>
     <string name="customize_home">自訂首頁</string>
     <string name="customize_home_subtitle">顯示、隱藏並重新排列區段</string>
     <string name="home_section_top_picks">為你精選</string>

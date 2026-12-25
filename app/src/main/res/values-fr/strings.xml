@@ -1167,6 +1167,9 @@
     <string name="speed_dial_subtitle">Affiche « À réécouter » de YouTube sous forme de grille en haut de l\'accueil</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">Mes playlists</string>
+    <string name="home_playlists_hint">Touchez pour afficher ou masquer les playlists. Faites glisser pour réorganiser.</string>
+    <string name="home_playlists_empty">Choisissez les playlists à afficher ici</string>
     <string name="customize_home">Personnaliser l\'accueil</string>
     <string name="customize_home_subtitle">Afficher, masquer et réorganiser les sections</string>
     <string name="home_section_top_picks">Sélections du moment</string>

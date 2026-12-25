@@ -292,6 +292,9 @@
     <string name="hide_top_picks">پنهان کردن برترین انتخاب‌ها برای شما</string>
     <string name="hide_home_chips">پنهان کردن برچسب‌های دسته‌بندی</string>
     <string name="hide_home_moods">پنهان کردن بخش حال‌وهوا</string>
+    <string name="my_playlists">فهرست‌های پخش من</string>
+    <string name="home_playlists_hint">برای نمایش یا پنهان کردن ضربه بزنید و برای مرتب‌سازی بکشید.</string>
+    <string name="home_playlists_empty">فهرست‌های پخش را برای نمایش در اینجا انتخاب کنید</string>
     <string name="customize_home">سفارشی‌سازی خانه</string>
     <string name="customize_home_subtitle">نمایش، پنهان کردن و تغییر ترتیب بخش‌ها</string>
     <string name="home_section_top_picks">برترین انتخاب‌ها</string>

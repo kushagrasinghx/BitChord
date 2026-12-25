@@ -949,6 +949,9 @@
     <string name="speed_dial_subtitle">แสดง ฟังอีกครั้ง ของ YouTube เป็นตารางที่ด้านบนของหน้าแรก</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">เพลย์ลิสต์ของฉัน</string>
+    <string name="home_playlists_hint">แตะเพื่อแสดงหรือซ่อนเพลย์ลิสต์ ลากเพื่อจัดลำดับ</string>
+    <string name="home_playlists_empty">เลือกเพลย์ลิสต์ที่จะแสดงที่นี่</string>
     <string name="customize_home">ปรับแต่งหน้าแรก</string>
     <string name="customize_home_subtitle">แสดง ซ่อน และจัดลำดับส่วนใหม่</string>
     <string name="home_section_top_picks">สุดยอดสำหรับคุณ</string>

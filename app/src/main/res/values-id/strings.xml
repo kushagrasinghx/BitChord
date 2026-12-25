@@ -1145,6 +1145,9 @@
     <string name="speed_dial_subtitle">Tampilkan Dengarkan lagi dari YouTube sebagai kisi di bagian atas Beranda</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="my_playlists">Playlist saya</string>
+    <string name="home_playlists_hint">Ketuk untuk menampilkan atau menyembunyikan. Seret untuk mengurutkan.</string>
+    <string name="home_playlists_empty">Pilih playlist untuk ditampilkan di sini</string>
     <string name="customize_home">Sesuaikan Beranda</string>
     <string name="customize_home_subtitle">Tampilkan, sembunyikan, dan atur ulang bagian</string>
     <string name="home_section_top_picks">Pilihan Teratas untuk Anda</string>

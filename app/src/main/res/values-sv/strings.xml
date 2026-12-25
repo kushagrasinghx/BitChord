@@ -1341,6 +1341,9 @@
     <string name="speed_dial_subtitle">Visa YouTubes Lyssna igen som ett rutnät högst upp på Hem</string>
     <string name="hide_home_chips">Dölj kategorichips</string>
     <string name="hide_home_moods">Dölj Hitta ditt humör</string>
+    <string name="my_playlists">Mina spellistor</string>
+    <string name="home_playlists_hint">Tryck för att visa eller dölja spellistor. Dra för att sortera.</string>
+    <string name="home_playlists_empty">Välj spellistor att visa här</string>
     <string name="customize_home">Anpassa Hem</string>
     <string name="customize_home_subtitle">Visa, dölj och ändra ordning på sektioner</string>
     <string name="home_section_top_picks">Toppval</string>

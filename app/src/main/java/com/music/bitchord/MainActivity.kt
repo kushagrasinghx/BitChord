@@ -168,6 +168,10 @@ import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ResonanceManager
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.HomePlaylists
+import com.music.bitchord.ui.components.rememberHomePlaylists
+import com.music.bitchord.ui.components.homePlaylistShelf
+import com.music.bitchord.ui.components.libraryPlaylistShelf
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.ui.AddonBlockedAlert
 import com.music.bitchord.data.settings.LibrarySort
@@ -380,6 +384,8 @@ import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.toGroup
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
+import com.music.bitchord.ui.components.EditHomePlaylistsButton
+import com.music.bitchord.ui.screens.HomePlaylistRow
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.MixesScreen
 import com.music.bitchord.ui.screens.LibraryGridPage
@@ -730,7 +736,7 @@ private fun BitChordApp(
     var editingSignatureApi by remember { mutableStateOf(false) }
     var librarySortMenuOpen by remember { mutableStateOf(false) }
     var showLyricsSources by remember { mutableStateOf(false) }
-    var showHomeLayoutEditor by remember { mutableStateOf(false) }
+    var homeEditor by remember { mutableStateOf<HomeEditor?>(null) }
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
     var showAccountSelector by remember { mutableStateOf(false) }
@@ -3442,7 +3448,7 @@ private fun BitChordApp(
                                     },
                                     onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                                     onLyricsSources = { showLyricsSources = true },
-                                    onCustomizeHome = { showHomeLayoutEditor = true },
+                                    onCustomizeHome = { homeEditor = HomeEditor.ROWS },
                                     onTranslationLanguage = { showTranslationLanguage = true },
                                     onSources = { navigator.push(AppRoute.Sources) },
                                     onListenTogether = { navigator.push(AppRoute.ListenTogether) },
@@ -3758,6 +3764,19 @@ private fun BitChordApp(
                                     artworkMotion = artworkMotion,
                                     replayYear = replayYearBadge,
                                     homeLayout = homeLayout,
+                                    myPlaylists = remember(navigator, homeLayout) {
+                                        if (!homeLayout.isVisible(HomeLayout.MY_PLAYLISTS)) null
+                                        else HomePlaylistRow(
+                                            content = { homePlaylistShelf(signedIn, libraryState) },
+                                            onShowAll = {
+                                                val shelf = libraryPlaylistShelf(signedIn, libraryState)
+                                                navigator.push(AppRoute.LibraryShowAll(shelf))
+                                            },
+                                            editButton = {
+                                                EditHomePlaylistsButton { homeEditor = HomeEditor.PLAYLISTS }
+                                            },
+                                        )
+                                    },
                                     onSantaCapTap = playChristmas,
                                     onTopPickLongPress = { pick ->
                                         pick.browseId?.let { browseId ->
@@ -5987,13 +6006,17 @@ private fun BitChordApp(
             )
         }
 
-        if (showHomeLayoutEditor) {
+        if (homeEditor != null) {
             HomeLayoutEditorHost(
+                playlists = if (homeEditor == HomeEditor.PLAYLISTS) {
+                    rememberHomePlaylists(signedIn, libraryState)
+                } else null,
+                onEditPlaylists = { homeEditor = HomeEditor.PLAYLISTS },
                 state = visibleHomeState,
                 includeTopPicks = !hideTopPicks,
                 includeMoods = !hideHomeMoods,
                 hazeState = hazeState,
-                onDismiss = { showHomeLayoutEditor = false },
+                onDismiss = { homeEditor = null },
             )
         }
 
@@ -7038,8 +7061,12 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
     override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
 )
 
+private enum class HomeEditor { ROWS, PLAYLISTS }
+
 @Composable
 private fun HomeLayoutEditorHost(
+    playlists: HomePlaylists?,
+    onEditPlaylists: () -> Unit,
     state: UiState<List<HomeShelf>>,
     includeTopPicks: Boolean,
     includeMoods: Boolean,
@@ -7048,15 +7075,17 @@ private fun HomeLayoutEditorHost(
 ) {
     // Titles here are only ever seen in the editor, so they use the app's
     // language even when YouTube names a shelf in another.
+    val playlistsTitle = stringResource(R.string.my_playlists)
     val topPicksTitle = stringResource(R.string.home_section_top_picks)
     val moodsTitle = stringResource(R.string.find_your_mood)
     val recentsTitle = stringResource(R.string.shelf_recents)
     val speedDialTitle = stringResource(R.string.speed_dial)
     // Read here rather than passed in, to keep [BitChordApp] under its size limit.
     val speedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
+    val sections = remember(state, includeTopPicks, includeMoods, speedDial, playlistsTitle, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
         homeSectionsFor(
             state = state,
+            playlistsTitle = playlistsTitle,
             topPicksTitle = topPicksTitle,
             moodsTitle = moodsTitle,
             recentsTitle = recentsTitle,
@@ -7066,7 +7095,13 @@ private fun HomeLayoutEditorHost(
         )
     }
     BackHandler(onBack = onDismiss)
-    HomeLayoutDialog(sections = sections, hazeState = hazeState, onDismiss = onDismiss)
+    HomeLayoutDialog(
+        sections = sections,
+        playlists = playlists,
+        onEditPlaylists = onEditPlaylists,
+        hazeState = hazeState,
+        onDismiss = onDismiss,
+    )
 }
 
 /**
@@ -7078,6 +7113,7 @@ private fun HomeLayoutEditorHost(
  */
 private fun homeSectionsFor(
     state: UiState<List<HomeShelf>>,
+    playlistsTitle: String,
     topPicksTitle: String,
     moodsTitle: String,
     recentsTitle: String,
@@ -7090,6 +7126,7 @@ private fun homeSectionsFor(
     speedDialTitle: String? = null,
 ): List<HomeSectionPref> = buildList {
     if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
+    add(HomeSectionPref(HomeLayout.MY_PLAYLISTS, playlistsTitle))
     val shelves = (state as? UiState.Success)?.data.orEmpty()
     val speedDialShelf = speedDialTitle?.let {
         shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }

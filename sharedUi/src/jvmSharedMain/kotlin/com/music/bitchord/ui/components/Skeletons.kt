@@ -102,8 +102,11 @@ private fun SkeletonLine(fraction: Float, height: Dp, modifier: Modifier = Modif
  * come back without a subtitle, and guessing wrong shifts everything under it.
  */
 @Composable
-fun SectionHeaderSkeleton(index: Int = 0) {
-    Column(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 10.dp)) {
+fun SectionHeaderSkeleton(index: Int = 0, lineHeight: Dp = 18.dp) {
+    Box(
+        Modifier.padding(horizontal = PAGE_GUTTER, vertical = 10.dp).height(lineHeight),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         SkeletonLine(fraction = TitleWidths[index % TitleWidths.size] * 0.7f, height = 18.dp)
     }
 }
@@ -190,9 +193,15 @@ private fun RecentsHeaderSkeleton() {
  * shelf's is — which is the whole point of a skeleton.
  */
 @Composable
-fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: Dp = 12.dp) {
+fun ShelfSkeleton(
+    index: Int = 0,
+    cardWidth: Dp = SHELF_CARD_WIDTH,
+    cardCorner: Dp = 12.dp,
+    headerHeight: Dp = 18.dp,
+    captionHeight: Dp = Dp.Unspecified,
+) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeaderSkeleton(index = index)
+        SectionHeaderSkeleton(index = index, lineHeight = headerHeight)
         LazyRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -204,10 +213,12 @@ fun ShelfSkeleton(index: Int = 0, cardWidth: Dp = SHELF_CARD_WIDTH, cardCorner: 
                         modifier = Modifier.width(cardWidth).aspectRatio(1f),
                         shape = RoundedCornerShape(cardCorner),
                     )
-                    Spacer(Modifier.height(12.dp))
-                    SkeletonLine(fraction = TitleWidths[card % TitleWidths.size], height = 13.dp)
-                    Spacer(Modifier.height(6.dp))
-                    SkeletonLine(fraction = SubtitleWidths[card % SubtitleWidths.size], height = 11.dp)
+                    Column(if (captionHeight == Dp.Unspecified) Modifier else Modifier.height(captionHeight)) {
+                        Spacer(Modifier.height(12.dp))
+                        SkeletonLine(fraction = TitleWidths[card % TitleWidths.size], height = 13.dp)
+                        Spacer(Modifier.height(6.dp))
+                        SkeletonLine(fraction = SubtitleWidths[card % SubtitleWidths.size], height = 11.dp)
+                    }
                 }
             }
         }

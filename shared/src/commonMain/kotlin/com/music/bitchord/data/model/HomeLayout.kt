@@ -43,6 +43,8 @@ data class HomeLayout(
         /** Home's Top Picks for You row. */
         const val TOP_PICKS = "top_picks"
 
+        const val MY_PLAYLISTS = "my_playlists"
+
         /** Find Your Mood, the lead row of moods. */
         const val FIND_YOUR_MOOD = "find_your_mood"
 

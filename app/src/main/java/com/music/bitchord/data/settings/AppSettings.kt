@@ -645,6 +645,10 @@ object AppSettings {
      * "Restore default" returns to.
      */
     val homeLayout = MutableStateFlow(HomeLayout.Default)
+    private val playlistState = lazy {
+        MutableStateFlow(readHomePlaylists())
+    }
+    val homePlaylists get() = playlistState.value
 
     /** Music videos are square wherever they show — see [com.music.bitchord.ui.components.VideoThumbnails]. */
     val squareVideoThumbnails = MutableStateFlow(false)
@@ -1350,6 +1354,7 @@ object AppSettings {
         karaokeFeature.value = prefs.getBoolean(KEY_KARAOKE_FEATURE, false)
         hideHomeChips.value = prefs.getBoolean(KEY_HIDE_HOME_CHIPS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
+        if (playlistState.isInitialized()) homePlaylists.value = readHomePlaylists()
         homeLayout.value = prefs.getString(KEY_HOME_LAYOUT, null)
             ?.let { stored ->
                 runCatching { homeLayoutJson.decodeFromString(HomeLayout.serializer(), stored) }.getOrNull()
@@ -1970,6 +1975,19 @@ object AppSettings {
     fun setHideHomeMoods(value: Boolean) {
         hideHomeMoods.value = value
         prefs.edit().putBoolean(KEY_HIDE_HOME_MOODS, value).apply()
+    }
+
+    private fun readHomePlaylists(): HomePlaylistPrefs =
+        prefs.getString(KEY_HOME_PLAYLISTS, null)?.let {
+            runCatching { homeLayoutJson.decodeFromString(HomePlaylistPrefs.serializer(), it) }.getOrNull()
+        } ?: HomePlaylistPrefs()
+
+    fun setHomePlaylists(value: HomePlaylistPrefs) {
+        if (homePlaylists.value == value) return
+        homePlaylists.value = value
+        prefs.edit()
+            .putString(KEY_HOME_PLAYLISTS, homeLayoutJson.encodeToString(HomePlaylistPrefs.serializer(), value))
+            .apply()
     }
 
     /** Saves the listener's Home order and visibility. An empty layout restores the default. */
@@ -2917,6 +2935,7 @@ object AppSettings {
     private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
     private const val KEY_KARAOKE_FEATURE = "karaoke_feature"
     private const val KEY_HIDE_HOME_CHIPS = "hide_home_chips"
+    private const val KEY_HOME_PLAYLISTS = "home_playlists"
     private const val KEY_HOME_LAYOUT = "home_layout"
     private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"

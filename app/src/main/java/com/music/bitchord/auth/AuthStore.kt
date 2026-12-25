@@ -115,7 +115,20 @@ class AuthStore(context: Context) {
     /** The Discord account's bearer token. See DiscordRPC for why a user token. */
     var discordToken: String?
         get() = prefs.getString(KEY_DISCORD_TOKEN, null)
-        set(value) = prefs.edit().putString(KEY_DISCORD_TOKEN, value).apply()
+        set(value) = prefs.edit()
+            .putString(KEY_DISCORD_TOKEN, value)
+            .putBoolean(KEY_DISCORD_TOKEN_WEB_IDENTITY, value != null)
+            .apply()
+
+    /**
+     * Whether [discordToken] was saved by a build that identifies to Discord as
+     * its web client. Tokens from older builds were presented as the Android
+     * app, and Discord revoked them for it; [AppSettings] drops one once.
+     * Kept beside the token, not in the settings file, so a settings backup
+     * can't bring the old state back.
+     */
+    val discordTokenHasWebIdentity: Boolean
+        get() = prefs.getBoolean(KEY_DISCORD_TOKEN_WEB_IDENTITY, false)
 
     /**
      * A credential that belongs to a setting: a scrobbler session key, the
@@ -283,6 +296,7 @@ class AuthStore(context: Context) {
         private const val KEY_PENDING_TRANSITION_TO = "pending_transition_to"
         private const val KEY_TRANSITION_STARTED_AT = "transition_started_at"
         private const val KEY_DISCORD_TOKEN = "discord_token"
+        private const val KEY_DISCORD_TOKEN_WEB_IDENTITY = "discord_token_web_identity"
         private const val KEY_WEBDAV_PASSWORD = "webdav_password"
         private const val KEY_SMB_PASSWORD = "smb_password"
         private const val SETTING_PREFIX = "setting."

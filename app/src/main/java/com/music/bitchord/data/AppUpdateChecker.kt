@@ -32,8 +32,8 @@ import java.security.MessageDigest
 /**
  * BitChord ships as a sideloaded APK off GitHub Releases rather than through
  * a store, so there's nothing to push an update notice on its own — this
- * polls the repo's releases once per launch and compares them against the
- * running build. The phone app goes by the latest release's tag; the TV app,
+ * polls the releases of [RELEASE_REPO] once per launch and compares them
+ * against the running build. The phone app goes by the latest release's tag; the TV app,
  * which not every release ships, goes by the newest TV APK (see [findTvUpdate]).
  *
  * The update itself is also handled here: the release's `.apk` asset is
@@ -77,11 +77,18 @@ object AppUpdateChecker {
     @Volatile
     private var activeCall: Call? = null
 
-    private const val RELEASES_URL =
-        "https://api.github.com/repos/kushagrasinghx/BitChord/releases"
-    private const val LATEST_RELEASE_URL = "$RELEASES_URL/latest"
+    /**
+     * Where releases are published, from v1.12 on. Builds before v1.11.1 still
+     * ask the repo's old address, kushagrasinghx/BitChord, and reach these
+     * releases only through GitHub's redirect for a transferred repo, which
+     * lasts as long as no new repo takes that old name.
+     */
+    private const val RELEASE_REPO = "TeamBitChord/BitChord"
+
+    private fun releasesUrl(repo: String) = "https://api.github.com/repos/$repo/releases"
+    private fun latestReleaseUrl(repo: String) = "${releasesUrl(repo)}/latest"
     /** Newest first; how far back the TV app looks for the last release that shipped it. */
-    private const val RECENT_RELEASES_URL = "$RELEASES_URL?per_page=30"
+    private fun recentReleasesUrl(repo: String) = "${releasesUrl(repo)}?per_page=30"
     private const val TV_APK_PREFIX = "BitChordTV-"
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -116,20 +123,7 @@ object AppUpdateChecker {
             val prefix = BuildConfig.UPDATE_APK_PREFIX
             val abis = Build.SUPPORTED_ABIS.toList()
             val isTv = prefix == TV_APK_PREFIX
-            val request = Request.Builder()
-                .url(if (isTv) RECENT_RELEASES_URL else LATEST_RELEASE_URL)
-                .build()
-            val body = Http.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
-            } ?: return@runCatching
-            val parsed = json.parseToJsonElement(body)
-            val candidate = if (isTv) {
-                findTvUpdate(parsed as? JsonArray ?: return@runCatching, abis, prefix)
-            } else {
-                val release = parsed as? JsonObject ?: return@runCatching
-                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-                Candidate(release, tag.removePrefix("v"), selectUpdateApk(release, abis, prefix))
-            } ?: return@runCatching
+            val candidate = candidateFrom(RELEASE_REPO, isTv, abis, prefix) ?: return@runCatching
             val release = candidate.release
             val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
             val asset = candidate.asset
@@ -145,6 +139,29 @@ object AppUpdateChecker {
             }
         }
     }
+
+    /**
+     * What the repo offers this app: its latest release, or for the TV app its
+     * newest TV APK. Null when the repo can't be reached or has nothing for
+     * this app.
+     */
+    private fun candidateFrom(repo: String, isTv: Boolean, abis: List<String>, prefix: String): Candidate? =
+        runCatching {
+            val request = Request.Builder()
+                .url(if (isTv) recentReleasesUrl(repo) else latestReleaseUrl(repo))
+                .build()
+            val body = Http.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) null else response.body?.string()
+            } ?: return@runCatching null
+            val parsed = json.parseToJsonElement(body)
+            if (isTv) {
+                findTvUpdate(parsed as? JsonArray ?: return@runCatching null, abis, prefix)
+            } else {
+                val release = parsed as? JsonObject ?: return@runCatching null
+                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+                Candidate(release, tag.removePrefix("v"), selectUpdateApk(release, abis, prefix))
+            }
+        }.getOrNull()
 
     /**
      * A release only carries the TV app when the TV app changed, so the latest

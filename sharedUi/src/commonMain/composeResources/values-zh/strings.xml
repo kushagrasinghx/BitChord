@@ -223,4 +223,17 @@
     <string name="mixes_yours">你的混音</string>
     <string name="mixes_none">暂无混音。继续收听，YouTube Music 会为你生成混音。</string>
     <string name="home_chip_empty">这里暂时没有内容。</string>
+    <string name="library_search_in">在%1$s中搜索</string>
+    <string name="library_search_no_matches">没有找到“%1$s”的结果</string>
+    <string name="library_search_no_matches_hint">请尝试换个拼写或关键词再搜索。</string>
+    <string name="library_view_list">列表视图</string>
+    <string name="library_view_grid">网格视图</string>
+    <string name="library_sort_recents">最近</string>
+    <string name="library_sort_alphabetical">按字母顺序</string>
+    <string name="library_sort_alphabetical_desc">按字母顺序（Z–A）</string>
+    <string name="library_kind_playlist">歌单</string>
+    <string name="library_kind_album">专辑</string>
+    <plurals name="library_item_count">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
 </resources>

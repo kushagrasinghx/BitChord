@@ -1,56 +1,71 @@
 package com.music.bitchord.data.discord
 
+import android.content.Context
 import android.os.Build
 import android.util.Base64
+import android.webkit.WebSettings
+import com.music.bitchord.auth.browserUserAgent
 import org.json.JSONObject
 import java.util.Locale
-import java.util.UUID
 
 /**
- * The `X-Super-Properties` header Discord's own Android client sends on every
- * request, reproduced field for field.
+ * Who this app says it is to Discord: its web client, running in Chrome on
+ * Android, which is where the token came from.
  *
- * The gateway will accept a presence without it, but the REST endpoint that
- * proxies external artwork (see
- * [fetchExternalAsset][com.my.kizzy.rpc.fetchExternalAsset]) treats a request
- * with no client fingerprint as suspicious and starts returning 401s — so the
- * cover art silently stops appearing while the rest of the presence keeps
- * working. Sending this makes the call look like what it is impersonating.
+ * [DiscordLoginScreen][com.music.bitchord.auth.DiscordLoginScreen] signs in
+ * on discord.com, so the token belongs to a web session. Presenting that token
+ * as Discord's Android app instead had Discord revoke it on the spot, measured
+ * on-device: the profile lookup succeeded, the gateway IDENTIFY three seconds
+ * later was closed with 4004, and the same token then got a 401 from REST.
+ * The web extension identifies as the browser its token came from and keeps
+ * its session, so this does the same, with the user agent of the WebView that
+ * did the signing in (as [browserUserAgent] rewrites it).
  *
- * The UUIDs are generated once per process and cached: rotating them per
- * request is exactly what a real client never does.
+ * The `X-Super-Properties` header matters as well as the gateway's own
+ * properties: the external-assets endpoint that proxies artwork (see
+ * [fetchExternalAsset][com.my.kizzy.rpc.fetchExternalAsset]) answers 401 to a
+ * request with no client fingerprint.
  */
 object SuperProperties {
-    // Constants from research for Discord Android 314.13
-    private const val CLIENT_VERSION = "314.13 - Stable"
-    private const val CLIENT_BUILD_NUMBER = 314013
-    private const val RELEASE_CHANNEL = "googleRelease"
+    /** Discord's web client build, kept in step with the web extension's. */
+    private const val CLIENT_BUILD_NUMBER = 352675
 
-    // Lazy loaded properties to avoid re-generating UUIDs
+    const val OS = "Android"
+    const val BROWSER = "Android Chrome"
+
+    private lateinit var appContext: Context
+
+    /** Call once from Application.onCreate; cheap, the WebView is only asked on first use. */
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    /**
+     * The login WebView's user agent. Asks the WebView provider, which can take
+     * a moment the first time, so read it off the main thread.
+     */
+    val userAgent: String by lazy {
+        browserUserAgent(runCatching { WebSettings.getDefaultUserAgent(appContext) }.getOrNull())
+    }
+
     val superProperties: JSONObject by lazy {
         JSONObject().apply {
-            put("os", "Android")
-            put("browser", "Discord Android")
-            put("device", Build.DEVICE)
-            put("system_locale", Locale.getDefault().toString())
-            put("client_version", CLIENT_VERSION)
-            put("release_channel", RELEASE_CHANNEL)
-            put("device_vendor_id", UUID.randomUUID().toString())
-            put("client_uuid", UUID.randomUUID().toString())
-            put("client_launch_id", UUID.randomUUID().toString())
+            put("os", OS)
+            put("browser", BROWSER)
+            put("device", "")
+            put("system_locale", Locale.getDefault().toLanguageTag())
+            put("browser_user_agent", userAgent)
+            put("browser_version", Regex("""Chrome/([\d.]+)""").find(userAgent)?.groupValues?.get(1).orEmpty())
             put("os_version", Build.VERSION.RELEASE)
-            put("os_sdk_version", Build.VERSION.SDK_INT.toString())
+            put("referrer", "")
+            put("referring_domain", "")
+            put("release_channel", "stable")
             put("client_build_number", CLIENT_BUILD_NUMBER)
             put("client_event_source", JSONObject.NULL)
-            put("design_id", 0)
         }
     }
 
     val superPropertiesBase64: String by lazy {
         Base64.encodeToString(superProperties.toString().toByteArray(), Base64.NO_WRAP)
-    }
-
-    val userAgent: String by lazy {
-        "Discord-Android/$CLIENT_BUILD_NUMBER;RNA"
     }
 }

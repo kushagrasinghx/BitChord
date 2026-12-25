@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import com.music.bitchord.data.settings.AppSettings
 
@@ -58,8 +59,18 @@ internal object LockScreenController {
 
     fun onScreenOff(context: Context, playing: Boolean) {
         dismissedWhileLocked = false
-        if (!playing || !wanted(context)) return
+        if (!playing || !wanted(context) || alreadyUnlocked(context)) return
         launch(context)
+    }
+
+    /**
+     * The screen-off broadcast can arrive late, after a fingerprint on the
+     * power button has already turned the screen back on and unlocked it.
+     */
+    private fun alreadyUnlocked(context: Context): Boolean {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        return power?.isInteractive == true && keyguard?.isKeyguardLocked == false
     }
 
     fun onScreenOn(context: Context, playing: Boolean) {

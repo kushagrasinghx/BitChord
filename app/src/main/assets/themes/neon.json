@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "neon",
+  "name": "Neón",
+  "author": "Shiro",
+  "description": "Cian y magenta sobre azul de madrugada.",
+  "dark": true,
+  "colors": {
+    "primary": "#22D3EE",
+    "onPrimary": "#00242B",
+    "primaryContainer": "#004E5C",
+    "onPrimaryContainer": "#A5F3FF",
+    "secondary": "#F472B6",
+    "onSecondary": "#3B0022",
+    "secondaryContainer": "#5C0F3D",
+    "onSecondaryContainer": "#FFD1E6",
+    "background": "#05070E",
+    "onBackground": "#E6F0F7",
+    "surface": "#0A0F1A",
+    "onSurface": "#E6F0F7",
+    "surfaceVariant": "#16202E",
+    "onSurfaceVariant": "#9DB2C6",
+    "surfaceContainer": "#0C1220",
+    "surfaceContainerHigh": "#111827",
+    "surfaceContainerHighest": "#172031",
+    "surfaceContainerLow": "#070B14",
+    "surfaceContainerLowest": "#03050A",
+    "surfaceBright": "#23303F",
+    "surfaceDim": "#080C14",
+    "outline": "#2C3B4E",
+    "outlineVariant": "#1E2A38",
+    "inverseSurface": "#E6F0F7",
+    "inverseOnSurface": "#111827",
+    "inversePrimary": "#00697C",
+    "error": "#FFB4AB",
+    "onError": "#690005"
+  },
+  "shapes": {
+    "small": 16,
+    "medium": 24,
+    "large": 34
+  },
+  "typography": {
+    "font": "sfpro",
+    "scale": 0.98
+  }
+}

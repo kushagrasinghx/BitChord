@@ -1751,4 +1751,24 @@
     <string name="connect_footer">Funciona en la misma red Wi-Fi o Ethernet, en el punto de acceso de este teléfono y mediante anclaje por USB. Un PC vinculado se vuelve a conectar solo, incluso tras reiniciarse o cambiar de dirección IP.</string>
     <string name="connect_download_pc">Descargar BitChord para PC</string>
     <string name="connect_download_pc_subtitle">La app de escritorio, gratis en GitHub</string>
+
+    <!-- Temas: la galeria de Ajustes > Apariencia -->
+    <string name="themes">Temas</string>
+    <string name="themes_subtitle">Colores, esquinas y tipografía, todo a la vez.</string>
+    <string name="theme_default_look">Aspecto original</string>
+    <string name="theme_default_look_subtitle">El aspecto con el que viene la app.</string>
+    <string name="theme_active">Puesto</string>
+    <string name="theme_import">Importar un tema (.json)</string>
+    <string name="theme_copy_template">Copiar una plantilla</string>
+    <string name="theme_share">Compartir</string>
+    <string name="theme_delete">Borrar</string>
+    <string name="theme_delete_title">¿Borrar este tema?</string>
+    <string name="theme_delete_message">%1$s se quitará de este teléfono. Los temas que trae la app se quedan.</string>
+    <string name="theme_imported">Tema importado: %1$s</string>
+    <string name="theme_import_failed">No se pudo importar: %1$s</string>
+    <string name="theme_template_copied">Plantilla copiada. Pégala en un archivo .json.</string>
+    <string name="theme_included">Incluido</string>
+    <string name="theme_by_author">de %1$s</string>
+    <string name="theme_help">Un tema es un archivo JSON. Cualquiera puede escribir uno en un editor de texto e importarlo aquí: colores, radio de las esquinas y tamaño de letra. Se aplica sin recompilar la app.</string>
+    <string name="theme_deleted">Tema borrado</string>
 </resources>

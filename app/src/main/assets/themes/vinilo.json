@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "vinilo",
+  "name": "Vinilo",
+  "author": "Shiro",
+  "description": "Papel viejo y ámbar, como la funda de un disco.",
+  "dark": true,
+  "colors": {
+    "primary": "#E8B86D",
+    "onPrimary": "#2A1A00",
+    "primaryContainer": "#4A3413",
+    "onPrimaryContainer": "#FFDFA8",
+    "secondary": "#D98E63",
+    "onSecondary": "#2E1400",
+    "secondaryContainer": "#4D2A15",
+    "onSecondaryContainer": "#FFD9C2",
+    "background": "#0C0A08",
+    "onBackground": "#F2E9DC",
+    "surface": "#14110D",
+    "onSurface": "#F2E9DC",
+    "surfaceVariant": "#221C15",
+    "onSurfaceVariant": "#C3B4A0",
+    "surfaceContainer": "#191510",
+    "surfaceContainerHigh": "#201A14",
+    "surfaceContainerHighest": "#271F18",
+    "surfaceContainerLow": "#100D0A",
+    "surfaceContainerLowest": "#080706",
+    "surfaceBright": "#332A21",
+    "surfaceDim": "#0D0B09",
+    "outline": "#4A3E31",
+    "outlineVariant": "#322A22",
+    "inverseSurface": "#F2E9DC",
+    "inverseOnSurface": "#201A14",
+    "inversePrimary": "#8A5F22",
+    "error": "#FFB4AB",
+    "onError": "#690005"
+  },
+  "shapes": {
+    "small": 14,
+    "medium": 22,
+    "large": 30
+  },
+  "typography": {
+    "font": "sfpro",
+    "scale": 1.02
+  }
+}

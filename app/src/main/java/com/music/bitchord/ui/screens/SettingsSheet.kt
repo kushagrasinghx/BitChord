@@ -297,6 +297,9 @@ fun SettingsScreen(
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
+    val activeTheme by com.music.bitchord.themes.ThemeStore.active.collectAsStateWithLifecycle()
+    var showThemeGallery by remember { mutableStateOf(false) }
+    if (showThemeGallery) ThemeGallery(onDismiss = { showThemeGallery = false })
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
     val outputPcmMode by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
     val preferUsbDac by AppSettings.preferUsbDac.collectAsStateWithLifecycle()
@@ -1305,6 +1308,16 @@ fun SettingsScreen(
                     selectedIndex = ThemeMode.entries.indexOf(theme),
                     onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
+            val themesTitle = stringResource(R.string.themes)
+            row(themesTitle, "custom theme", "tema", "personalizacion", "colores", "colors") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = themesTitle,
+                    subtitle = stringResource(R.string.themes_subtitle),
+                    value = activeTheme?.spec?.displayName,
+                    onClick = { showThemeGallery = true },
                 )
             }
             val fontTitle = stringResource(R.string.font)

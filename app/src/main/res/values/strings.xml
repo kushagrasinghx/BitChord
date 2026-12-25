@@ -1655,4 +1655,24 @@
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
     <string name="connect_download_pc">Download BitChord for PC</string>
     <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
+
+    <!-- Themes: the gallery under Settings > Appearance -->
+    <string name="themes">Themes</string>
+    <string name="themes_subtitle">Colors, corners and type, all at once.</string>
+    <string name="theme_default_look">Default look</string>
+    <string name="theme_default_look_subtitle">The look the app ships with.</string>
+    <string name="theme_active">On</string>
+    <string name="theme_import">Import a theme (.json)</string>
+    <string name="theme_copy_template">Copy a template</string>
+    <string name="theme_share">Share</string>
+    <string name="theme_delete">Delete</string>
+    <string name="theme_delete_title">Delete this theme?</string>
+    <string name="theme_delete_message">%1$s will be removed from this device. The themes the app ships with stay.</string>
+    <string name="theme_imported">Theme imported: %1$s</string>
+    <string name="theme_import_failed">Could not import: %1$s</string>
+    <string name="theme_template_copied">Template copied. Paste it into a .json file.</string>
+    <string name="theme_included">Included</string>
+    <string name="theme_by_author">by %1$s</string>
+    <string name="theme_help">A theme is a JSON file. Anyone can write one in a text editor and import it here: colors, corner radius and type size. It applies without rebuilding the app.</string>
+    <string name="theme_deleted">Theme deleted</string>
 </resources>

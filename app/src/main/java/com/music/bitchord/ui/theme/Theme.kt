@@ -2,11 +2,14 @@ package com.music.bitchord.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -16,9 +19,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFont
+import com.music.bitchord.themes.ThemeShapes
+import com.music.bitchord.themes.ThemeStore
 
 // Apple Music's signature red. No longer the primary accent, but kept for the
 // spots (Replay's rank badge) that want that specific red regardless of theme.
@@ -163,6 +171,15 @@ private fun Typography.withFamily(family: FontFamily) = Typography(
     labelSmall = labelSmall.copy(fontFamily = family),
 )
 
+/**
+ * El tema de la app: el de siempre, o el que el usuario haya puesto desde
+ * Ajustes > Apariencia > Temas.
+ *
+ * Un tema importado trae sus propios colores y declara si es claro u oscuro, y
+ * manda sobre el ajuste de modo: si alguien elige "Medianoche", espera ver
+ * Medianoche. Sin tema, todo queda exactamente como antes de que existiera el
+ * sistema de temas.
+ */
 @Composable
 fun BitChordTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -170,14 +187,59 @@ fun BitChordTheme(
     content: @Composable () -> Unit,
 ) {
     val isPersian = LocalConfiguration.current.locales.get(0)?.language == "fa"
+    val activeTheme by ThemeStore.active.collectAsStateWithLifecycle()
+    val spec = activeTheme?.spec
+    val themeFont = when (spec?.typography?.font?.trim()?.lowercase()) {
+        "legacy" -> AppFont.LEGACY
+        "sfpro", "default" -> AppFont.DEFAULT
+        else -> font
+    }
+    val baseTypography = when {
+        isPersian -> VazirmatnTypography
+        themeFont == AppFont.LEGACY -> LegacyTypography
+        else -> BitChordTypography
+    }
+    val typography = spec?.let { baseTypography.scaled(it.typography.scale) } ?: baseTypography
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = when {
-            isPersian -> VazirmatnTypography
-            font == AppFont.LEGACY -> LegacyTypography
-            else -> BitChordTypography
-        },
+        colorScheme = spec?.toColorScheme() ?: if (darkTheme) DarkColors else LightColors,
+        shapes = spec?.shapes?.toShapes() ?: MaterialTheme.shapes,
+        typography = typography,
         content = content,
+    )
+}
+
+/** Las esquinas de un tema, en la escala de Material 3. */
+private fun ThemeShapes.toShapes() = Shapes(
+    extraSmall = RoundedCornerShape((small * 0.6f).dp),
+    small = RoundedCornerShape(small.dp),
+    medium = RoundedCornerShape(medium.dp),
+    large = RoundedCornerShape(large.dp),
+    extraLarge = RoundedCornerShape((large + 8).dp),
+)
+
+/** Escala la tipografia entera sin tocar familia ni pesos. */
+private fun Typography.scaled(factor: Float): Typography {
+    if (factor == 1f) return this
+    fun TextStyle.scaledSize() = copy(
+        fontSize = fontSize * factor,
+        lineHeight = if (lineHeight.isSpecified) lineHeight * factor else lineHeight,
+    )
+    return Typography(
+        displayLarge = displayLarge.scaledSize(),
+        displayMedium = displayMedium.scaledSize(),
+        displaySmall = displaySmall.scaledSize(),
+        headlineLarge = headlineLarge.scaledSize(),
+        headlineMedium = headlineMedium.scaledSize(),
+        headlineSmall = headlineSmall.scaledSize(),
+        titleLarge = titleLarge.scaledSize(),
+        titleMedium = titleMedium.scaledSize(),
+        titleSmall = titleSmall.scaledSize(),
+        bodyLarge = bodyLarge.scaledSize(),
+        bodyMedium = bodyMedium.scaledSize(),
+        bodySmall = bodySmall.scaledSize(),
+        labelLarge = labelLarge.scaledSize(),
+        labelMedium = labelMedium.scaledSize(),
+        labelSmall = labelSmall.scaledSize(),
     )
 }
 

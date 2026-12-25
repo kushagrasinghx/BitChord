@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "id": "medianoche",
+  "name": "Medianoche",
+  "author": "Shiro",
+  "description": "Violeta profundo sobre negro, con rosa de contraste.",
+  "dark": true,
+  "colors": {
+    "primary": "#B388FF",
+    "onPrimary": "#1A0033",
+    "primaryContainer": "#3D1E6B",
+    "onPrimaryContainer": "#E9DDFF",
+    "secondary": "#FF4FA3",
+    "onSecondary": "#2A0016",
+    "secondaryContainer": "#5A1136",
+    "onSecondaryContainer": "#FFD9E7",
+    "tertiary": "#7FD8FF",
+    "onTertiary": "#001E2B",
+    "background": "#07060B",
+    "onBackground": "#ECE8F5",
+    "surface": "#0E0B16",
+    "onSurface": "#ECE8F5",
+    "surfaceVariant": "#1B1626",
+    "onSurfaceVariant": "#A79FBB",
+    "surfaceContainer": "#120E1D",
+    "surfaceContainerHigh": "#171226",
+    "surfaceContainerHighest": "#1D1830",
+    "surfaceContainerLow": "#0B0813",
+    "surfaceContainerLowest": "#050409",
+    "surfaceBright": "#2A2340",
+    "surfaceDim": "#0A0810",
+    "outline": "#3A3348",
+    "outlineVariant": "#2A2436",
+    "inverseSurface": "#ECE8F5",
+    "inverseOnSurface": "#1A1526",
+    "inversePrimary": "#6A3FB0",
+    "error": "#FFB4AB",
+    "onError": "#690005"
+  },
+  "shapes": {
+    "small": 10,
+    "medium": 16,
+    "large": 22
+  },
+  "typography": {
+    "font": "sfpro",
+    "scale": 1.0
+  }
+}

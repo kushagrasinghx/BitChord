@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "papel",
+  "name": "Papel",
+  "author": "Shiro",
+  "description": "Tema claro, cálido, con esquinas suaves.",
+  "dark": false,
+  "colors": {
+    "primary": "#6B4E2E",
+    "onPrimary": "#FFFFFF",
+    "primaryContainer": "#F3DFC4",
+    "onPrimaryContainer": "#271A0A",
+    "secondary": "#8A5A3B",
+    "onSecondary": "#FFFFFF",
+    "secondaryContainer": "#FFDCC6",
+    "onSecondaryContainer": "#321205",
+    "background": "#FAF6EF",
+    "onBackground": "#1E1A14",
+    "surface": "#FFFCF6",
+    "onSurface": "#1E1A14",
+    "surfaceVariant": "#EDE4D6",
+    "onSurfaceVariant": "#4F4638",
+    "surfaceContainer": "#F5F0E7",
+    "surfaceContainerHigh": "#EFE9DF",
+    "surfaceContainerHighest": "#E9E2D7",
+    "surfaceContainerLow": "#FBF8F2",
+    "surfaceContainerLowest": "#FFFFFF",
+    "surfaceBright": "#FFFCF6",
+    "surfaceDim": "#DFD9CE",
+    "outline": "#857463",
+    "outlineVariant": "#D6C9B8",
+    "inverseSurface": "#33302A",
+    "inverseOnSurface": "#F6F1E7",
+    "inversePrimary": "#E6C08A",
+    "error": "#B3261E",
+    "onError": "#FFFFFF"
+  },
+  "shapes": {
+    "small": 8,
+    "medium": 14,
+    "large": 20
+  },
+  "typography": {
+    "font": "sfpro",
+    "scale": 1.0
+  }
+}

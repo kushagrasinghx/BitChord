@@ -226,6 +226,7 @@
     <string name="lock_screen_player_subtitle">Pokazuje utwór na pełnym ekranie nad ekranem blokady podczas odtwarzania muzyki. Przesuń w górę, aby odblokować</string>
     <string name="lock_screen_player_permission">Zezwól na dostęp</string>
     <string name="lock_screen_player_permission_subtitle">Wymaga uprawnienia „Wyświetlanie nad innymi aplikacjami”, aby pojawiać się po wyłączeniu ekranu</string>
+    <string name="lock_screen_player_background_popups">W Ustawieniach wyszukaj „Aplikacje ze specjalnym dostępem”, otwórz „Wyświetlaj wyskakujące okienka w tle” i włącz BitChord</string>
     <string name="lock_screen_flashlight">Latarka</string>
     <string name="lock_screen_open_app">Otwórz BitChord</string>
     <string name="lock_screen">Ekran blokady</string>

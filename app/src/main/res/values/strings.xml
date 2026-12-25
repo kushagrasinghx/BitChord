@@ -417,6 +417,7 @@
     <string name="lock_screen_player_subtitle">Shows the song full screen over the lock screen while music plays. Swipe up to unlock</string>
     <string name="lock_screen_player_permission">Allow access</string>
     <string name="lock_screen_player_permission_subtitle">Needs \"Display over other apps\" to appear when the screen turns off</string>
+    <string name="lock_screen_player_background_popups">In Settings, search for \"Special app access\", open \"Display pop-ups while in background\" and turn on BitChord</string>
     <string name="lock_screen_flashlight">Flashlight</string>
     <string name="lock_screen_open_app">Open BitChord</string>
     <string name="lock_screen">Lock Screen</string>

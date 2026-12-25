@@ -383,6 +383,7 @@
     <string name="lock_screen_player_subtitle">هنگام پخش موسیقی، آهنگ را به‌صورت تمام‌صفحه روی صفحهٔ قفل نشان می‌دهد. برای باز کردن قفل، به بالا بکشید</string>
     <string name="lock_screen_player_permission">اجازهٔ دسترسی</string>
     <string name="lock_screen_player_permission_subtitle">برای نمایش هنگام خاموش شدن صفحه، به مجوز «نمایش روی برنامه‌های دیگر» نیاز دارد</string>
+    <string name="lock_screen_player_background_popups">در تنظیمات، «دسترسی ویژه برنامه» را جستجو کنید، «نمایش پنجره‌های بازشو در پس‌زمینه» را باز کنید و BitChord را روشن کنید</string>
     <string name="lock_screen_flashlight">چراغ‌قوه</string>
     <string name="lock_screen_open_app">باز کردن BitChord</string>
     <string name="lock_screen">صفحهٔ قفل</string>

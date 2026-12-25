@@ -243,6 +243,7 @@
     <string name="lock_screen_player_subtitle">Muestra la canción a pantalla completa sobre la pantalla de bloqueo mientras suena música. Desliza hacia arriba para desbloquear</string>
     <string name="lock_screen_player_permission">Permitir acceso</string>
     <string name="lock_screen_player_permission_subtitle">Necesita \"Mostrar sobre otras apps\" para aparecer cuando se apaga la pantalla</string>
+    <string name="lock_screen_player_background_popups">En Ajustes, busca \"Acceso especial a aplicaciones\", abre \"Mostrar ventanas emergentes mientras se está en segundo plano\" y activa BitChord</string>
     <string name="lock_screen_flashlight">Linterna</string>
     <string name="lock_screen_open_app">Abrir BitChord</string>
     <string name="lock_screen">Pantalla de bloqueo</string>

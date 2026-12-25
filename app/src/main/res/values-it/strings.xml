@@ -269,6 +269,7 @@
     <string name="lock_screen_player_subtitle">Mostra il brano a schermo intero sopra la schermata di blocco durante la riproduzione. Scorri verso l\'alto per sbloccare</string>
     <string name="lock_screen_player_permission">Consenti accesso</string>
     <string name="lock_screen_player_permission_subtitle">Serve \"Mostra sopra altre app\" per comparire quando lo schermo si spegne</string>
+    <string name="lock_screen_player_background_popups">Nelle Impostazioni, cerca \"App con accesso speciale\", apri \"Visualizza i pop-up in background\" e attiva BitChord</string>
     <string name="lock_screen_flashlight">Torcia</string>
     <string name="lock_screen_open_app">Apri BitChord</string>
     <string name="lock_screen">Schermata di blocco</string>

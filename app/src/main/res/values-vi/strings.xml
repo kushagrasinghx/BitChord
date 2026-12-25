@@ -267,6 +267,7 @@
     <string name="lock_screen_player_subtitle">Hiển thị bài hát toàn màn hình trên màn hình khóa khi đang phát nhạc. Vuốt lên để mở khóa</string>
     <string name="lock_screen_player_permission">Cho phép truy cập</string>
     <string name="lock_screen_player_permission_subtitle">Cần quyền \"Hiển thị trên các ứng dụng khác\" để xuất hiện khi màn hình tắt</string>
+    <string name="lock_screen_player_background_popups">Trong Cài đặt, tìm \"Quyền truy cập ứng dụng đặc biệt\", mở \"Hiển thị ứng dụng bật lên trong khi ở dưới nền\" rồi bật BitChord</string>
     <string name="lock_screen_flashlight">Đèn pin</string>
     <string name="lock_screen_open_app">Mở BitChord</string>
     <string name="lock_screen">Màn hình khóa</string>

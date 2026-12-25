@@ -228,6 +228,7 @@
     <string name="lock_screen_player_subtitle">Zeigt den Song im Vollbild über dem Sperrbildschirm, während Musik läuft. Zum Entsperren nach oben wischen</string>
     <string name="lock_screen_player_permission">Zugriff erlauben</string>
     <string name="lock_screen_player_permission_subtitle">Benötigt „Über anderen Apps einblenden“, um zu erscheinen, wenn sich der Bildschirm ausschaltet</string>
+    <string name="lock_screen_player_background_popups">Suche in den Einstellungen nach „Spezieller App-Zugriff“, öffne „Popups im Hintergrund anzeigen“ und aktiviere BitChord</string>
     <string name="lock_screen_flashlight">Taschenlampe</string>
     <string name="lock_screen_open_app">BitChord öffnen</string>
     <string name="lock_screen">Sperrbildschirm</string>

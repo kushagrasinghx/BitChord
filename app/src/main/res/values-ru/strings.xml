@@ -238,6 +238,7 @@
     <string name="lock_screen_player_subtitle">Показывает трек на весь экран поверх экрана блокировки во время воспроизведения. Проведите вверх, чтобы разблокировать</string>
     <string name="lock_screen_player_permission">Разрешить доступ</string>
     <string name="lock_screen_player_permission_subtitle">Нужно разрешение «Поверх других приложений», чтобы плеер появлялся, когда экран гаснет</string>
+    <string name="lock_screen_player_background_popups">В настройках найдите «Специальный доступ», откройте «Отображать всплывающие окна приложений, работающих в фоновом режиме» и включите BitChord</string>
     <string name="lock_screen_flashlight">Фонарик</string>
     <string name="lock_screen_open_app">Открыть BitChord</string>
     <string name="lock_screen">Экран блокировки</string>

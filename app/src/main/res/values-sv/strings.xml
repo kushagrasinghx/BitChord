@@ -368,6 +368,7 @@
     <string name="lock_screen_player_subtitle">Visar låten i helskärm över låsskärmen medan musik spelas. Svep uppåt för att låsa upp</string>
     <string name="lock_screen_player_permission">Tillåt åtkomst</string>
     <string name="lock_screen_player_permission_subtitle">Behöver \"Visa ovanpå andra appar\" för att visas när skärmen stängs av</string>
+    <string name="lock_screen_player_background_popups">Sök efter \"Särskild åtkomst för app\" i Inställningar, öppna \"Visa popup-fönster från appar i bakgrunden\" och slå på BitChord</string>
     <string name="lock_screen_flashlight">Ficklampa</string>
     <string name="lock_screen_open_app">Öppna BitChord</string>
     <string name="lock_screen">Låsskärm</string>

@@ -46,6 +46,11 @@ class LockScreenActivity : ComponentActivity() {
     /** Bumped when an unlock that was asked for is called off, so the player settles back down. */
     private var unlockCancels by mutableIntStateOf(0)
 
+    /** The keyguard has been asked to step aside and hasn't answered yet; its answer closes the player. */
+    private var unlockRequested = false
+
+    private val onUnlockSignal: () -> Unit = { if (!unlockRequested) finishQuietly() }
+
     private var torchOn by mutableStateOf(false)
     private var torchCamera: String? = null
     private val cameraManager by lazy { getSystemService(CAMERA_SERVICE) as? CameraManager }
@@ -99,6 +104,12 @@ class LockScreenActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         receiverRegistered = true
+        if (LockScreenController.needsUnlockSignal && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // An activity under an opaque one is never started. The player
+            // still paints the whole screen, so nothing shows through.
+            setTranslucent(true)
+            LockScreenController.closePlayer = onUnlockSignal
+        }
         torchCamera = findTorchCamera()
         if (torchCamera != null) {
             cameraManager?.registerTorchCallback(torchCallback, Handler(Looper.getMainLooper()))
@@ -141,11 +152,14 @@ class LockScreenActivity : ComponentActivity() {
 
     override fun onStop() {
         LockScreenController.isVisible = false
+        unlockRequested = false
         super.onStop()
     }
 
     override fun onDestroy() {
         LockScreenController.isVisible = false
+        // A newer player may already have put its own in place.
+        if (LockScreenController.closePlayer === onUnlockSignal) LockScreenController.closePlayer = null
         if (receiverRegistered) {
             runCatching { unregisterReceiver(unlockReceiver) }
             receiverRegistered = false
@@ -184,6 +198,7 @@ class LockScreenActivity : ComponentActivity() {
             dismissToSystemLockScreen()
             return
         }
+        unlockRequested = true
         keyguard.requestDismissKeyguard(
             this,
             object : KeyguardManager.KeyguardDismissCallback() {
@@ -194,6 +209,7 @@ class LockScreenActivity : ComponentActivity() {
                 }
 
                 override fun onDismissCancelled() {
+                    unlockRequested = false
                     unlockCancels++
                 }
 

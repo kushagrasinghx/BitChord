@@ -326,6 +326,7 @@ fun SettingsScreen(
     val autoPlayOnBluetoothConnection by AppSettings.autoPlayOnBluetoothConnection.collectAsStateWithLifecycle()
     val showQueueHistory by AppSettings.showQueueHistory.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
+    val groupSongVersions by AppSettings.groupSongVersions.collectAsStateWithLifecycle()
     val dontRepeatSuggestions by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
     val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
@@ -2127,6 +2128,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setDontRepeatSuggestions(!dontRepeatSuggestions) },
+                )
+            }
+            val groupSongVersionsTitle = stringResource(R.string.group_song_versions)
+            row(groupSongVersionsTitle, "radio", "autoplay", "duplicates", "versions") {
+                SettingsRow(
+                    icon = SfIcons.History,
+                    title = groupSongVersionsTitle,
+                    subtitle = stringResource(R.string.group_song_versions_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = groupSongVersions,
+                            onCheckedChange = AppSettings::setGroupSongVersions,
+                        )
+                    },
+                    onClick = { AppSettings.setGroupSongVersions(!groupSongVersions) },
                 )
             }
             val stopMusicOnCloseTitle = stringResource(R.string.stop_music_on_close)

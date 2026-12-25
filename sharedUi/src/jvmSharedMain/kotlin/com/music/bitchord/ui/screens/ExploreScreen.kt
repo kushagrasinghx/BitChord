@@ -174,7 +174,7 @@ fun MoodGenreSleeve(
     titleStyle: TextStyle = MaterialTheme.typography.titleMedium,
 ) {
     val tone = remember(item.stripeColor, item.title) { moodTone(item) }
-    Box(modifier = modifier.background(tone.stripe)) {
+    Box(modifier = modifier.homeCover(item.thumbnailUrl).background(tone.stripe)) {
         Box(
             Modifier
                 .align(Alignment.CenterEnd)

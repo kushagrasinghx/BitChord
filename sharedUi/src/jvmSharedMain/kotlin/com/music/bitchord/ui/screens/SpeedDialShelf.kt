@@ -188,6 +188,7 @@ private fun SpeedDialTile(
 ) {
     Box(
         modifier = Modifier
+            .homeCover(item.thumbnailUrl)
             .size(size)
             .clip(SPEED_DIAL_TILE_SHAPE)
             .thumbnailBorder(SPEED_DIAL_TILE_SHAPE)

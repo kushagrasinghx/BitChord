@@ -286,6 +286,11 @@ private fun TopPickCard(
     val longPress = onLongPress?.let { { it(pick) } }
     Box(
         modifier = modifier
+            .homeCover(pick.images.firstOrNull() ?: when (pick.kind) {
+                TopPickKind.DISCOVERY_STATION -> "ambient:violet"
+                TopPickKind.PERSONAL_STATION -> "ambient:rose"
+                else -> null
+            })
             .aspectRatio(TOP_PICK_RATIO)
             .clip(TopPickShape)
             .thumbnailBorder(TopPickShape)

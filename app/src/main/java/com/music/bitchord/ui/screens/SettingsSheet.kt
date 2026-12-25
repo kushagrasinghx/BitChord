@@ -269,6 +269,8 @@ fun SettingsScreen(
     val lockScreenTallArtwork by AppSettings.lockScreenTallArtwork.collectAsStateWithLifecycle()
     val lockScreenQuickActions by AppSettings.lockScreenQuickActions.collectAsStateWithLifecycle()
     val lockScreenKeepAwake by AppSettings.lockScreenKeepAwake.collectAsStateWithLifecycle()
+    val homeAmbient by AppSettings.homeAmbient.collectAsStateWithLifecycle()
+    val koreanGlow = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ko"
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
@@ -1305,6 +1307,19 @@ fun SettingsScreen(
                     selectedIndex = ThemeMode.entries.indexOf(theme),
                     onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
+            val glowTitle = if (koreanGlow) "상단 그라데이션" else "Header gradient"
+            row(glowTitle, "ambient", "gradient", "배경", "그라데이션") {
+                SettingsRow(
+                    icon = SfIcons.Brightness,
+                    title = glowTitle,
+                    subtitle = if (koreanGlow) "앨범 커버 색상으로 화면 상단을 은은하게 물들입니다."
+                        else "Tint page headers with colors from visible artwork.",
+                    trailing = {
+                        IosSwitch(checked = homeAmbient, onCheckedChange = AppSettings::setHomeAmbient)
+                    },
+                    onClick = { AppSettings.setHomeAmbient(!homeAmbient) },
                 )
             }
             val fontTitle = stringResource(R.string.font)

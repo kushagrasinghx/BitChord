@@ -3238,7 +3238,7 @@ private fun BitChordApp(
                         val pageDetailListState = remember(key) {
                             detailListStates.getOrPut(key) { LazyListState() }
                         }
-                        val pageContent: @Composable () -> Unit = {
+                        val pageBody: @Composable () -> Unit = {
                             if (pageRoute == AppRoute.History) {
                                 HistoryScreen(
                                     state = historyState,
@@ -4059,6 +4059,12 @@ private fun BitChordApp(
                                     deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
                                 )
                             }
+                        }
+                        val pageContent: @Composable () -> Unit = {
+                            com.music.bitchord.ui.screens.AmbientPage(
+                                fallback = page?.thumbnailUrl ?: player.song?.thumbnailUrl,
+                                content = pageBody,
+                            )
                         }
                         // A pushed page keeps its saved state — a scroll position,
                         // a search typed into Settings — for as long as it is on

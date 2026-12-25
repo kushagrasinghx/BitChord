@@ -226,6 +226,7 @@ private fun StationTile(
         modifier = modifier
             .aspectRatio(1f)
             .clip(shape)
+            .homeCover(item.thumbnailUrl)
             .thumbnailBorder(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
@@ -327,6 +328,7 @@ private fun FeatureCard(
     Column(
         modifier = modifier
             .clip(shape)
+            .homeCover(item.thumbnailUrl)
             .thumbnailBorder(shape)
             .background(palette.wash)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)

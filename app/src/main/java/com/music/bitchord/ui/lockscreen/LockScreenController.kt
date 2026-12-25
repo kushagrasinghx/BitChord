@@ -3,6 +3,8 @@ package com.music.bitchord.ui.lockscreen
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import com.music.bitchord.data.settings.AppSettings
 
@@ -38,13 +40,37 @@ internal object LockScreenController {
     @Volatile
     var lyricsOpen: Boolean = false
 
+    /** Closes the player, while there is one. Set by [LockScreenActivity]. */
+    var closePlayer: (() -> Unit)? = null
+
+    /**
+     * Whether the player needs [UnlockSignalActivity] to hear about an unlock.
+     * Realme UI and ColorOS leave most apps out of `ACTION_USER_PRESENT`, so a
+     * fingerprint unlocks the phone and the player stays up over it.
+     */
+    val needsUnlockSignal: Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isOplusMaker(Build.MANUFACTURER)
+
+    internal fun isOplusMaker(manufacturer: String?): Boolean =
+        manufacturer?.lowercase() in setOf("realme", "oppo", "oneplus")
+
     private fun wanted(context: Context): Boolean =
         AppSettings.lockScreenPlayer.value && LockScreenAccess.granted(context)
 
     fun onScreenOff(context: Context, playing: Boolean) {
         dismissedWhileLocked = false
-        if (!playing || !wanted(context)) return
+        if (!playing || !wanted(context) || alreadyUnlocked(context)) return
         launch(context)
+    }
+
+    /**
+     * The screen-off broadcast can arrive late, after a fingerprint on the
+     * power button has already turned the screen back on and unlocked it.
+     */
+    private fun alreadyUnlocked(context: Context): Boolean {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        return power?.isInteractive == true && keyguard?.isKeyguardLocked == false
     }
 
     fun onScreenOn(context: Context, playing: Boolean) {
@@ -59,15 +85,25 @@ internal object LockScreenController {
     }
 
     private fun launch(context: Context) {
+        val player = Intent(context, LockScreenActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP,
+        )
         runCatching {
-            context.startActivity(
-                Intent(context, LockScreenActivity::class.java).addFlags(
+            if (needsUnlockSignal) {
+                val signal = Intent(context, UnlockSignalActivity::class.java).addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_NO_ANIMATION or
-                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                ),
-            )
+                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS,
+                )
+                // In one call, so no other app's window can land between the
+                // two and keep the signal covered.
+                context.startActivities(arrayOf(signal, player))
+            } else {
+                context.startActivity(player)
+            }
         }.onFailure { Log.d(TAG, "Lock screen player start refused", it) }
     }
 

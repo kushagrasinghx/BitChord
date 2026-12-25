@@ -10,6 +10,7 @@ import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.StreamFormat
+import com.music.bitchord.data.sources.tidal.TidalDashStore
 import com.music.bitchord.download.OfflineDash
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1532,16 +1533,18 @@ object SmartTrackBuffer {
     }
 
     private suspend fun fetchAndApplyManifest(state: ManifestState) {
-        val request = Request.Builder()
-            .url(state.manifestUrl)
-            .header("Accept-Encoding", "identity")
-            .apply { state.headers.forEach { (name, value) -> header(name, value) } }
-            .build()
-        val body = Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("manifest HTTP ${response.code}")
+        val body = TidalDashStore.manifestText(state.manifestUrl) ?: run {
+            val request = Request.Builder()
+                .url(state.manifestUrl)
+                .header("Accept-Encoding", "identity")
+                .apply { state.headers.forEach { (name, value) -> header(name, value) } }
+                .build()
+            Http.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("manifest HTTP ${response.code}")
+                }
+                response.body?.string() ?: throw IOException("empty manifest body")
             }
-            response.body?.string() ?: throw IOException("empty manifest body")
         }
         val plans = OfflineDash.plans(body).map { OfflineDash.resolvePlan(it, state.manifestUrl) }
         var active: OfflineDash.Plan? = null

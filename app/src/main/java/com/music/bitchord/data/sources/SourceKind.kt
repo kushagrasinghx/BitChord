@@ -56,6 +56,24 @@ enum class SourceKind(
     val rank: Int,
 ) {
     /**
+     * The listener's own Tidal account, streamed directly by this app.
+     *
+     * Ranked ahead of user-added addons (`rank = -1`), so a signed-in listener
+     * gets Tidal's Hi-Res FLAC, CD lossless and Dolby Atmos without a second app
+     * or an addon server. Missing tracks still fall through to the next source.
+     */
+    TIDAL(
+        label = "Tidal",
+        detail = "Direct Hi-Res FLAC, CD lossless and Dolby Atmos from your Tidal account. " +
+            "No addon server or second app needed.",
+        labels = listOf("Hi-Res", "Lossless", "FLAC", "Dolby Atmos"),
+        needsServer = false,
+        canServeLossless = true,
+        worthPrefetching = true,
+        rank = -1,
+    ),
+
+    /**
      * An addon server the user pointed at themselves.
      *
      * The one kind that can be added on the sources screen, and the answer to

@@ -1,6 +1,7 @@
 package com.music.bitchord.download
 
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.sources.tidal.TidalDashStore
 import com.music.bitchord.download.Mp4Boxes.boxes
 import com.music.bitchord.download.Mp4Boxes.child
 import com.music.bitchord.download.Mp4Boxes.find
@@ -66,14 +67,20 @@ internal object ManifestFile {
             }
         }
 
-        val base = url.toHttpUrlOrNull() ?: error("Invalid manifest URL")
-        val index = String(fetch(url), Charsets.UTF_8)
+        val localManifest = TidalDashStore.manifestText(url)
+        val base = if (localManifest == null) url.toHttpUrlOrNull() ?: error("Invalid manifest URL") else null
+        val index = localManifest ?: String(fetch(url), Charsets.UTF_8)
         val (initRef, mediaRefs) = if (dash) {
             OfflineDash.parse(index).let { it.initialization to it.media }
         } else {
             hlsSegments(index)
         }
-        fun resolve(ref: String) = base.resolve(ref)?.toString() ?: error("Invalid segment URL")
+        fun resolve(ref: String) = if (localManifest != null) {
+            ref.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                ?: error("Relative segment URL in Tidal manifest")
+        } else {
+            base?.resolve(ref)?.toString() ?: error("Invalid segment URL")
+        }
         val total = mediaRefs.size + 1L
 
         val init = fetch(resolve(initRef))

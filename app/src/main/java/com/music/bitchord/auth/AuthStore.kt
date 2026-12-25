@@ -148,6 +148,31 @@ class AuthStore(context: Context) {
     fun hasSettingSecret(key: String): Boolean = prefs.contains(SETTING_PREFIX + key)
 
     /**
+     * The Tidal account's OAuth refresh token and the non-secret account
+     * metadata learned from it. Encrypted with the rest of this store and
+     * never exported.
+     */
+    var tidalRefreshToken: String?
+        get() = prefs.getString(KEY_TIDAL_REFRESH_TOKEN, null)
+        set(value) = prefs.edit().putString(KEY_TIDAL_REFRESH_TOKEN, value).apply()
+
+    var tidalCountryCode: String?
+        get() = prefs.getString(KEY_TIDAL_COUNTRY, null)
+        set(value) = prefs.edit().putString(KEY_TIDAL_COUNTRY, value).apply()
+
+    var tidalUserId: String?
+        get() = prefs.getString(KEY_TIDAL_USER_ID, null)
+        set(value) = prefs.edit().putString(KEY_TIDAL_USER_ID, value).apply()
+
+    fun clearTidalSession() {
+        prefs.edit()
+            .remove(KEY_TIDAL_REFRESH_TOKEN)
+            .remove(KEY_TIDAL_COUNTRY)
+            .remove(KEY_TIDAL_USER_ID)
+            .apply()
+    }
+
+    /**
      * The WebDAV server password. Encrypted like every other credential here:
      * a backup export carries the server URL and username in plain prefs, but
      * never this.
@@ -297,6 +322,9 @@ class AuthStore(context: Context) {
         private const val KEY_TRANSITION_STARTED_AT = "transition_started_at"
         private const val KEY_DISCORD_TOKEN = "discord_token"
         private const val KEY_DISCORD_TOKEN_WEB_IDENTITY = "discord_token_web_identity"
+        private const val KEY_TIDAL_REFRESH_TOKEN = "tidal_refresh_token"
+        private const val KEY_TIDAL_COUNTRY = "tidal_country"
+        private const val KEY_TIDAL_USER_ID = "tidal_user_id"
         private const val KEY_WEBDAV_PASSWORD = "webdav_password"
         private const val KEY_SMB_PASSWORD = "smb_password"
         private const val SETTING_PREFIX = "setting."

@@ -1,0 +1,16 @@
+This project is a modified fork of BitChord.
+
+Original work: BitChord (https://github.com/TeamBitChord/BitChord)
+Copyright (C) the BitChord contributors.
+Licensed under the GNU General Public License, version 3. See LICENSE.
+
+Changes made in this fork are also licensed under the GNU General Public
+License, version 3, as the licence requires: this fork is distributed under the
+same terms as the original, source included.
+
+What this fork changes: the app's visible name, icon and links, its build and
+release pipeline, and its appearance and theme features. The package name,
+the internal architecture and the playback engine are the upstream project's.
+
+This fork is a personal project. It is not affiliated with, endorsed by, or
+supported by the BitChord project. Bugs in this fork belong here, not upstream.

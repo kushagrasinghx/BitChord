@@ -1,66 +1,123 @@
-name: Android Release APK
+name: Release APK
 
+# Builds the signed release APK for this fork. The keystore and the other
+# secrets are repository secrets, never committed: without them the build stops
+# instead of quietly producing an unsigned APK that cannot update an installed
+# copy.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-prod-release:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
-      with:
-        java-version: '17'
-        distribution: 'temurin'
-        cache: gradle
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
 
-    - name: Setup Secrets (Keystore & local.properties)
-      run: |
-        echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
-        echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
-        echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
-        echo "ADDON_AUTH_SERVER=${{ secrets.ADDON_AUTH_SERVER }}" >> local.properties
+      - name: Setup Secrets (Keystore & local.properties)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
+          ADDON_AUTH_SERVER: ${{ secrets.ADDON_AUTH_SERVER }}
+        run: |
+          set -euo pipefail
+          {
+            echo "LASTFM_API_KEY=${LASTFM_API_KEY}"
+            echo "LASTFM_SECRET=${LASTFM_SECRET}"
+            if [ -n "${LISTEN_TOGETHER_SERVER}" ]; then echo "LISTEN_TOGETHER_SERVER=${LISTEN_TOGETHER_SERVER}"; fi
+            if [ -n "${ADDON_AUTH_SERVER}" ]; then echo "ADDON_AUTH_SERVER=${ADDON_AUTH_SERVER}"; fi
+          } > local.properties
 
-        echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > bitchord-release.jks
-        {
-          echo "storeFile=bitchord-release.jks"
-          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
-          echo "keyAlias=${{ secrets.KEY_ALIAS }}"
-          echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
-        } > keystore.properties
+          if [ -z "${KEYSTORE_BASE64}" ]; then
+            echo "::error::KEYSTORE_BASE64 is missing. Add the signing secrets before building."
+            exit 1
+          fi
+          printf '%s' "${KEYSTORE_BASE64}" | base64 -d > release.jks
+          {
+            echo "storeFile=release.jks"
+            echo "storePassword=${KEYSTORE_PASSWORD}"
+            echo "keyAlias=${KEY_ALIAS}"
+            echo "keyPassword=${KEY_PASSWORD}"
+          } > keystore.properties
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
 
-    - name: Build Signed Prod Release APK
-      run: ./gradlew assembleProdRelease
+      - name: Build signed release APKs
+        run: ./gradlew assembleProdRelease --stacktrace
 
-    - name: Upload APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-prod-release-signed
-        path: app/build/outputs/apk/prod/release/*.apk
+      - name: Verify the phone APK is signed
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/prod/release/*universal*.apk | head -1)
+          echo "APK: $APK"
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | head -20
 
-    # Built by the same assembleProdRelease, with the same key. The watch app
-    # only pairs with a phone app signed by the same key, so a prod watch APK
-    # for these phone builds can only come from here, never a local build.
-    - name: Upload Wear OS APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-wear-prod-release-signed
-        path: wearos/build/outputs/apk/prod/release/*.apk
+      - name: Stage the APK under its release name
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/.*bitchordVersionName"\] = "\(.*\)"/\1/p' build.gradle.kts | head -1)
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          mkdir -p dist
+          cp "$(ls app/build/outputs/apk/prod/release/*universal*.apk | head -1)" "dist/AppMusica-${VERSION}-universal.apk"
+          cp app/build/outputs/apk/prod/release/*arm64-v8a*.apk "dist/" 2>/dev/null || true
+          ls -l dist
 
-    # The same assembleProdRelease builds the TV app too, with the same key, so
-    # release TV APKs come from this run instead of a local machine.
-    - name: Upload Android TV APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-tv-prod-release-signed
-        path: tv/build/outputs/apk/prod/release/*.apk
-        if-no-files-found: error
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-musica-release-signed
+          path: dist/*.apk
+          if-no-files-found: error
+
+      # A GitHub Release is what makes the build installable from the phone's
+      # browser: one link, tap, install. The tag follows the app's versionName so
+      # the in-app update check sees the same version and stays quiet.
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: v${{ env.VERSION }}
+          body: |
+            Compilación automática desde `main`.
+            APK firmado, listo para instalar. Universal sirve para cualquier teléfono.
+          files: dist/*.apk
+          fail_on_unmatched_files: true
+
+      - name: Upload Wear OS APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-musica-wear-signed
+          path: wearos/build/outputs/apk/prod/release/*.apk
+          if-no-files-found: warn
+
+      - name: Upload Android TV APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-musica-tv-signed
+          path: tv/build/outputs/apk/prod/release/*.apk
+          if-no-files-found: warn

@@ -229,6 +229,7 @@
     <string name="lock_screen_player_subtitle">Affiche le morceau en plein écran par-dessus l\'écran de verrouillage pendant la lecture. Balayez vers le haut pour déverrouiller</string>
     <string name="lock_screen_player_permission">Autoriser l\'accès</string>
     <string name="lock_screen_player_permission_subtitle">Nécessite « Afficher par-dessus les autres applications » pour apparaître quand l\'écran s\'éteint</string>
+    <string name="lock_screen_player_background_popups">Dans les Paramètres, recherchez « Accès spécifiques des applications », ouvrez « Afficher les fenêtres contextuelles en arrière-plan » et activez BitChord</string>
     <string name="lock_screen_flashlight">Lampe torche</string>
     <string name="lock_screen_open_app">Ouvrir BitChord</string>
     <string name="lock_screen">Écran de verrouillage</string>

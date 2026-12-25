@@ -229,6 +229,7 @@
     <string name="lock_screen_player_subtitle">מציג את השיר במסך מלא מעל מסך הנעילה בזמן שמוזיקה מתנגנת. מחליקים למעלה כדי לבטל את הנעילה</string>
     <string name="lock_screen_player_permission">מתן גישה</string>
     <string name="lock_screen_player_permission_subtitle">נדרשת ההרשאה \"הצגה מעל אפליקציות אחרות\" כדי להופיע כשהמסך כבה</string>
+    <string name="lock_screen_player_background_popups">בהגדרות, מחפשים \"גישה לאפליקציות מיוחדת\", פותחים את \"להציג חלונות קופצים ברקע\" ומפעילים את BitChord</string>
     <string name="lock_screen_flashlight">פנס</string>
     <string name="lock_screen_open_app">פתיחת BitChord</string>
     <string name="lock_screen">מסך נעילה</string>

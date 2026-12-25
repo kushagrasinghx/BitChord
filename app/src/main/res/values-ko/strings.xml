@@ -371,6 +371,7 @@
     <string name="lock_screen_player_subtitle">음악이 재생되는 동안 잠금 화면 위에 곡을 전체 화면으로 표시합니다. 위로 스와이프하면 잠금이 해제됩니다</string>
     <string name="lock_screen_player_permission">접근 허용</string>
     <string name="lock_screen_player_permission_subtitle">화면이 꺼질 때 표시하려면 \'다른 앱 위에 표시\' 권한이 필요합니다</string>
+    <string name="lock_screen_player_background_popups">설정에서 \'특수 앱 액세스\'를 검색하고 \'백그라운드 상태에서 팝업 표시\'를 연 다음 BitChord를 켜세요</string>
     <string name="lock_screen_flashlight">손전등</string>
     <string name="lock_screen_open_app">BitChord 열기</string>
     <string name="lock_screen">잠금 화면</string>

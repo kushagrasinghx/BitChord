@@ -228,6 +228,7 @@
     <string name="lock_screen_player_subtitle">संगीत चलते समय गाने को लॉक स्क्रीन के ऊपर फ़ुल स्क्रीन में दिखाता है। अनलॉक करने के लिए ऊपर स्वाइप करें</string>
     <string name="lock_screen_player_permission">एक्सेस की अनुमति दें</string>
     <string name="lock_screen_player_permission_subtitle">स्क्रीन बंद होने पर दिखने के लिए \"दूसरे ऐप्लिकेशन के ऊपर दिखाएं\" की ज़रूरत है</string>
+    <string name="lock_screen_player_background_popups">सेटिंग में \"ऐप्लिकेशन के लिए खास एक्सेस\" खोजें, \"पृष्ठभूमि में रहते हुए पॉप-अप डिस्प्ले करें\" खोलें और BitChord को चालू करें</string>
     <string name="lock_screen_flashlight">फ़्लैशलाइट</string>
     <string name="lock_screen_open_app">BitChord खोलें</string>
     <string name="lock_screen">लॉक स्क्रीन</string>

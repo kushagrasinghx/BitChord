@@ -1685,6 +1685,7 @@ fun SettingsScreen(
                 // Read again on every return to the app: the switch it needs is
                 // turned on in the system's settings, not here.
                 var lockAccess by remember { mutableStateOf(LockScreenAccess.granted(context)) }
+                var popupsOff by remember { mutableStateOf(LockScreenAccess.backgroundPopupsOff(context)) }
                 // Turning it on without the access sends the user to the system's page for
                 // it, and the switch only goes on once they come back with it granted: back
                 // without it (or by accident) leaves it off. Saveable, since that page can
@@ -1692,6 +1693,7 @@ fun SettingsScreen(
                 var enableOnReturn by rememberSaveable { mutableStateOf(false) }
                 androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                     lockAccess = LockScreenAccess.granted(context)
+                    popupsOff = LockScreenAccess.backgroundPopupsOff(context)
                     if (enableOnReturn) {
                         enableOnReturn = false
                         if (lockAccess) AppSettings.setLockScreenPlayer(true)
@@ -1721,7 +1723,7 @@ fun SettingsScreen(
                     },
                     onClick = { setLockScreenPlayer(!lockScreenPlayer) },
                 )
-                if (lockScreenPlayer && !lockAccess) {
+                if (lockScreenPlayer && (!lockAccess || popupsOff)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1738,7 +1740,13 @@ fun SettingsScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = stringResource(R.string.lock_screen_player_permission_subtitle),
+                                text = stringResource(
+                                    if (lockAccess) {
+                                        R.string.lock_screen_player_background_popups
+                                    } else {
+                                        R.string.lock_screen_player_permission_subtitle
+                                    },
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

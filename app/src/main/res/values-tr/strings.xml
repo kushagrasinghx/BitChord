@@ -255,6 +255,7 @@
     <string name="lock_screen_player_subtitle">Müzik çalarken şarkıyı kilit ekranının üzerinde tam ekran gösterir. Kilidi açmak için yukarı kaydırın</string>
     <string name="lock_screen_player_permission">Erişime izin ver</string>
     <string name="lock_screen_player_permission_subtitle">Ekran kapandığında görünmesi için \"Diğer uygulamaların üzerinde göster\" izni gerekir</string>
+    <string name="lock_screen_player_background_popups">Ayarlar\'da \"Özel uygulama erişimi\" ifadesini arayın, \"Arka plandayken açılan ekran göster\" seçeneğini açın ve BitChord\'u etkinleştirin</string>
     <string name="lock_screen_flashlight">El feneri</string>
     <string name="lock_screen_open_app">BitChord\'u aç</string>
     <string name="lock_screen">Kilit Ekranı</string>

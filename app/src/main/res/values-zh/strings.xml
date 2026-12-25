@@ -223,6 +223,7 @@
     <string name="lock_screen_player_subtitle">播放音乐时，在锁屏上全屏显示歌曲。向上滑动即可解锁</string>
     <string name="lock_screen_player_permission">允许访问</string>
     <string name="lock_screen_player_permission_subtitle">需要“显示在其他应用的上层”权限，才能在屏幕关闭时显示</string>
+    <string name="lock_screen_player_background_popups">在“设置”中搜索“特殊应用权限”，打开“后台弹出界面”，然后开启 BitChord</string>
     <string name="lock_screen_flashlight">手电筒</string>
     <string name="lock_screen_open_app">打开 BitChord</string>
     <string name="lock_screen">锁屏</string>

@@ -249,6 +249,7 @@
     <string name="lock_screen_player_subtitle">แสดงเพลงแบบเต็มหน้าจอเหนือหน้าจอล็อกขณะเล่นเพลง ปัดขึ้นเพื่อปลดล็อก</string>
     <string name="lock_screen_player_permission">อนุญาตการเข้าถึง</string>
     <string name="lock_screen_player_permission_subtitle">ต้องใช้สิทธิ์ \"แสดงทับแอปอื่น\" เพื่อให้ปรากฏเมื่อหน้าจอดับ</string>
+    <string name="lock_screen_player_background_popups">ในการตั้งค่า ให้ค้นหา \"การเข้าถึงแอปแบบพิเศษ\" เปิด \"แสดงป๊อบอัพขณะอยู่ในเบื้องหลัง\" แล้วเปิดใช้ BitChord</string>
     <string name="lock_screen_flashlight">ไฟฉาย</string>
     <string name="lock_screen_open_app">เปิด BitChord</string>
     <string name="lock_screen">หน้าจอล็อก</string>

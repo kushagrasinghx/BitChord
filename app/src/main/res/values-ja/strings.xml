@@ -223,6 +223,7 @@
     <string name="lock_screen_player_subtitle">音楽の再生中、ロック画面の上に曲を全画面で表示します。上にスワイプでロック解除</string>
     <string name="lock_screen_player_permission">アクセスを許可</string>
     <string name="lock_screen_player_permission_subtitle">画面がオフになったときに表示するには「他のアプリの上に重ねて表示」が必要です</string>
+    <string name="lock_screen_player_background_popups">設定で「特別なアプリへのアクセス」を検索し、「バックグラウンド時にポップアップを表示」を開いて BitChord をオンにしてください</string>
     <string name="lock_screen_flashlight">ライト</string>
     <string name="lock_screen_open_app">BitChordを開く</string>
     <string name="lock_screen">ロック画面</string>

@@ -223,6 +223,7 @@
     <string name="lock_screen_player_subtitle">Menampilkan lagu dalam layar penuh di atas layar kunci saat musik diputar. Geser ke atas untuk membuka kunci</string>
     <string name="lock_screen_player_permission">Izinkan akses</string>
     <string name="lock_screen_player_permission_subtitle">Memerlukan \"Tampilkan di atas aplikasi lain\" agar muncul saat layar mati</string>
+    <string name="lock_screen_player_background_popups">Di Setelan, cari \"Akses aplikasi khusus\", buka \"Menampilkan pop-up saat di latar belakang\", lalu aktifkan BitChord</string>
     <string name="lock_screen_flashlight">Senter</string>
     <string name="lock_screen_open_app">Buka BitChord</string>
     <string name="lock_screen">Layar Kunci</string>

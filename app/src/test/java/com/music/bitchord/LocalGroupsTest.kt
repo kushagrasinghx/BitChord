@@ -67,6 +67,63 @@ class LocalGroupsTest {
         assertNull(albums[1].downloadId)
     }
 
+    @Test
+    fun albumsOf_sameTitlePlaylistDoesNotReplaceAlbum() {
+        val track = song("a", "A", album = "Record")
+        val playlist = namedRecord(listOf(track), playlist = true)
+
+        val groups = LocalGroups.albumsOf("local:downloads", listOf(track), listOf(playlist))
+
+        assertEquals(listOf(BrowseType.PLAYLIST, BrowseType.ALBUM), groups.map { it.type })
+        assertEquals(listOf(track), groups.last().songs)
+    }
+
+    @Test
+    fun albumsOf_sameTitleUnrelatedAlbumDoesNotReplaceTaggedAlbum() {
+        val track = song("a", "A", artist = "First Artist", album = "Record")
+        val downloadedTrack = song("b", "B", artist = "Second Artist", album = "record")
+        val downloaded = namedRecord(listOf(downloadedTrack))
+
+        val groups = LocalGroups.albumsOf("local:downloads", listOf(track, downloadedTrack), listOf(downloaded))
+
+        assertEquals(listOf("Second Artist", "First Artist"), groups.map { it.subtitle })
+        assertEquals(listOf(track), groups.last().songs)
+    }
+
+    @Test
+    fun albumsOf_partialDownloadKeepsEveryTaggedTrackReachable() {
+        val first = song("a", "A", album = "Record", track = 1)
+        val second = song("b", "B", album = "Record", track = 2)
+        val folder = listOf(first, second)
+
+        val groups = LocalGroups.albumsOf("local:downloads", folder, listOf(namedRecord(listOf(first))))
+
+        assertEquals(2, groups.size)
+        val tagged = groups.last()
+        assertNull(tagged.downloadId)
+        assertEquals(folder, tagged.songs)
+        assertEquals(folder, LocalGroups.songsOf(tagged.browseId, folder))
+    }
+
+    @Test
+    fun albumsOf_namedAlbumRecognizesTwoIdsForTheSameDeviceFile() {
+        val track = song("a", "A", album = "Record").copy(localUri = "content://audio/1")
+        val downloaded = namedRecord(listOf(track.copy(videoId = "alias")))
+
+        val groups = LocalGroups.albumsOf("local:downloads", listOf(track), listOf(downloaded))
+
+        assertEquals(listOf(downloaded.id), groups.map { it.downloadId })
+    }
+
+    private fun namedRecord(songs: List<Song>, playlist: Boolean = false) = DownloadedCollection(
+        id = if (playlist) "VLrecord" else "MPREb_1",
+        title = "record",
+        subtitle = "",
+        thumbnailUrl = null,
+        playlist = playlist,
+        songs = songs,
+    )
+
     private fun file(id: String, title: String, path: String?) =
         Song(videoId = id, title = title, artist = "Artist", thumbnailUrl = null, localUri = "content://$id", localPath = path)
 

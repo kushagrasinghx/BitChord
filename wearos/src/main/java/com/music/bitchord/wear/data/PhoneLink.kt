@@ -445,19 +445,21 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
         val error = map.getString(P.KEY_ERROR)?.takeIf(String::isNotBlank)
         val hasMore = map.getBoolean(P.KEY_HAS_MORE, false)
         val items = map.getDataMapArrayList(P.KEY_ITEMS).orEmpty()
+        val existingArt = _browse.value[parentId]?.rows?.associate { it.mediaId to it.art }.orEmpty()
         val incoming = items.map {
+            val id = it.getString(P.KEY_BROWSE_ID).orEmpty()
             BrowseRow(
-                mediaId = it.getString(P.KEY_BROWSE_ID).orEmpty(),
+                mediaId = id,
                 title = it.getString(P.KEY_TITLE).orEmpty(),
                 subtitle = it.getString(P.KEY_ARTIST).orEmpty(),
                 browsable = it.getBoolean(P.KEY_BROWSABLE, false),
                 playable = it.getBoolean(P.KEY_PLAYABLE, false),
                 group = it.getString(P.KEY_GROUP).orEmpty(),
-                art = null,
+                // Preserve already-decoded thumbnails so follow-up art batches don't flicker.
+                art = existingArt[id],
             )
         }
 
-        val startOffset = if (page == 0) 0 else (_browse.value[parentId]?.rows?.size ?: 0)
         _browse.update { stateMap ->
             val current = stateMap[parentId] ?: BrowseState()
             val merged = if (page == 0) {
@@ -479,11 +481,16 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
             )
         }
 
-        if (incoming.isEmpty() || items.none { it.getAsset(P.KEY_ART) != null }) return
+        if (incoming.isEmpty()) return
+        val missingArt = items.mapIndexedNotNull { i, item ->
+            val asset = item.getAsset(P.KEY_ART) ?: return@mapIndexedNotNull null
+            val mediaId = incoming.getOrNull(i)?.mediaId ?: return@mapIndexedNotNull null
+            if (existingArt[mediaId] != null) return@mapIndexedNotNull null
+            mediaId to asset
+        }
+        if (missingArt.isEmpty()) return
         scope.launch {
-            val artById = items.mapIndexedNotNull { i, item ->
-                val asset = item.getAsset(P.KEY_ART) ?: return@mapIndexedNotNull null
-                val mediaId = incoming.getOrNull(i)?.mediaId ?: return@mapIndexedNotNull null
+            val artById = missingArt.map { (mediaId, asset) ->
                 async { mediaId to decode(asset) }
             }.awaitAll().toMap()
             if (activeBrowseRequests[parentId] != null && requestId != 0L && activeBrowseRequests[parentId] != requestId && page == 0) {
@@ -491,9 +498,8 @@ class PhoneLink(context: Context, private val scope: CoroutineScope) :
             }
             _browse.update { stateMap ->
                 val current = stateMap[parentId] ?: return@update stateMap
-                val updated = current.rows.mapIndexed { idx, row ->
-                    if (idx < startOffset) row
-                    else artById[row.mediaId]?.let { row.copy(art = it) } ?: row
+                val updated = current.rows.map { row ->
+                    artById[row.mediaId]?.let { row.copy(art = it) } ?: row
                 }
                 stateMap + (parentId to current.copy(rows = updated))
             }

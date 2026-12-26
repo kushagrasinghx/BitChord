@@ -75,10 +75,15 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -114,8 +119,11 @@ object WearBridge {
     /** Rows of Up Next sent at all. */
     private const val QUEUE_AHEAD = 40
 
-    /** Rows of a library browse page sent with a thumbnail. */
+    /** Rows of a library browse page sent with thumbnails in the initial fast response. */
     private const val BROWSE_ART_ROWS = 12
+
+    /** Maximum concurrent thumbnail fetches when populating a full browse page. */
+    private const val BROWSE_ART_CONCURRENCY = 8
 
     /** Items requested per library browse page (matches PlaybackService.MAX_AUTO_PAGE_SIZE). */
     internal const val BROWSE_PAGE_SIZE = 50
@@ -151,26 +159,25 @@ object WearBridge {
         return albums
     }
 
-    internal fun withAlbumsFolder(rows: List<BrowseRow>): List<BrowseRow> {
-        if (rows.any { it.mediaId == P.BROWSE_ALBUMS }) return rows
-        val albumsRow = BrowseRow(
-            mediaId = P.BROWSE_ALBUMS,
-            title = "Albums",
-            subtitle = "",
-            isBrowsable = true,
-            isPlayable = false,
-            group = "",
-            artworkUrl = null,
-            artworkData = null,
-        )
-        val after = rows.indexOfFirst { it.mediaId == "playlists" }
-            .takeIf { it >= 0 }
-            ?: rows.indexOfFirst { it.mediaId == "liked" }.takeIf { it >= 0 }
-        return if (after == null) {
-            rows + albumsRow
+    internal fun arrangeLibraryRoot(rows: List<BrowseRow>): List<BrowseRow> {
+        val withAlbums = if (rows.any { it.mediaId == P.BROWSE_ALBUMS }) {
+            rows
         } else {
-            rows.toMutableList().apply { add(after + 1, albumsRow) }
+            rows + BrowseRow(
+                mediaId = P.BROWSE_ALBUMS,
+                title = "Albums",
+                subtitle = "",
+                isBrowsable = true,
+                isPlayable = false,
+                group = "",
+                artworkUrl = null,
+                artworkData = null,
+            )
         }
+        val priority = listOf("liked", "playlists", P.BROWSE_ALBUMS)
+        val pinned = priority.mapNotNull { id -> withAlbums.firstOrNull { it.mediaId == id } }
+        val rest = withAlbums.filterNot { it.mediaId in priority }
+        return pinned + rest
     }
 
     private class Playing(
@@ -308,6 +315,8 @@ object WearBridge {
         put(app, request)
     }
 
+    private val thumbJobs = ConcurrentHashMap<String, Job>()
+
     internal fun publishBrowse(
         context: Context,
         parentId: String,
@@ -318,11 +327,50 @@ object WearBridge {
         error: String? = null,
     ) {
         val app = context.applicationContext
+        val includeThumbs = parentId != P.BROWSE_ROOT && error.isNullOrEmpty()
+        val candidates = if (includeThumbs) {
+            rows.mapIndexedNotNull { index, row ->
+                val skipThumb = row.mediaId.startsWith("auto-shuffle:") || (!row.isBrowsable && !row.isPlayable)
+                if (skipThumb) null else index
+            }
+        } else {
+            emptyList()
+        }
+
+        // Phase 1: send the full text list plus the first BROWSE_ART_ROWS thumbnails quickly.
+        val initialIndices = candidates.take(BROWSE_ART_ROWS)
+        val initialAssets = loadBrowseAssets(app, rows, initialIndices)
+        putBrowse(app, parentId, page, requestId, rows, hasMore, error, initialAssets)
+
+        // Phase 2: fetch remaining thumbnails in parallel and update the same request in place.
+        thumbJobs.remove(parentId)?.cancel()
+        val remainingIndices = candidates.drop(BROWSE_ART_ROWS)
+        if (remainingIndices.isEmpty()) return
+        thumbJobs[parentId] = scope.launch {
+            val restAssets = loadBrowseAssetsSuspend(app, rows, remainingIndices)
+            if (restAssets.isNotEmpty()) {
+                val allAssets = HashMap<Int, Asset>(initialAssets.size + restAssets.size).apply {
+                    putAll(initialAssets)
+                    putAll(restAssets)
+                }
+                putBrowse(app, parentId, page, requestId, rows, hasMore, null, allAssets)
+            }
+        }
+    }
+
+    private fun putBrowse(
+        app: Context,
+        parentId: String,
+        page: Int,
+        requestId: Long,
+        rows: List<BrowseRow>,
+        hasMore: Boolean,
+        error: String?,
+        assetsByIndex: Map<Int, Asset>,
+    ) {
         val request = PutDataMapRequest.create(P.PATH_BROWSE)
         val items = ArrayList<DataMap>(rows.size)
-        val includeThumbs = parentId != P.BROWSE_ROOT
-        var thumbsSent = 0
-        rows.forEach { row ->
+        rows.forEachIndexed { index, row ->
             items += DataMap().apply {
                 putString(P.KEY_BROWSE_ID, row.mediaId)
                 putString(P.KEY_TITLE, row.title)
@@ -330,14 +378,7 @@ object WearBridge {
                 putBoolean(P.KEY_BROWSABLE, row.isBrowsable)
                 putBoolean(P.KEY_PLAYABLE, row.isPlayable)
                 if (row.group.isNotEmpty()) putString(P.KEY_GROUP, row.group)
-                val skipThumb = !includeThumbs || row.mediaId.startsWith("auto-shuffle:") || (!row.isBrowsable && !row.isPlayable)
-                if (!skipThumb && thumbsSent < BROWSE_ART_ROWS) {
-                    val bitmap = thumbFor(app, row.artworkData, row.artworkUrl)
-                    if (bitmap != null) {
-                        putAsset(P.KEY_ART, Asset.createFromBytes(bitmap.jpeg(80)))
-                        thumbsSent++
-                    }
-                }
+                assetsByIndex[index]?.let { putAsset(P.KEY_ART, it) }
             }
         }
         request.dataMap.apply {
@@ -353,13 +394,35 @@ object WearBridge {
         put(app, request)
     }
 
-    private fun thumbFor(app: Context, data: ByteArray?, url: String?): Bitmap? {
+    private fun loadBrowseAssets(app: Context, rows: List<BrowseRow>, indices: List<Int>): Map<Int, Asset> {
+        if (indices.isEmpty()) return emptyMap()
+        return runBlocking(Dispatchers.IO) { loadBrowseAssetsSuspend(app, rows, indices) }
+    }
+
+    private suspend fun loadBrowseAssetsSuspend(
+        app: Context,
+        rows: List<BrowseRow>,
+        indices: List<Int>,
+    ): Map<Int, Asset> = kotlinx.coroutines.coroutineScope {
+        val gate = Semaphore(BROWSE_ART_CONCURRENCY)
+        indices.map { idx ->
+            async(Dispatchers.IO) {
+                gate.withPermit {
+                    val row = rows[idx]
+                    val bitmap = withTimeoutOrNull(3_000L) { thumbFor(app, row.artworkData, row.artworkUrl) }
+                    bitmap?.let { idx to Asset.createFromBytes(it.jpeg(75)) }
+                }
+            }
+        }.awaitAll().filterNotNull().toMap()
+    }
+
+    private suspend fun thumbFor(app: Context, data: ByteArray?, url: String?): Bitmap? {
         if (data != null && data.isNotEmpty()) {
             val decoded = runCatching { BitmapFactory.decodeByteArray(data, 0, data.size) }.getOrNull()
             if (decoded != null) return squareScaled(decoded, P.ROW_ART_PX)
         }
         val cleanUrl = url?.takeUnless { it.startsWith("android.resource://") } ?: return null
-        return runBlocking { loadBitmap(app, cleanUrl, ROW_ART_PX, P.ROW_ART_PX) }
+        return loadBitmap(app, cleanUrl, ROW_ART_PX, P.ROW_ART_PX)
     }
 
     private fun squareScaled(bitmap: Bitmap, px: Int): Bitmap {
@@ -888,7 +951,7 @@ class WearCommandService : WearableListenerService() {
                             }
                             val rawRows = items.map(WearBridge::browseRowOf)
                             val rows = if (parentId == P.BROWSE_ROOT && page == 0) {
-                                WearBridge.withAlbumsFolder(rawRows)
+                                WearBridge.arrangeLibraryRoot(rawRows)
                             } else {
                                 rawRows
                             }

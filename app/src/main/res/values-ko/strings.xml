@@ -280,6 +280,10 @@
     <string name="speed_dial_subtitle">YouTube의 \'다시 듣기\'를 홈 맨 위에 그리드로 표시합니다</string>
     <string name="hide_home_chips">카테고리 칩 숨기기</string>
     <string name="hide_home_moods">분위기 찾기 숨기기</string>
+    <string name="search_move_up">위로 이동</string>
+    <string name="search_move_down">아래로 이동</string>
+    <string name="search_result_order">통합 검색 결과 순서</string>
+    <string name="search_result_order_hint">드래그해서 검색 항목 순서를 바꾸세요. 최상위 곡은 음악과 함께 이동합니다.</string>
     <string name="customize_home">홈 맞춤설정</string>
     <string name="customize_home_subtitle">섹션 표시, 숨기기 및 순서 변경</string>
     <string name="home_section_top_picks">내 추천</string>

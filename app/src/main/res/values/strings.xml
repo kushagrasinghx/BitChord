@@ -304,6 +304,10 @@
     <string name="speed_dial_subtitle">Show YouTube\'s Listen again as a grid at the top of Home</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
+    <string name="search_move_up">Move up</string>
+    <string name="search_move_down">Move down</string>
+    <string name="search_result_order">Search result order</string>
+    <string name="search_result_order_hint">Drag to reorder sections in All results. The top track moves with Songs.</string>
     <string name="customize_home">Customize Home</string>
     <string name="customize_home_subtitle">Show, hide and reorder sections</string>
     <string name="home_section_top_picks">Top Picks</string>

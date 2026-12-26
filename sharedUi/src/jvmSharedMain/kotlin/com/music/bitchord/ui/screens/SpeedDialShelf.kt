@@ -65,24 +65,44 @@ private val SPEED_DIAL_TILE_SHAPE = RoundedCornerShape(10.dp)
  */
 private val SPEED_DIAL_TILE_MAX = 132.dp
 
-/**
- * The shelves Speed dial is drawn from, by the titles YouTube gives them.
- *
- * YouTube Music's apps replaced Listen again with Speed dial: the same picks
- * of what the account plays most — songs, albums, artists, playlists — laid
- * out as a grid. The web feed this app reads still sends that shelf as Listen
- * again, so that is Speed dial's source; a shelf YouTube already calls Speed
- * dial is taken too, should the web feed start sending one. Matched whole and
- * case-blind in the languages they have been seen in, as Home matches its
- * other named shelves: the feed marks them no other way.
- */
+/** YouTube Home shelves replaced by the locally curated grid when Speed dial is enabled. */
 private val SPEED_DIAL_SOURCE_TITLES = listOf(
     "Speed dial",
+    "Discagem rápida",
+    "Marcación rápida",
+    "Numérotation rapide",
+    "Selezione rapida",
+    "Kurzwahl",
+    "Szybkie wybieranie",
+    "Быстрый набор",
     "Panggilan cepat",
     "Quay số nhanh",
+    "Hızlı arama",
+    "חיוג מהיר",
+    "شمارهٔ سریع",
+    "स्पीड डायल",
+    "สปีดไดอัล",
+    "Snabbval",
+    "快速拨号",
+    "快速撥號",
     "スピードダイヤル",
     "스피드 다이얼",
     "Listen again",
+    "Erneut anhören",
+    "Ascolta di nuovo",
+    "Escuchar de nuevo",
+    "Réécouter",
+    "Lyssna igen",
+    "Tekrar dinle",
+    "再次收听",
+    "再次收聽",
+    "再聽一次",
+    "Posłuchaj ponownie",
+    "Послушайте снова",
+    "Ouvir novamente",
+    "फिर से सुनें",
+    "האזן שוב",
+    "دوباره گوش دهید",
     "Nghe lại",
     "もう一度聴く",
     "Dengarkan lagi",
@@ -90,7 +110,7 @@ private val SPEED_DIAL_SOURCE_TITLES = listOf(
     "다시 듣기",
 )
 
-/** Whether a Home shelf is the one Speed dial is drawn from. */
+/** Whether a Home shelf is the old Listen again / Speed dial row. */
 fun isSpeedDialSource(title: String): Boolean {
     val trimmed = title.trim()
     return SPEED_DIAL_SOURCE_TITLES.any { it.equals(trimmed, ignoreCase = true) }
@@ -103,8 +123,8 @@ private fun speedDialTileSize(available: Dp): Dp {
 }
 
 /**
- * Speed dial: YouTube's picks of what the account plays most, as a grid of
- * covers three high that scrolls sideways a column at a time.
+ * Speed dial: the listener's most-played and recently-played items, displayed
+ * as a three-row grid that scrolls sideways a column at a time.
  *
  * A song starts a station, as any song card on Home does; an album, artist or
  * playlist opens its page. A hold opens the card's menu.

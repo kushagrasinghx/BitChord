@@ -948,6 +948,8 @@ private fun BitChordApp(
         if (loaded != null && hideHomeVideos) UiState.Success(loaded.data.withoutVideos()) else homeChipFeed
     }
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
+    val speedDialShelf by viewModel.speedDialShelf.collectAsStateWithLifecycle()
+    val speedDialLoading by viewModel.speedDialLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
 
@@ -1761,17 +1763,19 @@ private fun BitChordApp(
      * destroy the queue already playing. Once ready, the whole old queue is
      * replaced in one Media3 operation.
      */
-    val startRadio: (Song) -> Unit = { song ->
+    val startRadio: (Song, Boolean) -> Unit = { song, playImmediately ->
         val originalController = controller
         if (originalController != null && !refusedByHost()) {
             val request = ++playRequestGeneration
             // Ignore AutoPlay's tail: it may legitimately grow while the
             // request is in flight and does not mean the listener chose a
             // different queue. A new album/song queue does.
-            val originalManualQueue = (0 until originalController.mediaItemCount)
-                .map { originalController.getMediaItemAt(it) }
-                .filterNot { it.fromAutoplay }
-                .map { it.mediaId }
+            val originalManualQueue = if (playImmediately) null else {
+                (0 until originalController.mediaItemCount)
+                    .map { originalController.getMediaItemAt(it) }
+                    .filterNot { it.fromAutoplay }
+                    .map { it.mediaId }
+            }
             scope.launch {
                 val seed = song.copy(
                     radioName = song.title,
@@ -1779,6 +1783,15 @@ private fun BitChordApp(
                     playbackSourceType = PlaybackSourceType.SHARED_LINK,
                     playbackSourceId = song.videoId,
                 )
+                if (playImmediately) {
+                    if (request != playRequestGeneration) return@launch
+                    originalController.playSongs(listOf(seed), 0)
+                }
+                val expectedManualQueue = originalManualQueue
+                    ?: (0 until originalController.mediaItemCount)
+                        .map { originalController.getMediaItemAt(it) }
+                        .filterNot { it.fromAutoplay }
+                        .map { it.mediaId }
                 val related = loadAutoplayTracks(
                     existing = listOf(seed),
                     seedSong = seed,
@@ -1800,7 +1813,7 @@ private fun BitChordApp(
                     .map { activeController.getMediaItemAt(it) }
                     .filterNot { it.fromAutoplay }
                     .map { it.mediaId }
-                if (request != playRequestGeneration || activeManualQueue != originalManualQueue) {
+                if (request != playRequestGeneration || activeManualQueue != expectedManualQueue) {
                     return@launch
                 }
                 // Cancel any armed crossfade/AutoPlay work and erase the old
@@ -3729,6 +3742,19 @@ private fun BitChordApp(
                                             )
                                         }
                                     },
+                                    onSpeedDialItemClick = { item ->
+                                        val song = shelfSong(item)
+                                        val browseId = item.browseId
+                                        when {
+                                            song != null -> startRadio(song, true)
+                                            browseId != null -> viewModel.openDetail(
+                                                browseId = browseId,
+                                                title = item.title,
+                                                subtitle = item.subtitle,
+                                                thumbnailUrl = item.thumbnailUrl,
+                                            )
+                                        }
+                                    },
                                     onItemLongPress = onShelfLongPress,
                                     onRetry = {
                                         selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
@@ -3758,6 +3784,8 @@ private fun BitChordApp(
                                     artworkMotion = artworkMotion,
                                     replayYear = replayYearBadge,
                                     homeLayout = homeLayout,
+                                    speedDialShelf = speedDialShelf,
+                                    speedDialLoading = speedDialLoading,
                                     onSantaCapTap = playChristmas,
                                     onTopPickLongPress = { pick ->
                                         pick.browseId?.let { browseId ->
@@ -4844,7 +4872,7 @@ private fun BitChordApp(
                 likeStatus = likeStatusOf(song),
                 onPlayNext = { playNext(song); songActions = null },
                 onAddToQueue = { addToQueue(song); songActions = null },
-                onStartRadio = { startRadio(song); songActions = null },
+                onStartRadio = { startRadio(song, false); songActions = null },
                 // Stays open: the row it replaces itself with is the
                 // progress, and closing the sheet would hide the only
                 // answer to "did that work?".
@@ -7089,16 +7117,20 @@ private fun homeSectionsFor(
      */
     speedDialTitle: String? = null,
 ): List<HomeSectionPref> = buildList {
+    if (speedDialTitle != null) {
+        add(HomeSectionPref(HomeLayout.SPEED_DIAL, speedDialTitle))
+    }
     if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
     val shelves = (state as? UiState.Success)?.data.orEmpty()
-    val speedDialShelf = speedDialTitle?.let {
-        shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }
+    val regularShelves = if (speedDialTitle != null) {
+        shelves.filterNot { isSpeedDialSource(it.title) }
+    } else {
+        shelves
     }
-    shelves.forEachIndexed { index, shelf ->
+    regularShelves.forEachIndexed { index, shelf ->
         val key = HomeLayout.keyForShelf(shelf.title, YtMusicRepository.RECENT_TITLE)
         val title = when {
             key == HomeLayout.RECENTS -> recentsTitle
-            shelf === speedDialShelf -> speedDialTitle
             else -> shelf.title
         }
         add(HomeSectionPref(key, title))
@@ -7106,7 +7138,7 @@ private fun homeSectionsFor(
             add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
         }
     }
-    if (shelves.isEmpty() && includeMoods) {
+    if (regularShelves.isEmpty() && includeMoods) {
         add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
     }
 }.distinctBy { it.key }

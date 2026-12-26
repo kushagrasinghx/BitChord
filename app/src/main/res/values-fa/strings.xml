@@ -1490,7 +1490,7 @@
     <string name="auto_play_on_bluetooth_connection">پخش خودکار هنگام اتصال بلوتوث</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">هنگام اتصال هدفون یا بلندگوی بلوتوثی پخش را ادامه می‌دهد، مگر اینکه خودتان متوقفش کرده باشید</string>
     <string name="speed_dial">شمارهٔ سریع</string>
-    <string name="speed_dial_subtitle">بخش «دوباره گوش دهید» یوتیوب را به‌صورت شبکه‌ای در بالای خانه نشان می‌دهد</string>
+    <string name="speed_dial_subtitle">موسیقی‌های پرتکرار و تازه‌شنیده‌شده‌تان را به‌صورت شبکه‌ای در بالای خانه نشان می‌دهد</string>
     <string name="hide_player_handle">پنهان کردن دستگیرهٔ پخش‌کننده</string>
     <string name="hide_player_handle_subtitle">خط کوتاه بالای پخش‌کنندهٔ اصلی را حذف می‌کند</string>
     <string name="karaoke_setting">کارائوکه</string>

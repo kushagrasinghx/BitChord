@@ -626,12 +626,8 @@ object AppSettings {
     /** Home's Top Picks for You shelf. */
     val hideTopPicks = MutableStateFlow(false)
 
-    /**
-     * Speed dial on Home: YouTube's Listen again — what the account plays
-     * most, the shelf YouTube Music's own apps now call Speed dial — drawn as
-     * a grid at the head of Home. Off keeps it as the feed sends it.
-     */
-    val homeSpeedDial = MutableStateFlow(false)
+    /** Locally curated mix of frequent and recent listening, shown as a grid on Home. */
+    val homeSpeedDial = MutableStateFlow(true)
 
     /** Home's row of category chips (Podcasts, Romance, Relax…) at the top of the feed. */
     val hideHomeChips = MutableStateFlow(false)
@@ -1346,7 +1342,7 @@ object AppSettings {
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
-        homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
+        homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, true)
         karaokeFeature.value = prefs.getBoolean(KEY_KARAOKE_FEATURE, false)
         hideHomeChips.value = prefs.getBoolean(KEY_HIDE_HOME_CHIPS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)

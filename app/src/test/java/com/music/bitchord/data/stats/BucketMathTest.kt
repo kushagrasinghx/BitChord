@@ -21,6 +21,8 @@ class BucketMathTest {
     )
 
     private fun artist(name: String, ms: Long, plays: Int) = NameEntry(name = name, ms = ms, plays = plays)
+    private fun playlist(id: String, ms: Long, plays: Int) =
+        NameEntry(name = "Playlist $id", id = id, ms = ms, plays = plays)
 
     private fun bucket(vararg tracks: TrackEntry, hour: Int = 20) = StoredBucket(
         month = "2026-11",
@@ -49,6 +51,37 @@ class BucketMathTest {
         assertEquals(6_500L, sum.artists.single().ms)
         assertEquals(DayStats(6_500L, 7), sum.trackDays!!["2026-11-03"])
         assertEquals(DayStats(1_500L, 2), sum.tracks.first { it.id == "a" }.days["2026-11-03"])
+    }
+
+    @Test
+    fun playlistListeningIsAddedAndSubtractedByBrowseId() {
+        val before = StoredBucket(
+            month = "2026-11",
+            playlists = listOf(playlist("VLPL123", 1_000, 1)),
+        )
+        val added = StoredBucket(
+            month = "2026-11",
+            playlists = listOf(playlist("VLPL123", 500, 1), playlist("VLPL456", 800, 2)),
+        )
+
+        val total = BucketMath.plus(before, added)
+        val delta = BucketMath.minus(total, before)
+
+        assertEquals(
+            mapOf("VLPL123" to (1_500L to 2), "VLPL456" to (800L to 2)),
+            total.playlists.associate { it.id!! to (it.ms to it.plays) },
+        )
+        assertEquals(
+            mapOf("VLPL123" to (500L to 1), "VLPL456" to (800L to 2)),
+            delta.playlists.associate { it.id!! to (it.ms to it.plays) },
+        )
+    }
+
+    @Test
+    fun oldListeningBucketsDecodeWithoutPlaylistStats() {
+        val oldBucket = BucketMath.decode("""{"month":"2026-11"}""".toByteArray())
+
+        assertTrue(oldBucket.playlists.isEmpty())
     }
 
     @Test

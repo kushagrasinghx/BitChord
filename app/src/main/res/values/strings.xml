@@ -454,6 +454,10 @@
     <string name="clear_image_cache">Clear image cache</string>
     <string name="clear_image_cache_subtitle">Frees space used by album artwork</string>
     <string name="play_next_on_swipe">Play next on swipe</string>
+    <string name="exclude_live_versions">Exclude live versions</string>
+    <string name="exclude_live_versions_subtitle">Skip tracks labeled as live in Top Picks, radio and AutoPlay.</string>
+    <string name="group_song_versions">Group song versions</string>
+    <string name="group_song_versions_subtitle">AutoPlay and radio prefer one version per artist. Songs with similar titles may be skipped.</string>
     <string name="dont_repeat_songs">Don’t repeat songs in current session</string>
     <string name="stop_music_on_close">Stop music on close from recents</string>
     <string name="stop_music_on_close_subtitle">Stops playback when swiped away from recent apps</string>
@@ -1655,4 +1659,12 @@
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
     <string name="connect_download_pc">Download BitChord for PC</string>
     <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
+    <string name="rec_filter">Recommendation filter</string>
+    <string name="rec_prefer">Prefer official audio</string>
+    <string name="rec_strict">Official audio only</string>
+    <string name="rec_scope">Applies to Top Picks, artist recommendations, radio and AutoPlay.</string>
+    <string name="rec_off_hint">Keep the original recommendations.</string>
+    <string name="rec_group_hint">Keep one version of each matching song.</string>
+    <string name="rec_prefer_hint">Group duplicates and exclude videos. Keep unclassified tracks.</string>
+    <string name="rec_strict_hint">Only confirmed Art Tracks. Skip duplicates and tracks labeled live. Some stations may be empty.</string>
 </resources>

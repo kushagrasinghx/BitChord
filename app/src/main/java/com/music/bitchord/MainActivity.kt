@@ -1846,7 +1846,7 @@ private fun BitChordApp(
      * current queue playing. It then replaces the queue the way [startRadio]
      * does, and AutoPlay carries it on past its last track.
      */
-    val openTopPick: (TopPick, String) -> Unit = { pick, label ->
+    val playPick: (TopPick, String, List<Song>?) -> Unit = { pick, label, preset ->
         val browseId = pick.browseId
         if (pick.kind == TopPickKind.LATEST_RELEASE && browseId != null) {
             viewModel.openDetail(
@@ -1858,7 +1858,7 @@ private fun BitChordApp(
         } else if (controller != null && !refusedByHost()) {
             val request = ++playRequestGeneration
             scope.launch {
-                val songs = TopPicks.queue(pick).getOrNull().orEmpty()
+                val songs = preset ?: TopPicks.queue(pick).getOrNull().orEmpty()
                 if (request != playRequestGeneration) return@launch
                 val activeController = controller ?: return@launch
                 if (songs.isEmpty()) {
@@ -1881,6 +1881,7 @@ private fun BitChordApp(
             }
         }
     }
+    val openTopPick: (TopPick, String) -> Unit = { pick, label -> playPick(pick, label, null) }
     /**
      * A Find Your Mood tile, on Home or on its Show all grid: that mood's
      * station, steered by the same scene words the Mood for You card was
@@ -3748,6 +3749,11 @@ private fun BitChordApp(
                                     },
                                     recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
                                     topPicks = topPicks,
+                                    artistRows = {
+                                        LaunchedEffect(activeAccountId, account) { viewModel.loadDiscovery() }
+                                        val discovery by viewModel.discovery.collectAsStateWithLifecycle()
+                                        com.music.bitchord.ui.screens.ArtistDiscovery(discovery, playPick)
+                                    },
                                     topPicksLoading = topPicksLoading,
                                     listenerName = account?.name,
                                     // Neither shelf is drawn without its callback.

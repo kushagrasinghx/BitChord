@@ -221,7 +221,7 @@ object TopPicks {
      * change between builds without wandering off the listener's taste: a new
      * face from the same chart rather than a stranger.
      */
-    internal fun selectArtists(
+    fun selectArtists(
         ranked: List<ArtistRef>,
         count: Int,
         recent: Set<String>,
@@ -497,7 +497,7 @@ object TopPicks {
      * share by position. Only artists with a channel id take part — a card
      * needs the page, and a bare name would need a search to find one.
      */
-    internal fun rankArtists(
+    fun rankArtists(
         history: List<Song>,
         local: List<ArtistRef>,
         affinity: Map<String, Double> = emptyMap(),

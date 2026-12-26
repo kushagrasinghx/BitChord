@@ -198,6 +198,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _topPicksLoading = MutableStateFlow(false)
     val topPicksLoading: StateFlow<Boolean> = _topPicksLoading.asStateFlow()
     private var topPicksJob: Job? = null
+    private val _discovery = MutableStateFlow(com.music.bitchord.ui.screens.DiscoveryData())
+    internal val discovery = _discovery.asStateFlow()
+    private var discoveryOwner: String? = null
+    private var discoverySlot: String? = null
+    private var discoveryJob: Job? = null
+
+    internal fun loadDiscovery() {
+        val owner = listenerKey()
+        val slot = topPicksSlot()
+        if (owner == discoveryOwner && slot == discoverySlot) return
+        discoveryJob?.cancel()
+        if (owner != discoveryOwner) _discovery.value = com.music.bitchord.ui.screens.DiscoveryData()
+        discoveryOwner = owner
+        discoverySlot = slot
+        val previous = _discovery.value.artists.map { it.id }.toSet()
+        discoveryJob = viewModelScope.launch {
+            try {
+                val local = withContext(Dispatchers.IO) {
+                    runCatching { ListeningStats.summary(ReplayPeriod.THIS_MONTH) }.getOrNull()?.artists.orEmpty().take(50)
+                        .map { ArtistRef(name = it.title, browseId = it.browseId) }
+                }
+                val history = YtMusicRepository.recentHistory().getOrNull().orEmpty()
+                val ranked = TopPicks.rankArtists(history, local).take(50)
+                val pool = TopPicks.selectArtists(ranked, ranked.size, previous)
+                com.music.bitchord.ui.screens.buildDiscovery(pool) {
+                    if (owner == listenerKey() && discoverySlot == slot) _discovery.value = it
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                discoverySlot = null
+                Log.w("BitChord", "Discovery unavailable: ${e.message}")
+            }
+        }
+    }
 
     private val _explore = MutableStateFlow<UiState<List<MoodGenreSection>>>(UiState.Loading)
     val explore: StateFlow<UiState<List<MoodGenreSection>>> = _explore.asStateFlow()
@@ -1970,6 +2005,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * makes no requests for it at all. [rebuild] builds one regardless.
      */
     private fun loadTopPicks(identity: String?, rebuild: Boolean) {
+        if (identity != discoveryOwner) {
+            discoveryJob?.cancel()
+            discoverySlot = null
+            _discovery.value = com.music.bitchord.ui.screens.DiscoveryData()
+        } else if (discoverySlot != null && discoverySlot != topPicksSlot()) loadDiscovery()
         topPicksJob?.cancel()
         val file = File(getApplication<Application>().filesDir, TOP_PICKS_FILE)
         val slot = topPicksSlot()

@@ -108,20 +108,12 @@ object LocalGroups {
      * The Albums tab: the releases downloaded whole, then whatever else the
      * files' own album tags group up.
      *
-     * The two are merged rather than shown as separate sections because they are
-     * the same kind of thing to whoever is looking for one — a folder of songs
-     * with a name they remember. What matters is only that the *named* ones win
-     * a collision: an album downloaded whole also stamps its name onto each of
-     * its tracks (see `withAlbum` in MainActivity), so without this every one of
-     * them would appear twice, once with its cover and once without.
+     * A downloaded album replaces a same-title tag grouping when its collection
+     * already contains every file in that group. A group with additional files
+     * keeps its own entry so those tracks can still be opened from this tab.
+     * Playlist membership comes from [collections].
      *
-     * A playlist cannot be derived from tags at all — its tracks are off forty
-     * different releases and none of them says which playlist it was pulled
-     * from — so [collections] is the only way one appears here. Empty for
-     * Local Music, where nothing was asked for through this app.
-     *
-     * Releases lead within their own alphabetical run rather than being sorted
-     * together, because a tag grouping is a guess and a recorded release is not.
+     * Downloaded collections lead in alphabetical order, followed by tag groups.
      */
     fun albumsOf(
         folderId: String,
@@ -143,14 +135,23 @@ object LocalGroups {
                 downloadId = collection.id,
             )
         }
-        val claimed = asked.mapTo(HashSet()) { it.title.lowercase(Locale.ROOT) }
+        val downloadedAlbums = collections.asSequence()
+            .filterNot { it.playlist }
+            .groupBy(
+                keySelector = { it.title.lowercase(Locale.ROOT) },
+                valueTransform = { album -> album.songs.mapTo(HashSet()) { it.localUri ?: it.videoId } },
+            )
         val derived = songs
             .groupBy { it.albumName }
             .mapNotNull { (name, group) ->
                 // Null is every track that never said what release it was off,
                 // and there is no row to draw for "no album" — those are the
                 // Songs tab's and nothing else's.
-                if (name == null || name.lowercase(Locale.ROOT) in claimed) return@mapNotNull null
+                if (name == null) return@mapNotNull null
+                val covered = downloadedAlbums[name.lowercase(Locale.ROOT)].orEmpty().any { trackIds ->
+                    group.all { (it.localUri ?: it.videoId) in trackIds }
+                }
+                if (covered) return@mapNotNull null
                 album(folderId, name, group)
             }
         return (asked + derived).sortedWith(

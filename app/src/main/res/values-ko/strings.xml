@@ -277,7 +277,7 @@
     <string name="hide_home_videos_subtitle">동영상으로만 구성된 섹션도 숨깁니다. 검색, 아티스트 및 재생목록에서는 계속 표시됩니다</string>
     <string name="hide_top_picks">회원님을 위한 추천 숨기기</string>
     <string name="speed_dial">스피드 다이얼</string>
-    <string name="speed_dial_subtitle">YouTube의 \'다시 듣기\'를 홈 맨 위에 그리드로 표시합니다</string>
+    <string name="speed_dial_subtitle">가장 많이 들은 음악과 최근 들은 음악을 홈 상단에 그리드로 표시합니다</string>
     <string name="hide_home_chips">카테고리 칩 숨기기</string>
     <string name="hide_home_moods">분위기 찾기 숨기기</string>
     <string name="customize_home">홈 맞춤설정</string>

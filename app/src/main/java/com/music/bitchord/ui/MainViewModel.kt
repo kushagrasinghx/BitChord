@@ -22,6 +22,7 @@ import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.data.stats.ReplayPeriod
+import com.music.bitchord.data.stats.SpeedDialCurator
 import android.util.Log
 import java.io.File
 import java.time.LocalDate
@@ -132,6 +133,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _home = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val home: StateFlow<UiState<List<HomeShelf>>> = _home.asStateFlow()
+
+    private val _speedDialShelf = MutableStateFlow<HomeShelf?>(null)
+    val speedDialShelf: StateFlow<HomeShelf?> = _speedDialShelf.asStateFlow()
+    private val _speedDialLoading = MutableStateFlow(false)
+    val speedDialLoading: StateFlow<Boolean> = _speedDialLoading.asStateFlow()
+    private var speedDialJob: Job? = null
+    private val speedDialGeneration = AtomicLong()
 
     /**
      * Token for the next page of Home shelves; null once there's nothing
@@ -1624,6 +1632,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
         loadHome()
+        viewModelScope.launch {
+            AppSettings.homeSpeedDial.collectLatest { enabled ->
+                if (enabled) {
+                    refreshSpeedDial()
+                } else {
+                    speedDialGeneration.incrementAndGet()
+                    speedDialJob?.cancel()
+                    _speedDialShelf.value = null
+                    _speedDialLoading.value = false
+                }
+            }
+        }
+        viewModelScope.launch {
+            ListeningStats.recommendationsRevision.drop(1).collectLatest {
+                if (AppSettings.homeSpeedDial.value) refreshSpeedDial()
+            }
+        }
         // Explore waits for its tab (see [onExploreShown]): its category list
         // and the dozen-odd artwork browses after it went out at launch with
         // Home's own requests, to the same host, for a page not yet opened.
@@ -1695,10 +1720,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Call when the home tab becomes visible. */
     fun onHomeShown() {
+        if (AppSettings.homeSpeedDial.value) refreshSpeedDial()
         if (!homeStale) return
         homeStale = false
         // A first load already in flight will pick the new play up by itself.
         if (_home.value is UiState.Success) refreshHomeRecents()
+    }
+
+    private fun refreshSpeedDial() {
+        if (!AppSettings.homeSpeedDial.value) return
+        val generation = speedDialGeneration.incrementAndGet()
+        speedDialJob?.cancel()
+        _speedDialLoading.value = true
+        speedDialJob = viewModelScope.launch {
+            try {
+                val lifetime = ListeningStats.summary(ReplayPeriod.ALL_TIME)
+                val recent = ListeningStats.summary(ReplayPeriod.THIS_MONTH)
+                val shelf = SpeedDialCurator.curate(lifetime, recent)
+                if (generation == speedDialGeneration.get()) _speedDialShelf.value = shelf
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                Log.w("BitChord", "Could not curate Speed dial", failure)
+            } finally {
+                if (generation == speedDialGeneration.get()) _speedDialLoading.value = false
+            }
+        }
     }
 
     /**

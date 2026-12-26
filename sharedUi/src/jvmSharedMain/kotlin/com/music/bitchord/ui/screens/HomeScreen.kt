@@ -204,6 +204,9 @@ fun HomeScreen(
      * feed, which is YouTube's category page rather than the listener's Home.
      */
     homeLayout: HomeLayout = HomeLayout.Default,
+    speedDialShelf: HomeShelf? = null,
+    speedDialLoading: Boolean = false,
+    onSpeedDialItemClick: ((ShelfItem) -> Unit)? = null,
     /**
      * Over the holidays the wordmark wears a Santa cap, and tapping it calls
      * this (the caller plays something festive) while snow falls over Home.
@@ -221,8 +224,7 @@ fun HomeScreen(
             tap()
         }
     }
-    // YouTube's Listen again drawn as Speed dial, a grid at the head of Home
-    // (see [SpeedDialShelf]); off leaves the shelf as the feed's other rows are.
+    // The local listening rotation drawn as Speed dial (see [SpeedDialShelf]).
     val speedDialOn by SpeedDialSetting.enabled.collectAsState()
     val chipFeed = selectedChip != null
     // Find Your Mood's order: shuffled anew on each launch and each pull to
@@ -281,7 +283,7 @@ fun HomeScreen(
             }
             // Speed dial leads Home once the feed lands (see
             // [withSpeedDialLeading]), so its grid holds that place meanwhile.
-            if (state is UiState.Loading && speedDialOn && !chipFeed) {
+            if ((state is UiState.Loading || speedDialLoading) && speedDialOn && !chipFeed) {
                 speedDialSkeleton()
             }
             // Top Picks can paint before the feed lands. Once it has, every
@@ -338,7 +340,9 @@ fun HomeScreen(
                         currentSong = currentSong,
                         isPlaying = isPlaying,
                         // A chip's feed is YouTube's page, not the listener's Home.
-                        speedDialGrid = speedDialOn && !chipFeed,
+                        speedDialEnabled = speedDialOn && !chipFeed,
+                        speedDialShelf = speedDialShelf,
+                        onSpeedDialItemClick = onSpeedDialItemClick,
                     )
                     if (loadingMore) feedMoreSkeleton()
                 }
@@ -437,7 +441,7 @@ private const val CHIP_FILL_ALPHA = 0.1f
  * Home's rows in the listener's order.
  *
  * [shelves] is the feed as it arrived; the layout is an arrangement of keys,
- * so this builds the feed's own order first (Top Picks, the lead shelf, Find
+ * so this builds the feed's own order first (Speed dial, Top Picks, the lead shelf, Find
  * Your Mood, the rest) and lets [HomeLayout.arrange] reorder and hide it. A
  * row the layout has never seen stays at the end, in feed order, which is how
  * a shelf YouTube has just added, or a built-in added in a later version,
@@ -458,32 +462,39 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
-    speedDialGrid: Boolean,
+    speedDialEnabled: Boolean,
+    speedDialShelf: HomeShelf?,
+    onSpeedDialItemClick: ((ShelfItem) -> Unit)?,
 ) {
-    val speedDialKey = if (speedDialGrid) {
-        shelves.firstOrNull { isSpeedDialSource(it.title) && it.items.isNotEmpty() }
-            ?.let { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
+    val feedShelves = if (speedDialEnabled) {
+        shelves.filterNot { isSpeedDialSource(it.title) }
     } else {
-        null
+        shelves
     }
+    val speedDialKey = if (speedDialEnabled && !speedDialShelf?.items.isNullOrEmpty()) {
+        HomeLayout.SPEED_DIAL
+    } else null
     val natural = buildList {
+        if (speedDialKey != null) {
+            add(HomeSectionPref(HomeLayout.SPEED_DIAL, "Speed dial"))
+        }
         if (onTopPickClick != null) {
             add(HomeSectionPref(HomeLayout.TOP_PICKS, "Top Picks"))
         }
-        shelves.forEachIndexed { index, shelf ->
+        feedShelves.forEachIndexed { index, shelf ->
             add(HomeSectionPref(HomeLayout.keyForShelf(shelf.title, RECENTS_TITLE), shelf.title))
             // Find Your Mood follows the lead shelf, as on Apple Music's Home.
             if (index == 0 && onMoodClick != null) {
                 add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, "Find Your Mood"))
             }
         }
-        if (shelves.isEmpty() && onMoodClick != null) {
+        if (feedShelves.isEmpty() && onMoodClick != null) {
             add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, "Find Your Mood"))
         }
     }.distinctBy { it.key }
     // The feed already avoids repeat titles, but a duplicate key must never
     // reach the lazy list: two items with one key would crash on scroll.
-    val shelfByKey = shelves.distinctBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
+    val shelfByKey = feedShelves.distinctBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
         .associateBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
     layout.arrange(natural).withSpeedDialLeading(speedDialKey, layout).forEach { section ->
         when (section.key) {
@@ -501,22 +512,29 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
             HomeLayout.FIND_YOUR_MOOD -> item(key = "find-your-mood") {
                 FindYourMoodShelf(onMoodClick!!, onMoodsShowAll, moodSeed)
             }
+            HomeLayout.SPEED_DIAL -> if (speedDialShelf != null) {
+                item(key = HomeLayout.SPEED_DIAL) {
+                    val title = stringResource(Res.string.speed_dial)
+                    SpeedDialShelf(
+                        shelf = speedDialShelf,
+                        title = title,
+                        onItemClick = { item ->
+                            if (onSpeedDialItemClick != null) {
+                                onSpeedDialItemClick(item)
+                            } else {
+                                onItemClick(item, title)
+                            }
+                        },
+                        onItemLongPress = onItemLongPress,
+                        currentSong = currentSong,
+                        isPlaying = isPlaying,
+                    )
+                }
+            }
             else -> shelfByKey[section.key]?.let { shelf ->
                 item(key = section.key) {
                     val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
-                    if (section.key == speedDialKey) {
-                        val title = stringResource(Res.string.speed_dial)
-                        SpeedDialShelf(
-                            shelf = shelf,
-                            title = title,
-                            onItemClick = { item -> onItemClick(item, title) },
-                            onItemLongPress = onItemLongPress,
-                            currentSong = currentSong,
-                            isPlaying = isPlaying,
-                        )
-                    // Listen again and Quick picks are lists on the web player,
-                    // as Recents is here: one pager for all three.
-                    } else if (shelf.layout == ShelfLayout.LIST ||
+                    if (shelf.layout == ShelfLayout.LIST ||
                         shelf.title.equals(RECENTS_TITLE, ignoreCase = true)
                     ) {
                         RecentShelf(

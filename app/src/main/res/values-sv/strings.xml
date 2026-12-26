@@ -1338,7 +1338,7 @@
     <string name="hide_home_videos_subtitle">Hyllor med bara videor försvinner också. Sök, artister och spellistor visar dem fortfarande</string>
     <string name="hide_top_picks">Dölj Toppval för dig</string>
     <string name="speed_dial">Snabbval</string>
-    <string name="speed_dial_subtitle">Visa YouTubes Lyssna igen som ett rutnät högst upp på Hem</string>
+    <string name="speed_dial_subtitle">Visa din mest spelade och senast spelade musik i ett rutnät högst upp på Hem</string>
     <string name="hide_home_chips">Dölj kategorichips</string>
     <string name="hide_home_moods">Dölj Hitta ditt humör</string>
     <string name="customize_home">Anpassa Hem</string>

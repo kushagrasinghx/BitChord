@@ -1142,7 +1142,7 @@
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="speed_dial">快速撥號</string>
-    <string name="speed_dial_subtitle">在主頁頂部以格狀顯示 YouTube 的「再聽一次」</string>
+    <string name="speed_dial_subtitle">在主頁頂部以格狀顯示你最常聽和最近聽的音樂</string>
     <string name="hide_home_chips">Hide Category Chips</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="customize_home">自訂主頁</string>

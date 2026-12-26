@@ -46,6 +46,9 @@ data class HomeLayout(
         /** Find Your Mood, the lead row of moods. */
         const val FIND_YOUR_MOOD = "find_your_mood"
 
+        /** Locally curated Speed dial grid. */
+        const val SPEED_DIAL = "speed_dial"
+
         /** The dedicated Recently played shelf, which has its own switch too. */
         const val RECENTS = "recents"
 

@@ -1625,4 +1625,12 @@
     <string name="connect_footer">같은 Wi-Fi 또는 이더넷 네트워크, 이 휴대전화의 핫스팟, USB 테더링에서 작동합니다. 페어링한 PC는 다시 시작하거나 IP 주소가 바뀌어도 자동으로 다시 연결됩니다.</string>
     <string name="connect_download_pc">PC용 BitChord 다운로드</string>
     <string name="connect_download_pc_subtitle">데스크톱 앱, GitHub에서 무료</string>
+    <string name="rec_filter">추천 재생 필터</string>
+    <string name="rec_prefer">공식 음원 우선</string>
+    <string name="rec_strict">공식 음원만 재생</string>
+    <string name="rec_scope">회원님을 위한 추천, 아티스트 추천, 라디오, 자동재생에 적용됩니다.</string>
+    <string name="rec_off_hint">기본 추천 목록을 그대로 사용합니다.</string>
+    <string name="rec_group_hint">같은 곡의 여러 버전 중 하나만 남깁니다.</string>
+    <string name="rec_prefer_hint">중복곡과 영상을 제외하고 분류 정보가 없는 곡은 남깁니다.</string>
+    <string name="rec_strict_hint">공식 음원으로 확인된 곡만 남기고 중복곡과 라이브 표시가 있는 곡을 제외합니다. 추천 목록이 비어 있을 수 있습니다.</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.settings.RecommendationFilter
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.SearchFilter
@@ -105,10 +106,11 @@ suspend fun loadAutoplayTracks(
     val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
     // A music video plays on with music videos, as YouTube Music does — unless
     // they would only be converted again, when the station's songs are the answer.
-    val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
+    val mode = AppSettings.recommendationFilter.value
+    val videos = mode != RecommendationFilter.PREFER && mode != RecommendationFilter.STRICT && seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
     val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
     val candidates = filterStationSongs(
-        existing, related, AppSettings.groupSongVersions.value, AppSettings.excludeLiveVersions.value,
+        existing, related, mode,
     )
     val extra = QueueBuilder.extend(existing, candidates, limit, preferVideos = videos)
     if (extra.isEmpty()) return Result.success(emptyList())

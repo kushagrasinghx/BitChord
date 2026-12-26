@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.settings.RecommendationFilter
 import com.music.bitchord.data.model.Song
 
 private val versionSeparator = Regex("""\s+[-–—|:]\s*|\s*[(\[【（]""")
@@ -36,7 +37,7 @@ private fun Song.versionKeys(): List<VersionKey> {
 }
 
 /** Match a shared credited artist even if the display order or another name changes. */
-internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>): List<Song> {
+internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>, preferArt: Boolean = false): List<Song> {
     val queued = existing.flatMap { it.versionKeys() }
     val keys = candidates.map { it.versionKeys() }
     val known = (queued + keys.flatten()).toHashSet()
@@ -54,7 +55,7 @@ internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>)
     val seen = queued.map(::group).toSet()
     val result = mutableListOf<Song>()
     val positions = mutableMapOf<VersionKey, Int>()
-    val preference = compareBy<Song>({ it.isVideo || it.isVideoOrigin }, { it.title.length })
+    val preference = compareBy<Song>({ preferArt && !it.isArtTrack }, { it.isVideo || it.isVideoOrigin }, { it.title.length })
     for ((index, song) in candidates.withIndex()) {
         val groups = keys[index].map(::group)
         if (groups.any { it in seen }) continue
@@ -87,3 +88,18 @@ internal fun filterStationSongs(
 internal fun groupTopPickVersions(
     songs: List<Song>, enabled: Boolean, excludeLive: Boolean = false,
 ): List<Song> = filterStationSongs(emptyList(), songs, enabled, excludeLive)
+
+internal fun filterStationSongs(
+    existing: List<Song>, songs: List<Song>, mode: RecommendationFilter,
+): List<Song> {
+    if (mode == RecommendationFilter.OFF) return songs
+    val eligible = when (mode) {
+        RecommendationFilter.STRICT -> songs.filter { it.isArtTrack && !it.isPodcast }
+        RecommendationFilter.PREFER -> songs.filter {
+            !it.isPodcast && (it.isArtTrack || (!it.isVideo && !it.isVideoOrigin))
+        }
+        else -> songs
+    }
+    if (mode == RecommendationFilter.PREFER) return groupAutoplayVersions(existing, eligible, preferArt = true)
+    return filterStationSongs(existing, eligible, true, mode == RecommendationFilter.STRICT)
+}

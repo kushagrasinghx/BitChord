@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.data.settings.RecommendationFilter
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.wear.WatchInstaller
@@ -326,8 +327,40 @@ fun SettingsScreen(
     val autoPlayOnBluetoothConnection by AppSettings.autoPlayOnBluetoothConnection.collectAsStateWithLifecycle()
     val showQueueHistory by AppSettings.showQueueHistory.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
-    val excludeLiveVersions by AppSettings.excludeLiveVersions.collectAsStateWithLifecycle()
-    val groupSongVersions by AppSettings.groupSongVersions.collectAsStateWithLifecycle()
+    val recommendationFilter by AppSettings.recommendationFilter.collectAsStateWithLifecycle()
+    var showFilter by rememberSaveable { mutableStateOf(false) }
+    val filterLabels = listOf(R.string.off, R.string.group_song_versions, R.string.rec_prefer, R.string.rec_strict)
+    val filterHints = listOf(R.string.rec_off_hint, R.string.rec_group_hint, R.string.rec_prefer_hint, R.string.rec_strict_hint)
+    if (showFilter) {
+        AlertDialog(
+            onDismissRequest = { showFilter = false },
+            title = { Text(stringResource(R.string.rec_filter)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.rec_scope), style = MaterialTheme.typography.bodySmall)
+                    RecommendationFilter.entries.forEach { mode ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                AppSettings.setRecommendationFilter(mode)
+                                showFilter = false
+                            }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(selected = mode == recommendationFilter, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(stringResource(filterLabels[mode.ordinal]), style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(filterHints[mode.ordinal]), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFilter = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
     val dontRepeatSuggestions by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
     val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
     val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
@@ -2131,34 +2164,13 @@ fun SettingsScreen(
                     onClick = { AppSettings.setDontRepeatSuggestions(!dontRepeatSuggestions) },
                 )
             }
-            val groupSongVersionsTitle = stringResource(R.string.group_song_versions)
-            row(groupSongVersionsTitle, "radio", "autoplay", "duplicates", "versions") {
+            val filterTitle = stringResource(R.string.rec_filter)
+            row(filterTitle, "radio", "autoplay", "duplicates", "versions", "live", "중복", "라이브", "음원") {
                 SettingsRow(
                     icon = SfIcons.History,
-                    title = groupSongVersionsTitle,
-                    subtitle = stringResource(R.string.group_song_versions_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = groupSongVersions,
-                            onCheckedChange = AppSettings::setGroupSongVersions,
-                        )
-                    },
-                    onClick = { AppSettings.setGroupSongVersions(!groupSongVersions) },
-                )
-            }
-            val excludeLiveVersionsTitle = stringResource(R.string.exclude_live_versions)
-            row(excludeLiveVersionsTitle, "radio", "autoplay", "live", "라이브") {
-                SettingsRow(
-                    icon = SfIcons.History,
-                    title = excludeLiveVersionsTitle,
-                    subtitle = stringResource(R.string.exclude_live_versions_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = excludeLiveVersions,
-                            onCheckedChange = AppSettings::setExcludeLiveVersions,
-                        )
-                    },
-                    onClick = { AppSettings.setExcludeLiveVersions(!excludeLiveVersions) },
+                    title = filterTitle,
+                    subtitle = stringResource(filterLabels[recommendationFilter.ordinal]),
+                    onClick = { showFilter = true },
                 )
             }
             val stopMusicOnCloseTitle = stringResource(R.string.stop_music_on_close)

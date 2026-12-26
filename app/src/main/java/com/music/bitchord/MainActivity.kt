@@ -238,7 +238,7 @@ import com.music.bitchord.playback.clearUserQueueWithUndo
 import com.music.bitchord.playback.undoQueueEdit
 import com.music.bitchord.playback.fromAutoplay
 import com.music.bitchord.playback.hasYouTubeOriginal
-import com.music.bitchord.playback.groupTopPickVersions
+import com.music.bitchord.playback.filterStationSongs
 import com.music.bitchord.playback.loadAutoplayTracks
 import com.music.bitchord.playback.playSongs
 import com.music.bitchord.playback.BoundedQueuePlanner
@@ -1861,8 +1861,8 @@ private fun BitChordApp(
             scope.launch {
                 val rawSongs = TopPicks.queue(pick).getOrNull().orEmpty()
                 if (request != playRequestGeneration) return@launch
-                val songs = groupTopPickVersions(
-                    rawSongs, AppSettings.groupSongVersions.value, AppSettings.excludeLiveVersions.value,
+                val songs = filterStationSongs(
+                    emptyList(), rawSongs, AppSettings.recommendationFilter.value,
                 )
                 val activeController = controller ?: return@launch
                 if (songs.isEmpty()) {

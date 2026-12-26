@@ -609,8 +609,7 @@ object AppSettings {
 
     /** Once a song has been suggested or played this session, AutoPlay won't offer it again. */
     val dontRepeatSuggestions = MutableStateFlow(false)
-    val groupSongVersions = MutableStateFlow(false)
-    val excludeLiveVersions = MutableStateFlow(false)
+    val recommendationFilter = MutableStateFlow(RecommendationFilter.OFF)
 
     /**
      * Music videos are replaced by their audio track, from an installed addon
@@ -1344,8 +1343,11 @@ object AppSettings {
         showQueueHistory.value = prefs.getBoolean(KEY_SHOW_QUEUE_HISTORY, false)
         swipeToPlayNext.value = prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false)
         dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
-        groupSongVersions.value = prefs.getBoolean(KEY_GROUP_SONG_VERSIONS, false)
-        excludeLiveVersions.value = prefs.getBoolean(KEY_EXCLUDE_LIVE_VERSIONS, false)
+        recommendationFilter.value = RecommendationFilter.restore(
+            prefs.getString(KEY_RECOMMENDATION_FILTER, null),
+            prefs.getBoolean(KEY_GROUP_SONG_VERSIONS, false),
+            prefs.getBoolean(KEY_EXCLUDE_LIVE_VERSIONS, false),
+        )
         preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
@@ -1935,13 +1937,10 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_DONT_REPEAT_SUGGESTIONS, value).apply()
     }
 
-    fun setGroupSongVersions(value: Boolean) {
-        groupSongVersions.value = value
-        prefs.edit().putBoolean(KEY_GROUP_SONG_VERSIONS, value).apply()
-    }
-    fun setExcludeLiveVersions(value: Boolean) {
-        excludeLiveVersions.value = value
-        prefs.edit().putBoolean(KEY_EXCLUDE_LIVE_VERSIONS, value).apply()
+    fun setRecommendationFilter(value: RecommendationFilter) {
+        recommendationFilter.value = value
+        prefs.edit().putString(KEY_RECOMMENDATION_FILTER, value.name)
+            .remove(KEY_GROUP_SONG_VERSIONS).remove(KEY_EXCLUDE_LIVE_VERSIONS).apply()
     }
 
     fun setPreferMusicOnly(value: Boolean) {
@@ -2923,6 +2922,7 @@ object AppSettings {
     private const val KEY_SHOW_QUEUE_HISTORY = "show_queue_history"
     private const val KEY_SWIPE_TO_PLAY_NEXT = "swipe_to_play_next"
     private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
+    private const val KEY_RECOMMENDATION_FILTER = "recommendation_filter"
     private const val KEY_GROUP_SONG_VERSIONS = "group_song_versions"
     private const val KEY_EXCLUDE_LIVE_VERSIONS = "exclude_live_versions"
     private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
@@ -3029,5 +3029,15 @@ object AppSettings {
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
 }
 
+enum class RecommendationFilter {
+    OFF, GROUP, PREFER, STRICT;
 
-
+    companion object {
+        fun restore(saved: String?, group: Boolean, excludeLive: Boolean): RecommendationFilter =
+            entries.firstOrNull { it.name == saved } ?: when {
+                excludeLive -> STRICT
+                group -> GROUP
+                else -> OFF
+            }
+    }
+}

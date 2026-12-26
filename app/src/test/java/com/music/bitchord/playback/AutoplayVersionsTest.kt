@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.settings.RecommendationFilter
 import com.music.bitchord.data.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -107,5 +108,27 @@ class AutoplayVersionsTest {
             translated.copy(artists = emptyList(), albumId = "MPRE1"))
         assertEquals(sameAlbum.take(1), groupTopPickVersions(sameAlbum, true))
         assertEquals(sameAlbum, groupTopPickVersions(sameAlbum, false))
+    }
+
+    @Test fun recommendationModes() {
+        val unknown = song("Song")
+        val official = song("Song (Audio)").copy(isArtTrack = true)
+        val live = song("Bird (Live)").copy(isArtTrack = true)
+        val video = song("Film").copy(isVideo = true)
+        val other = song("Unknown")
+        val all = listOf(unknown, official, live, video, other)
+        fun result(mode: RecommendationFilter) = filterStationSongs(emptyList(), all, mode)
+        assertEquals(all, result(RecommendationFilter.OFF))
+        assertEquals(listOf(unknown, live, video, other), result(RecommendationFilter.GROUP))
+        assertEquals(listOf(official, live, other), result(RecommendationFilter.PREFER))
+        assertEquals(listOf(official), result(RecommendationFilter.STRICT))
+        assertEquals(emptyList<Song>(), filterStationSongs(listOf(unknown), all, RecommendationFilter.STRICT))
+    }
+
+    @Test fun migrateFilters() {
+        assertEquals(RecommendationFilter.OFF, RecommendationFilter.restore(null, false, false))
+        assertEquals(RecommendationFilter.GROUP, RecommendationFilter.restore(null, true, false))
+        assertEquals(RecommendationFilter.STRICT, RecommendationFilter.restore(null, true, true))
+        assertEquals(RecommendationFilter.PREFER, RecommendationFilter.restore("PREFER", true, true))
     }
 }

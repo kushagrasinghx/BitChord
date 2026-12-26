@@ -1659,4 +1659,12 @@
     <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
     <string name="connect_download_pc">Download BitChord for PC</string>
     <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
+    <string name="rec_filter">Recommendation filter</string>
+    <string name="rec_prefer">Prefer official audio</string>
+    <string name="rec_strict">Official audio only</string>
+    <string name="rec_scope">Applies to Top Picks, artist recommendations, radio and AutoPlay.</string>
+    <string name="rec_off_hint">Keep the original recommendations.</string>
+    <string name="rec_group_hint">Keep one version of each matching song.</string>
+    <string name="rec_prefer_hint">Group duplicates and exclude videos. Keep unclassified tracks.</string>
+    <string name="rec_strict_hint">Only confirmed Art Tracks. Skip duplicates and tracks labeled live. Some stations may be empty.</string>
 </resources>

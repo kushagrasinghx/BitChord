@@ -1,5 +1,6 @@
 package com.music.bitchord.data.settings
 
+import com.music.bitchord.data.model.SearchSectionKind
 import com.music.bitchord.data.model.HomeLayout
 import com.music.bitchord.data.webdav.update
 import com.music.bitchord.ui.components.VideoThumbnails
@@ -638,6 +639,8 @@ object AppSettings {
 
     /** Home's Find Your Mood shelf. Explore's moods are a page the listener opened, so they stay. */
     val hideHomeMoods = MutableStateFlow(false)
+
+    val searchSectionOrder = MutableStateFlow<List<SearchSectionKind>>(SearchSectionKind.entries)
 
     /**
      * The listener's own order and visibility for Home's rows. An empty layout
@@ -1350,6 +1353,7 @@ object AppSettings {
         karaokeFeature.value = prefs.getBoolean(KEY_KARAOKE_FEATURE, false)
         hideHomeChips.value = prefs.getBoolean(KEY_HIDE_HOME_CHIPS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
+        searchSectionOrder.value = SearchSectionKind.restore(prefs.getString(KEY_SEARCH_SECTION_ORDER, null))
         homeLayout.value = prefs.getString(KEY_HOME_LAYOUT, null)
             ?.let { stored ->
                 runCatching { homeLayoutJson.decodeFromString(HomeLayout.serializer(), stored) }.getOrNull()
@@ -1981,6 +1985,11 @@ object AppSettings {
     }
 
     fun resetHomeLayout() = setHomeLayout(HomeLayout.Default)
+
+    fun setSearchSectionOrder(order: List<SearchSectionKind>) {
+        searchSectionOrder.value = order
+        prefs.edit().putString(KEY_SEARCH_SECTION_ORDER, order.joinToString(",") { it.name }).apply()
+    }
 
     fun setSquareVideoThumbnails(value: Boolean) {
         squareVideoThumbnails.value = value
@@ -2917,6 +2926,7 @@ object AppSettings {
     private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
     private const val KEY_KARAOKE_FEATURE = "karaoke_feature"
     private const val KEY_HIDE_HOME_CHIPS = "hide_home_chips"
+    private const val KEY_SEARCH_SECTION_ORDER = "search_section_order"
     private const val KEY_HOME_LAYOUT = "home_layout"
     private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"

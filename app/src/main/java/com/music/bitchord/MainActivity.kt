@@ -919,6 +919,7 @@ private fun BitChordApp(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val searchSectionOrder by AppSettings.searchSectionOrder.collectAsStateWithLifecycle()
     val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
@@ -3817,6 +3818,7 @@ private fun BitChordApp(
                                     contentPadding = listPadding,
                                 )
                                 TAB_SEARCH -> SearchScreen(
+                                    sectionOrder = searchSectionOrder,
                                     query = query,
                                     onQueryChange = viewModel::onQueryChange,
                                     filter = filter,

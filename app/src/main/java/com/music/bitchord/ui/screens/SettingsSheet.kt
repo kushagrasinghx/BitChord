@@ -372,6 +372,11 @@ fun SettingsScreen(
     // somebody open the screen to find out whether they are still in one.
     val party by ListenTogether.state.collectAsStateWithLifecycle()
 
+    var showSearchOrder by rememberSaveable { mutableStateOf(false) }
+    if (showSearchOrder) {
+        SearchOrderDialog(onDismiss = { showSearchOrder = false })
+    }
+
     // Filters the rows below — see [SettingsSearch]. Blank shows everything,
     // exactly as if the field weren't there.
     // Saveable so a search survives a trip into one of the pages it found.
@@ -1176,6 +1181,15 @@ fun SettingsScreen(
                     title = customizeHomeTitle,
                     subtitle = stringResource(R.string.customize_home_subtitle),
                     onClick = onCustomizeHome,
+                )
+            }
+            val searchOrderTitle = stringResource(R.string.search_result_order)
+            row(searchOrderTitle, "search", "order", "reorder", "sections") {
+                SettingsRow(
+                    icon = SfIcons.DragHandle,
+                    title = searchOrderTitle,
+                    subtitle = stringResource(R.string.search_result_order_hint),
+                    onClick = { showSearchOrder = true },
                 )
             }
             val speedDialTitle = stringResource(R.string.speed_dial)

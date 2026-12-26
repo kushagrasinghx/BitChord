@@ -70,6 +70,7 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.ROW_ART_PX
+import com.music.bitchord.data.model.SearchSectionKind
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.SearchResult
@@ -169,6 +170,7 @@ fun SearchScreen(
      * about the results, and the switcher would just push them down.
      */
     sourceSwitcher: (@Composable () -> Unit)? = null,
+    sectionOrder: List<SearchSectionKind> = SearchSectionKind.entries,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -330,23 +332,7 @@ fun SearchScreen(
                             else -> null
                         } }
                     val isCurrentRow = playingRowMatcher(tracks, currentSong)
-                    val topResult = results.data.filterIsInstance<SearchResult.TopTrack>().firstOrNull()
-                    if (filter == SearchFilter.ALL && topResult != null) {
-                        item(key = "search:top-result:${topResult.song.videoId}") {
-                            SwipeToQueueBox(
-                                onSwipeToQueue = { onSongSwipe(topResult.song) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                TopResultCard(
-                                    song = topResult.song,
-                                    onPlay = { onTopResultPlay(topResult.song) },
-                                    onPlaylist = { onTopResultPlaylist(topResult.song) },
-                                    onLongPress = { onSongLongPress(topResult.song) },
-                                )
-                            }
-                        }
-                    }
-                    searchSections(results.data, filter).forEach { section ->
+                    searchSections(results.data, filter, sectionOrder).forEach { section ->
                         section.title?.let { title ->
                             item(key = "search-section:$title") {
                                 Text(
@@ -373,7 +359,17 @@ fun SearchScreen(
                             },
                         ) { index, row ->
                             when (row) {
-                                is SearchResult.TopTrack -> Unit
+                                is SearchResult.TopTrack -> if (filter == SearchFilter.ALL) SwipeToQueueBox(
+                                    onSwipeToQueue = { onSongSwipe(row.song) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    TopResultCard(
+                                        song = row.song,
+                                        onPlay = { onTopResultPlay(row.song) },
+                                        onPlaylist = { onTopResultPlaylist(row.song) },
+                                        onLongPress = { onSongLongPress(row.song) },
+                                    )
+                                }
                                 is SearchResult.Track -> SongRow(
                                     song = row.song,
                                     onClick = {
@@ -416,15 +412,28 @@ fun SearchScreen(
 private data class SearchSection(val title: String?, val rows: List<SearchResult>)
 
 /** The unfiltered page is useful only when its mixed result types are readable at a glance. */
-private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List<SearchSection> {
+private fun searchSections(
+    rows: List<SearchResult>,
+    filter: SearchFilter,
+    order: List<SearchSectionKind>,
+): List<SearchSection> {
     if (filter != SearchFilter.ALL) return listOf(SearchSection(null, rows))
-    return listOf(
-        SearchSection("Songs", rows.filterIsInstance<SearchResult.Track>()),
-        SearchSection("Artists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
-        SearchSection("Albums", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
-        SearchSection("Playlists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
-        SearchSection("More", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
-    ).filter { it.rows.isNotEmpty() }
+    val browse = rows.filterIsInstance<SearchResult.Browse>()
+    return buildList<SearchSection> {
+        for (kind in order) {
+            when (kind) {
+                SearchSectionKind.SONGS -> {
+                    // The featured track moves with Songs even if it is the only track.
+                    add(SearchSection(null, rows.filterIsInstance<SearchResult.TopTrack>().take(1)))
+                    add(SearchSection("Songs", rows.filterIsInstance<SearchResult.Track>()))
+                }
+                SearchSectionKind.ARTISTS -> add(SearchSection("Artists", browse.filter { it.item.type == BrowseType.ARTIST }))
+                SearchSectionKind.ALBUMS -> add(SearchSection("Albums", browse.filter { it.item.type == BrowseType.ALBUM }))
+                SearchSectionKind.PLAYLISTS -> add(SearchSection("Playlists", browse.filter { it.item.type == BrowseType.PLAYLIST }))
+                SearchSectionKind.MORE -> add(SearchSection("More", browse.filter { it.item.type == BrowseType.OTHER }))
+            }
+        }
+    }.filter { it.rows.isNotEmpty() }
 }
 
 /**

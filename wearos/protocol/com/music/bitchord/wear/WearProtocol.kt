@@ -244,10 +244,14 @@ object WearProtocol {
     /** Watch library root parent id. */
     const val BROWSE_ROOT = "root"
 
+    /** Saved albums folder (served by WearBridge via YtMusicRepository.libraryAlbums). */
+    const val BROWSE_ALBUMS = "albums"
+
     /** Error codes carried by [KEY_ERROR] so UI copy stays localized on the watch. */
     const val ERR_NO_PHONE = "no_phone"
     const val ERR_PLAYER_UNAVAILABLE = "player_unavailable"
     const val ERR_LOAD_FAILED = "load_failed"
+    const val ERR_SIGN_IN = "sign_in"
 
     /** Side of the cover JPEG on [PATH_NOW_PLAYING]. */
     const val ART_PX = 240

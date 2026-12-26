@@ -292,9 +292,11 @@ private fun Header(text: String) {
         style = WearType.header,
         color = Color.White,
         textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 4.dp),
+            .padding(horizontal = 20.dp, vertical = 2.dp),
     )
 }
 
@@ -396,11 +398,12 @@ fun LibraryScreen(
                                         .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
                                 )
                             }
+                            val folderTitle = if (row.mediaId == P.BROWSE_ALBUMS) stringResource(R.string.albums) else row.title
                             BrowseItemCell(
                                 row = row,
                                 onClick = {
                                     when {
-                                        row.browsable -> onOpenFolder(row.mediaId, row.title)
+                                        row.browsable -> onOpenFolder(row.mediaId, folderTitle)
                                         row.playable -> onPlayItem(row.mediaId)
                                     }
                                 },
@@ -454,6 +457,7 @@ private fun browseErrorText(code: String): String = when (code) {
     P.ERR_NO_PHONE -> stringResource(R.string.no_phone_title)
     P.ERR_PLAYER_UNAVAILABLE -> stringResource(R.string.browse_player_unavailable)
     P.ERR_LOAD_FAILED -> stringResource(R.string.browse_load_failed)
+    P.ERR_SIGN_IN -> stringResource(R.string.sign_in_required)
     else -> code
 }
 
@@ -485,6 +489,7 @@ private fun BrowseItemCell(row: BrowseRow, onClick: () -> Unit) {
         return
     }
 
+    val displayTitle = if (row.mediaId == P.BROWSE_ALBUMS) stringResource(R.string.albums) else row.title
     val isShuffle = row.mediaId.startsWith("auto-shuffle:")
     val iconRes = when {
         isShuffle -> R.drawable.ic_shuffle
@@ -492,6 +497,7 @@ private fun BrowseItemCell(row: BrowseRow, onClick: () -> Unit) {
         row.mediaId == "quick_picks" -> R.drawable.ic_music_note
         row.mediaId == "recents" -> R.drawable.ic_history
         row.mediaId == "playlists" -> R.drawable.ic_queue
+        row.mediaId == P.BROWSE_ALBUMS || row.mediaId.startsWith("browse:MPREb_") -> R.drawable.ic_album
         row.mediaId == "downloads" -> R.drawable.ic_download
         row.mediaId == "local_music" -> R.drawable.ic_folder
         row.mediaId == "explore" -> R.drawable.ic_explore
@@ -543,7 +549,7 @@ private fun BrowseItemCell(row: BrowseRow, onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = row.title,
+                text = displayTitle,
                 style = WearType.row,
                 color = Color.White,
                 maxLines = 1,

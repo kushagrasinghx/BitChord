@@ -45,4 +45,6 @@
     <string name="load_more">Load more</string>
     <string name="browse_player_unavailable">Open BitChord on your phone and try again.</string>
     <string name="browse_load_failed">Couldn\'t load this folder</string>
+    <string name="albums">Albums</string>
+    <string name="sign_in_required">Sign in on your phone</string>
 </resources>

@@ -34,8 +34,11 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import com.google.common.util.concurrent.ListenableFuture
+import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.ROW_ART_PX
+import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
@@ -75,6 +78,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -118,6 +122,56 @@ object WearBridge {
 
     /** Group title extra used by PlaybackService's MediaLibrarySession. */
     private const val EXTRA_GROUP_TITLE = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT"
+
+    /** How long saved albums stay cached between watch browses. */
+    private const val ALBUMS_CACHE_TTL_MS = 60_000L
+
+    @Volatile private var cachedAlbums: Pair<Long, List<ShelfItem>>? = null
+    @Volatile private var cachedAlbumsIdentity: String? = null
+
+    internal fun savedAlbums(): List<ShelfItem>? {
+        val identity = Innertube.identity ?: run {
+            cachedAlbums = null
+            cachedAlbumsIdentity = null
+            return null
+        }
+        if (cachedAlbumsIdentity != identity) {
+            cachedAlbums = null
+            cachedAlbumsIdentity = identity
+        }
+        cachedAlbums?.takeIf { SystemClock.elapsedRealtime() - it.first < ALBUMS_CACHE_TTL_MS }
+            ?.let { return it.second }
+        val loaded = runBlocking {
+            withTimeoutOrNull(8_000L) { YtMusicRepository.libraryAlbums().getOrNull() }
+        } ?: return null
+        if (Innertube.identity != identity) return null
+        val albums = loaded.filter { !it.browseId.isNullOrBlank() }
+        cachedAlbums = SystemClock.elapsedRealtime() to albums
+        cachedAlbumsIdentity = identity
+        return albums
+    }
+
+    internal fun withAlbumsFolder(rows: List<BrowseRow>): List<BrowseRow> {
+        if (rows.any { it.mediaId == P.BROWSE_ALBUMS }) return rows
+        val albumsRow = BrowseRow(
+            mediaId = P.BROWSE_ALBUMS,
+            title = "Albums",
+            subtitle = "",
+            isBrowsable = true,
+            isPlayable = false,
+            group = "",
+            artworkUrl = null,
+            artworkData = null,
+        )
+        val after = rows.indexOfFirst { it.mediaId == "playlists" }
+            .takeIf { it >= 0 }
+            ?: rows.indexOfFirst { it.mediaId == "liked" }.takeIf { it >= 0 }
+        return if (after == null) {
+            rows + albumsRow
+        } else {
+            rows.toMutableList().apply { add(after + 1, albumsRow) }
+        }
+    }
 
     private class Playing(
         val snapshot: MediaWidgetSnapshot,
@@ -762,6 +816,43 @@ class WearCommandService : WearableListenerService() {
                 val parentId = (parsed?.getString(P.KEY_PARENT_ID) ?: arg).ifBlank { P.BROWSE_ROOT }
                 val page = (parsed?.getInt(P.KEY_PAGE, 0) ?: 0).coerceAtLeast(0)
                 val requestId = parsed?.getLong(P.KEY_REQUEST_ID, 0L) ?: 0L
+                if (parentId == P.BROWSE_ALBUMS) {
+                    Thread {
+                        runCatching {
+                            if (Innertube.identity == null) {
+                                WearBridge.publishBrowse(applicationContext, parentId, page, requestId, emptyList(), hasMore = false, error = P.ERR_SIGN_IN)
+                                return@runCatching
+                            }
+                            val albums = WearBridge.savedAlbums()
+                            if (albums == null) {
+                                WearBridge.publishBrowse(applicationContext, parentId, page, requestId, emptyList(), hasMore = false, error = P.ERR_LOAD_FAILED)
+                                return@runCatching
+                            }
+                            val from = page * WearBridge.BROWSE_PAGE_SIZE
+                            val slice = if (from >= albums.size) emptyList() else albums.subList(from, minOf(from + WearBridge.BROWSE_PAGE_SIZE, albums.size))
+                            val rows = slice.map { album ->
+                                WearBridge.BrowseRow(
+                                    mediaId = "browse:${album.browseId}",
+                                    title = album.title,
+                                    subtitle = album.subtitle,
+                                    isBrowsable = true,
+                                    isPlayable = false,
+                                    group = "",
+                                    artworkUrl = album.thumbnailUrl,
+                                    artworkData = null,
+                                )
+                            }
+                            val hasMore = from + slice.size < albums.size
+                            WearBridge.publishBrowse(applicationContext, parentId, page, requestId, rows, hasMore)
+                        }.onFailure {
+                            Log.w("BitChordWear", "browse albums failed", it)
+                            WearBridge.publishBrowse(applicationContext, parentId, page, requestId, emptyList(), hasMore = false, error = P.ERR_LOAD_FAILED)
+                        }
+                        done.countDown()
+                    }.start()
+                    done.await(15, TimeUnit.SECONDS)
+                    return
+                }
                 Controllers.use(applicationContext, onMissing = {
                     WearBridge.publishBrowse(applicationContext, parentId, page, requestId, emptyList(), hasMore = false, error = P.ERR_PLAYER_UNAVAILABLE)
                     done.countDown()
@@ -795,7 +886,12 @@ class WearCommandService : WearableListenerService() {
                             } else {
                                 firstResult.value?.toList().orEmpty()
                             }
-                            val rows = items.map(WearBridge::browseRowOf)
+                            val rawRows = items.map(WearBridge::browseRowOf)
+                            val rows = if (parentId == P.BROWSE_ROOT && page == 0) {
+                                WearBridge.withAlbumsFolder(rawRows)
+                            } else {
+                                rawRows
+                            }
                             val hasMore = parentId != P.BROWSE_ROOT && items.size >= WearBridge.BROWSE_PAGE_SIZE
                             WearBridge.publishBrowse(applicationContext, parentId, page, requestId, rows, hasMore)
                         }.onFailure {

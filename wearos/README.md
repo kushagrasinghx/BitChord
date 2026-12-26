@@ -2,8 +2,8 @@
 
 A watch remote for the BitChord phone app: now playing over the player's mesh
 backdrop, play/pause on the cover with a progress ring (hold it to seek), skip,
-library browsing (Quick picks, Recents, Liked songs, Playlists, Explore,
-Downloads, Local music) with direct playback, Up Next, shuffle, repeat, love in
+library browsing (Quick picks, Recents, Liked songs, Playlists, Albums,
+Explore, Downloads, Local music) with direct playback, Up Next, shuffle, repeat, love in
 More, the phone's volume on the crown or bezel, an always-on player, and an
 Output picker covering the phone's outputs and **this watch**.
 

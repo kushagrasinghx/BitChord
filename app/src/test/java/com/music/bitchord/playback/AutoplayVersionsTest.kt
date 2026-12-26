@@ -94,4 +94,18 @@ class AutoplayVersionsTest {
         }
         assertEquals(live, groupTopPickVersions(live, false, false))
     }
+
+    @Test
+    fun localizedCreditsUseStableIds() {
+        val original = song("Genda (Go Away)", "Alfa Mist").copy(artistId = "UC1")
+        val translated = song(original.title, "알파 미스트").copy(isVideo = true,
+            artists = listOf(com.music.bitchord.data.model.ArtistRef("알파 미스트", "UC1")))
+        val other = song(original.title, "Другой").copy(artistId = "UC2")
+        assertEquals(listOf(original, other), groupAutoplayVersions(emptyList(), listOf(translated, original, other)))
+        assertEquals(emptyList<Song>(), groupAutoplayVersions(listOf(original), listOf(translated)))
+        val sameAlbum = listOf(original.copy(artistId = null, albumId = "MPRE1"),
+            translated.copy(artists = emptyList(), albumId = "MPRE1"))
+        assertEquals(sameAlbum.take(1), groupTopPickVersions(sameAlbum, true))
+        assertEquals(sameAlbum, groupTopPickVersions(sameAlbum, false))
+    }
 }

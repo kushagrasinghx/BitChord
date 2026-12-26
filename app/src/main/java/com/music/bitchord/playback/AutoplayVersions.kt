@@ -13,7 +13,7 @@ private fun credits(value: String) = QueueBuilder.artistSet(value.replace(credit
 
 private fun Song.versionKeys(): List<VersionKey> {
     val artists = credits(artist)
-    if (artists.isEmpty()) return emptyList()
+
     val raw = title.trim()
     val dash = artistDash.find(raw)
     val name = if (dash != null && credits(raw.take(dash.range.first)).any { it in artists }) {
@@ -21,7 +21,18 @@ private fun Song.versionKeys(): List<VersionKey> {
     } else raw
     val suffix = versionSeparator.find(name, startIndex = 1.coerceAtMost(name.length))
     val base = QueueBuilder.normalisedTitle(name.substring(0, suffix?.range?.first ?: name.length))
-    return if (base.isBlank()) emptyList() else artists.map { VersionKey(it, base) }
+    return buildList {
+        if (videoId.isNotBlank()) add(VersionKey("video:$videoId", "="))
+        if (base.isBlank()) return@buildList
+        artists.forEach { add(VersionKey(it, base)) }
+        // Channel IDs survive localization and changes in credit order.
+        (listOf(artistId) + this@versionKeys.artists.map { it.browseId })
+            .filterNotNull().filter { it.isNotBlank() }.distinct()
+            .forEach { add(VersionKey("channel:$it", base)) }
+        // Use the full title within a release, never a prefix of it.
+        if (!albumId.isNullOrBlank() && title.isNotBlank())
+            add(VersionKey("album:$albumId", title.trim().lowercase().replace(' ', '_')))
+    }
 }
 
 /** Match a shared credited artist even if the display order or another name changes. */
@@ -43,12 +54,13 @@ internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>)
     val seen = queued.map(::group).toSet()
     val result = mutableListOf<Song>()
     val positions = mutableMapOf<VersionKey, Int>()
-    val preference = compareBy<Song>({ it.isVideo }, { it.title.length })
+    val preference = compareBy<Song>({ it.isVideo || it.isVideoOrigin }, { it.title.length })
     for ((index, song) in candidates.withIndex()) {
         val groups = keys[index].map(::group)
         if (groups.any { it in seen }) continue
         val position = groups.firstNotNullOfOrNull { positions[it] }
         if (position != null) {
+            groups.forEach { positions.putIfAbsent(it, position) }
             if (preference.compare(song, result[position]) < 0) result[position] = song
             continue
         }

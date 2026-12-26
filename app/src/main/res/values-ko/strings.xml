@@ -404,6 +404,8 @@
     <string name="clear_image_cache">이미지 캐시 지우기</string>
     <string name="clear_image_cache_subtitle">앨범 아트가 차지한 공간을 확보합니다</string>
     <string name="play_next_on_swipe">밀어서 다음에 재생</string>
+    <string name="exclude_live_versions">라이브 버전 제외</string>
+    <string name="exclude_live_versions_subtitle">회원님을 위한 추천, 라디오, 자동재생에서 제목에 라이브 공연으로 표시된 곡을 제외합니다.</string>
     <string name="group_song_versions">같은 곡의 여러 버전 제외</string>
     <string name="group_song_versions_subtitle">자동재생과 라디오에서 같은 가수의 곡은 기본 버전을 우선합니다. 제목이 비슷한 다른 곡도 제외될 수 있습니다.</string>
     <string name="dont_repeat_songs">현재 세션에서는 다시 재생하지 않기</string>

@@ -34,4 +34,64 @@ class AutoplayVersionsTest {
         val first = song("곡명 (공연)")
         assertEquals(listOf(first), groupAutoplayVersions(emptyList(), listOf(first, song("곡명 — 다른 버전"))))
     }
+
+    @Test
+    fun topPicksGroupsDifferentUploadsOnlyWhenEnabled() {
+        val first = song("Tangerine", "Greg Shilling").copy(videoId = "album", thumbnailUrl = "blue")
+        val second = first.copy(videoId = "single", thumbnailUrl = "black")
+        val before = song("Cinnamon Curls", "Tom Misch")
+        val after = song("three a.m.", "53 Thieves")
+        val station = listOf(before, first, second, after)
+        assertEquals(listOf(before, first, after), groupTopPickVersions(station, true))
+        assertEquals(station, groupTopPickVersions(station, false))
+    }
+
+    @Test
+    fun topPicksKeepsOneSingleEditAndPrefersAudioToArtistPrefixedVideo() {
+        val single = song("This Side Of Sunshine (Single Edit)", "Butcher Brown")
+        val alternate = single.copy(videoId = "alternate", thumbnailUrl = "other")
+        val track = song("End of Time", "Olive Jones")
+        val video = song("Olive Jones - End of Time (Official Music Video)", "Olive Jones")
+            .copy(isVideo = true)
+        for (pair in listOf(listOf(track, video), listOf(video, track))) {
+            val station = listOf(single, alternate) + pair
+            assertEquals(listOf(single, track), groupTopPickVersions(station, true))
+            assertEquals(station, groupTopPickVersions(station, false))
+        }
+    }
+
+    @Test
+    fun sharedCreditsAcrossLanguagesAndUploads() {
+        val title = "You're Not Saving Me (feat. Olympia Vitalis)"
+        val pairs = listOf(
+            song(title, "Jackson Homer, Bijoo 및 Triple H Horns") to
+                song(title, "Triple H Horns, Jackson Homer 및 Bijoo"),
+            song("Got To Be Good", "Gotts Street Park 및 Pip Millett") to
+                song("Got To Be Good", "핍 밀렛 및 Gotts Street Park"),
+            song("Tidal Wave", "Tom Misch 및 Yussef Dayes") to
+                song("Tidal Wave (Live From Malibu)", "Yussef Dayes"),
+            song("Not Strong Enough (feat. Brent Smith)", "Apocalyptica") to
+                song("Apocalyptica feat. Brent Smith - Not Strong Enough (Official Video)", "Apocalyptica").copy(isVideo = true),
+        )
+        for ((audio, alternate) in pairs) {
+            assertEquals(listOf(audio), groupTopPickVersions(listOf(audio, alternate), true))
+            assertEquals(emptyList<Song>(), groupAutoplayVersions(listOf(audio), listOf(alternate)))
+            assertEquals(1, groupTopPickVersions(listOf(alternate, audio), true).size)
+        }
+        val unrelated = song("Tidal Wave", "Another Band")
+        assertEquals(listOf(unrelated), groupAutoplayVersions(listOf(pairs[2].first), listOf(unrelated)))
+    }
+
+    @Test
+    fun filtersStandalonePerformancesIndependentlyOfGrouping() {
+        val keep = listOf(song("Live and Let Die"), song("Alive"), song("Live Forever"), song("Tidal Wave"))
+        val live = listOf(song("Portrait of Tracy (Live From Malibu)"),
+            song("Love Is the Message (Live at Abbey Road Studios) (feat. X)"),
+            song("Tidal Wave - LIVE"), song("노래 [라이브]"), song("Another Live in Paris"))
+        for (group in listOf(true, false)) {
+            assertEquals(keep, groupTopPickVersions(keep + live, group, true))
+            assertEquals(emptyList<Song>(), filterStationSongs(emptyList(), live, group, true))
+        }
+        assertEquals(live, groupTopPickVersions(live, false, false))
+    }
 }

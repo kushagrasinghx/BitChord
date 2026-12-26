@@ -107,11 +107,9 @@ suspend fun loadAutoplayTracks(
     // they would only be converted again, when the station's songs are the answer.
     val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
     val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
-    val candidates = if (AppSettings.groupSongVersions.value) {
-        groupAutoplayVersions(existing, related)
-    } else {
-        related
-    }
+    val candidates = filterStationSongs(
+        existing, related, AppSettings.groupSongVersions.value, AppSettings.excludeLiveVersions.value,
+    )
     val extra = QueueBuilder.extend(existing, candidates, limit, preferVideos = videos)
     if (extra.isEmpty()) return Result.success(emptyList())
 

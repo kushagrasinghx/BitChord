@@ -6,23 +6,29 @@ private val versionSeparator = Regex("""\s+[-–—|:]\s*|\s*[(\[【（]""")
 
 private data class VersionKey(val artist: String, val title: String)
 
-private fun Song.versionKey(): VersionKey? {
-    val artistKey = QueueBuilder.artistSet(artist).firstOrNull() ?: return null
+private val creditJoin = Regex("""\s+(?:및|and|feat\.?|ft\.?|featuring)\s+""", RegexOption.IGNORE_CASE)
+private val artistDash = Regex("""\s+[-–—]\s+""")
+
+private fun credits(value: String) = QueueBuilder.artistSet(value.replace(creditJoin, ", "))
+
+private fun Song.versionKeys(): List<VersionKey> {
+    val artists = credits(artist)
+    if (artists.isEmpty()) return emptyList()
     val raw = title.trim()
-    val name = if (QueueBuilder.normalisedTitle(raw.substringBefore(" - ")) == artistKey) {
-        raw.substringAfter(" - ")
+    val dash = artistDash.find(raw)
+    val name = if (dash != null && credits(raw.take(dash.range.first)).any { it in artists }) {
+        raw.substring(dash.range.last + 1)
     } else raw
-    // Keep leading parentheticals such as "(I Can't Get No) Satisfaction".
     val suffix = versionSeparator.find(name, startIndex = 1.coerceAtMost(name.length))
     val base = QueueBuilder.normalisedTitle(name.substring(0, suffix?.range?.first ?: name.length))
-    return if (base.isBlank()) null else VersionKey(artistKey, base)
+    return if (base.isBlank()) emptyList() else artists.map { VersionKey(it, base) }
 }
 
-/** Only filter incoming suggestions. Never remove or reorder tracks already queued. */
+/** Match a shared credited artist even if the display order or another name changes. */
 internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>): List<Song> {
-    val queued = existing.mapNotNull { it.versionKey() }
-    val keys = candidates.map { it.versionKey() }
-    val known = (queued + keys.filterNotNull()).toHashSet()
+    val queued = existing.flatMap { it.versionKeys() }
+    val keys = candidates.map { it.versionKeys() }
+    val known = (queued + keys.flatten()).toHashSet()
 
     // A free-form suffix counts only if a shorter title exists at a word boundary.
     fun group(key: VersionKey): VersionKey {
@@ -39,17 +45,33 @@ internal fun groupAutoplayVersions(existing: List<Song>, candidates: List<Song>)
     val positions = mutableMapOf<VersionKey, Int>()
     val preference = compareBy<Song>({ it.isVideo }, { it.title.length })
     for ((index, song) in candidates.withIndex()) {
-        val key = keys[index]?.let(::group)
-        if (key != null) {
-            if (key in seen) continue
-            val position = positions[key]
-            if (position != null) {
-                if (preference.compare(song, result[position]) < 0) result[position] = song
-                continue
-            }
-            positions[key] = result.size
+        val groups = keys[index].map(::group)
+        if (groups.any { it in seen }) continue
+        val position = groups.firstNotNullOfOrNull { positions[it] }
+        if (position != null) {
+            if (preference.compare(song, result[position]) < 0) result[position] = song
+            continue
         }
+        for (group in groups) positions[group] = result.size
         result += song
     }
     return result
 }
+
+// Match performance labels, not words like "Alive" or titles like "Live and Let Die".
+private val liveLabel = Regex(
+    """(?:[(\[【（][^)\]】）]*|[–—|:]\s*|\s+-\s*)(?:\blive\b|라이브)(?!\s+and\s+let\b)""" +
+        """|\s+live\s+(?:from|at|in|on)\s+\S+|\s+(?:live|라이브)\s*$""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun filterStationSongs(
+    existing: List<Song>, songs: List<Song>, group: Boolean, excludeLive: Boolean,
+): List<Song> {
+    val eligible = if (excludeLive) songs.filterNot { liveLabel.containsMatchIn(it.title) } else songs
+    return if (group) groupAutoplayVersions(existing, eligible) else eligible
+}
+
+internal fun groupTopPickVersions(
+    songs: List<Song>, enabled: Boolean, excludeLive: Boolean = false,
+): List<Song> = filterStationSongs(emptyList(), songs, enabled, excludeLive)

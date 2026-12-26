@@ -454,6 +454,8 @@
     <string name="clear_image_cache">Clear image cache</string>
     <string name="clear_image_cache_subtitle">Frees space used by album artwork</string>
     <string name="play_next_on_swipe">Play next on swipe</string>
+    <string name="exclude_live_versions">Exclude live versions</string>
+    <string name="exclude_live_versions_subtitle">Skip tracks labeled as live in Top Picks, radio and AutoPlay.</string>
     <string name="group_song_versions">Group song versions</string>
     <string name="group_song_versions_subtitle">AutoPlay and radio prefer one version per artist. Songs with similar titles may be skipped.</string>
     <string name="dont_repeat_songs">Don’t repeat songs in current session</string>

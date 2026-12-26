@@ -610,6 +610,7 @@ object AppSettings {
     /** Once a song has been suggested or played this session, AutoPlay won't offer it again. */
     val dontRepeatSuggestions = MutableStateFlow(false)
     val groupSongVersions = MutableStateFlow(false)
+    val excludeLiveVersions = MutableStateFlow(false)
 
     /**
      * Music videos are replaced by their audio track, from an installed addon
@@ -1344,6 +1345,7 @@ object AppSettings {
         swipeToPlayNext.value = prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false)
         dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
         groupSongVersions.value = prefs.getBoolean(KEY_GROUP_SONG_VERSIONS, false)
+        excludeLiveVersions.value = prefs.getBoolean(KEY_EXCLUDE_LIVE_VERSIONS, false)
         preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
@@ -1936,6 +1938,10 @@ object AppSettings {
     fun setGroupSongVersions(value: Boolean) {
         groupSongVersions.value = value
         prefs.edit().putBoolean(KEY_GROUP_SONG_VERSIONS, value).apply()
+    }
+    fun setExcludeLiveVersions(value: Boolean) {
+        excludeLiveVersions.value = value
+        prefs.edit().putBoolean(KEY_EXCLUDE_LIVE_VERSIONS, value).apply()
     }
 
     fun setPreferMusicOnly(value: Boolean) {
@@ -2918,6 +2924,7 @@ object AppSettings {
     private const val KEY_SWIPE_TO_PLAY_NEXT = "swipe_to_play_next"
     private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
     private const val KEY_GROUP_SONG_VERSIONS = "group_song_versions"
+    private const val KEY_EXCLUDE_LIVE_VERSIONS = "exclude_live_versions"
     private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_HIDE_RECENTS = "hide_recents"
     private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"

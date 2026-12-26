@@ -924,14 +924,31 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(config.WebSocketMaxBytes)
 	_ = conn.SetReadDeadline(time.Now().Add(time.Duration(config.ConnectionIdleMs) * time.Millisecond))
 
-	p.Lock()
-	p.MarkConnected(member, true)
-	p.Unlock()
-
 	sc := hubInst.Attach(p.Code, member.MemberId, conn)
+	defer func() {
+		_ = sc.Close()
+
+		p.Lock()
+		// A reconnect replaces the previous socket before closing it.
+		if !hubInst.Detach(p.Code, member.MemberId, sc) {
+			p.Unlock()
+			return
+		}
+		p.MarkConnected(member, false)
+		mFrame := membersFrame(p)
+		p.Unlock()
+
+		hubInst.Broadcast(p.Code, mFrame, "")
+	}()
 
 	// Send welcome frame
 	p.Lock()
+	// Another reconnect may have replaced this socket during Attach.
+	if !hubInst.IsCurrent(p.Code, member.MemberId, sc) {
+		p.Unlock()
+		return
+	}
+	p.MarkConnected(member, true)
 	welcome := map[string]interface{}{
 		"type":     protocol.FrameWelcome,
 		"you":      member.ToWire(),
@@ -943,19 +960,6 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	_ = sc.WriteJSON(welcome)
 	hubInst.Broadcast(p.Code, membersF, "")
-
-	// Read loop
-	defer func() {
-		hubInst.Detach(p.Code, member.MemberId, sc)
-		_ = sc.Close()
-
-		p.Lock()
-		p.MarkConnected(member, false)
-		mFrame := membersFrame(p)
-		p.Unlock()
-
-		hubInst.Broadcast(p.Code, mFrame, "")
-	}()
 
 	for {
 		var raw map[string]interface{}

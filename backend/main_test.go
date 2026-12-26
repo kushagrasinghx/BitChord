@@ -231,6 +231,89 @@ func TestWebSocketFlow(t *testing.T) {
 	}
 }
 
+func TestReplacementSocketKeepsMemberConnected(t *testing.T) {
+	p, err := store.Create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		hubInst.DropParty(p.Code)
+		store.Drop(p.Code)
+	})
+	p.Lock()
+	member, err := p.Join("user", "device", "Listener", nil, "")
+	p.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handlersDone := make(chan string, 2)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ws/parties/{code}", func(w http.ResponseWriter, r *http.Request) {
+		handleWebSocket(w, r)
+		handlersDone <- r.Header.Get("X-Test-Connection")
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/parties/" + p.Code
+
+	dial := func(name string) *websocket.Conn {
+		t.Helper()
+		conn, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{
+			"Authorization":     {"Bearer " + member.Token},
+			"X-Test-Connection": {name},
+		})
+		if err != nil {
+			t.Fatalf("dial %s socket: %v", name, err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		for {
+			var frame map[string]interface{}
+			if err := conn.ReadJSON(&frame); err != nil {
+				t.Fatalf("read %s socket welcome: %v", name, err)
+			}
+			if frame["type"] == protocol.FrameWelcome {
+				return conn
+			}
+		}
+	}
+	waitForHandler := func(want string) {
+		t.Helper()
+		select {
+		case name := <-handlersDone:
+			if name != want {
+				t.Fatalf("%s handler returned, want %s", name, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for %s handler", want)
+		}
+	}
+	assertPresence := func(wantConnected bool) {
+		t.Helper()
+		p.Lock()
+		connected := member.Connected
+		empty := p.EmptySinceMs != nil
+		expired := p.ExpiredMembers(member.LastSeenMs + config.DisconnectGraceMs + 1)
+		p.Unlock()
+		wantOffline := !wantConnected
+		if connected != wantConnected || empty != wantOffline || (len(expired) > 0) != wantOffline {
+			t.Errorf("connected=%t, party empty=%t, expiration candidates=%d, want connected=%t", connected, empty, len(expired), wantConnected)
+		}
+	}
+
+	dial("original")
+	replacement := dial("replacement")
+	waitForHandler("original")
+	assertPresence(true)
+
+	if err := replacement.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waitForHandler("replacement")
+	assertPresence(false)
+}
+
 func TestCreateRateLimiter(t *testing.T) {
 	limiter := newIPRateLimiter(time.Minute, 2, 100)
 	if !limiter.Allow("203.0.113.10") || !limiter.Allow("203.0.113.10") {

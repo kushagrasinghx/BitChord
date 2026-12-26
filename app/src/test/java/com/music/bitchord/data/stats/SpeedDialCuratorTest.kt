@@ -59,4 +59,15 @@ class SpeedDialCuratorTest {
         assertTrue((counts[SpeedDialKind.PLAYLIST] ?: 0) <= 4)
         assertTrue((counts[SpeedDialKind.ARTIST] ?: 0) <= 2)
     }
+
+    @Test
+    fun songHeavyHistoryDoesNotExceedTheSongLimit() {
+        val candidates = List(40) {
+            candidate("song-$it", SpeedDialKind.SONG, lifetimePlays = 10, recentPlays = 10)
+        }
+
+        val curated = SpeedDialCurator.curateCandidates(candidates)
+
+        assertEquals(SpeedDialKind.SONG.limit, curated.size)
+    }
 }

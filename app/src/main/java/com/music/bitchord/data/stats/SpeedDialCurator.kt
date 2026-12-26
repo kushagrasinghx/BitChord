@@ -111,20 +111,13 @@ object SpeedDialCurator {
         )
 
         val selected = ArrayList<Pair<SpeedDialCandidate, Double>>(limit)
-        val selectedKeys = HashSet<String>()
         val kindCounts = mutableMapOf<SpeedDialKind, Int>()
         ranked.forEach { rankedCandidate ->
             if (selected.size >= limit) return@forEach
             val candidate = rankedCandidate.first
             if ((kindCounts[candidate.kind] ?: 0) >= candidate.kind.limit) return@forEach
             selected += rankedCandidate
-            selectedKeys += candidate.key
             kindCounts[candidate.kind] = (kindCounts[candidate.kind] ?: 0) + 1
-        }
-        if (selected.size < limit) {
-            ranked.filter { it.first.key !in selectedKeys }
-                .take(limit - selected.size)
-                .forEach { selected += it }
         }
         return selected.sortedWith(
             compareByDescending<Pair<SpeedDialCandidate, Double>> { it.second }
